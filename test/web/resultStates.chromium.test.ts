@@ -286,4 +286,29 @@ describe('result page per Outcome (Chromium)', () => {
     expect(await page.locator('a[download]').count()).toBe(0);
     await page.close();
   });
+
+  it('a silent event stream: the page still shows the end without a reload', { timeout: 120_000 }, async () => {
+    const running = job(id(9), { status: 'running', stages: stages(['running', 'pending', 'pending', 'pending', 'pending', 'pending', 'pending']), finishedAt: null });
+    const refused = job(id(9), {
+      status: 'refused',
+      stages: stages(['refused']),
+      outcome: outcome({ outcome: 'refused', reasonCode: 'not-swf', reason: 'the file is not a SWF', numbers: null, facts: null }),
+    });
+    const page = await chrome.browser.newPage({ viewport: { width: 1200, height: 900 } });
+    // The job is running when the page asks first and has ended on every later request.
+    let asked = 0;
+    await page.route(`**/api/jobs/${running.id}`, (r) => {
+      asked += 1;
+      return r.fulfill({ json: asked === 1 ? running : refused });
+    });
+    // The stream opens and then says nothing at all: no history, no change, no error.
+    await page.route(`**/api/jobs/${running.id}/events`, () => undefined);
+    await page.goto(`${server.url}/#/job/${running.id}`);
+    await page.waitForSelector('.rite[data-status="running"]', { timeout: 30_000 });
+    expect(await page.locator('.result-slot > *').count()).toBe(0);
+    await page.waitForSelector('.result-slot > *', { timeout: 20_000 });
+    expect(await page.locator('.rite[data-status="refused"] .rite-status').textContent()).toBe('refused here');
+    expect(asked).toBeGreaterThanOrEqual(2);
+    await page.close();
+  });
 });

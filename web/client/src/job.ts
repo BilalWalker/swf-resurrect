@@ -24,6 +24,9 @@ function notFound(main: HTMLElement, message: string): void {
   );
 }
 
+/** How long the event stream may say nothing before the job is asked for directly. */
+const SILENCE_BEFORE_ASKING_MS = 4000;
+
 export function renderJob(main: HTMLElement, id: string, deps: JobDeps): () => void {
   let closed = false;
   let es: EventSource | null = null;
@@ -31,6 +34,9 @@ export function renderJob(main: HTMLElement, id: string, deps: JobDeps): () => v
   let job: JobSummary | null = null;
   let resultShown = false;
   let failureAnnounced = false;
+  // When the event stream last said anything, and whether a fallback request is under way.
+  let lastNews = Date.now();
+  let asking = false;
 
   const title = h('h1', { class: 'job-title' }, '...');
   const meta = h('p', { class: 'job-meta' });
@@ -192,6 +198,7 @@ export function renderJob(main: HTMLElement, id: string, deps: JobDeps): () => v
     if (closed) return;
     es = new EventSource(jobUrl.events(id));
     es.addEventListener('reset', (ev) => {
+      lastNews = Date.now();
       const r = JSON.parse((ev as MessageEvent<string>).data) as ResetEvent;
       logPre.replaceChildren();
       logLines = 0;
@@ -199,14 +206,40 @@ export function renderJob(main: HTMLElement, id: string, deps: JobDeps): () => v
       connection.hidden = true;
       render(r.job);
     });
-    es.addEventListener('job', (ev) => render(JSON.parse((ev as MessageEvent<string>).data) as JobSummary));
-    es.addEventListener('log', (ev) => appendLog(JSON.parse((ev as MessageEvent<string>).data) as LogLine));
+    es.addEventListener('job', (ev) => {
+      lastNews = Date.now();
+      render(JSON.parse((ev as MessageEvent<string>).data) as JobSummary);
+    });
+    es.addEventListener('log', (ev) => {
+      lastNews = Date.now();
+      appendLog(JSON.parse((ev as MessageEvent<string>).data) as LogLine);
+    });
     es.addEventListener('error', () => {
       if (closed || job === null || job.finishedAt !== null) return;
       connection.hidden = false;
       connection.className = 'connection';
       connection.textContent = 'The connection dropped; reconnecting...';
     });
+  };
+
+  // The event stream can go quiet without an error: a proxy that holds events back, a connection the
+  // browser has not noticed is dead. So that the page never needs a reload to show news, the job is
+  // asked for directly whenever the stream has been silent for a while; `render` takes the same summary.
+  const askIfSilent = (): void => {
+    if (closed || asking || job === null || job.finishedAt !== null) return;
+    if (Date.now() - lastNews < SILENCE_BEFORE_ASKING_MS) return;
+    asking = true;
+    api.job(id).then(
+      (j) => {
+        asking = false;
+        lastNews = Date.now();
+        if (!closed) render(j);
+      },
+      () => {
+        asking = false;
+        lastNews = Date.now();
+      },
+    );
   };
 
   // Check the job exists first: EventSource cannot tell a 404 from a network error.
@@ -218,6 +251,7 @@ export function renderJob(main: HTMLElement, id: string, deps: JobDeps): () => v
         connect();
         timer = window.setInterval(() => {
           if (job !== null) renderMeta(job);
+          askIfSilent();
         }, 1000);
       } else {
         // Finished: the log still comes from the event stream's history.
