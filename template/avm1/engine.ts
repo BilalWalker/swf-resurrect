@@ -172,7 +172,7 @@ export class Avm1Engine {
     for (const [name, id] of Object.entries(options.exports ?? {})) exp.set(asciiLower(name), id);
     this.exports = exp;
     if (options.swfVersion < 7) {
-      namedLimit('avm1-swf6-case-insensitive', `SWF version ${options.swfVersion}: names are case-sensitive here, case-insensitive in Flash`);
+      namedLimit('avm1-swf6-object-case', `SWF version ${options.swfVersion}: names on clips, scopes and _global are found without case, but properties of plain objects and arrays keep their case (Flash ignores it)`);
     }
     this.protos = buildPrototypes(this);
     const g = buildGlobals(this);
@@ -262,7 +262,7 @@ export class Avm1Engine {
     const { obj, vars } = makeClipObject(this, rec, proto);
     partial.obj = obj;
     partial.vars = vars;
-    partial.scope = makeScope(obj, this.global);
+    partial.scope = makeScope(obj, this.global, [], this.options.swfVersion < 7);
     this.records.set(display, rec);
     this.byObject.set(obj, rec);
     markDisplayObject(obj, { avm1Kind: kind, avm1Path: () => this.pathOf(rec) });

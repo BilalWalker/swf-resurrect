@@ -7,6 +7,7 @@
 // - goto_frame: `clip.run = function () { gotoAndStop(5); }` defined in the root's frame 4 and called from the clip
 //   moves the root, not the clip: a function keeps the scope it was defined in.
 // - set_interval: reading a name nobody defined (`param2` inside `obj.tick`) gives undefined, not an error.
+// SWF 6 and earlier look names up without case (documented); `fold` turns that on.
 import type { Avm1Object, Avm1Scope } from './types';
 
 export interface ScopeInfo {
@@ -15,6 +16,8 @@ export interface ScopeInfo {
   /** The timeline clip object (the scope's target). */
   readonly target: Avm1Object;
   readonly global: Avm1Object;
+  /** Names are looked up without case (SWF 6 and earlier). */
+  readonly fold: boolean;
 }
 
 const infos = new WeakMap<object, ScopeInfo>();
@@ -24,28 +27,43 @@ export function scopeInfo(v: unknown): ScopeInfo | undefined {
   return typeof v === 'object' && v !== null ? infos.get(v) : undefined;
 }
 
-function holds(o: object, name: string): boolean {
-  return name in o;
+/**
+ * The property name under which `o` (or its prototype chain) holds `name`: `name` itself, or with `fold` the first own
+ * or inherited name equal to it without case. Undefined when there is none.
+ */
+export function keyIn(o: object, name: string, fold: boolean): string | undefined {
+  if (name in o) return name;
+  if (!fold) return undefined;
+  const low = name.toLowerCase();
+  for (let p: object | null = o; p !== null; p = Object.getPrototypeOf(p) as object | null) {
+    for (const k of Object.getOwnPropertyNames(p)) if (k.toLowerCase() === low) return k;
+  }
+  return undefined;
 }
 
-export function makeScope(target: Avm1Object, global: Avm1Object, withs: readonly object[] = []): Avm1Scope {
-  const info: ScopeInfo = { withs, target, global };
+export function makeScope(target: Avm1Object, global: Avm1Object, withs: readonly object[] = [], fold = false): Avm1Scope {
+  const info: ScopeInfo = { withs, target, global, fold };
   const chain: object[] = [...withs, target];
+  const isGlobal = (name: string): boolean => name === '_global' || (fold && name.toLowerCase() === '_global');
   const proxy = new Proxy({} as Avm1Scope, {
     get(_t, name) {
       if (typeof name === 'symbol') return undefined;
-      if (name === '_global') return global;
-      for (const o of chain) if (holds(o, name)) return (o as Avm1Object)[name];
-      if (holds(global, name)) return global[name];
-      return undefined;
+      if (isGlobal(name)) return global;
+      for (const o of chain) {
+        const k = keyIn(o, name, fold);
+        if (k !== undefined) return (o as Avm1Object)[k];
+      }
+      const g = keyIn(global, name, fold);
+      return g === undefined ? undefined : global[g];
     },
     set(_t, name, value) {
       if (typeof name === 'symbol') return false;
       // A `with` object takes the write only when it already holds the name; otherwise the clip does. `_global` never
       // takes a write through the scope (documented: an assignment to a free name defines it on the timeline).
       for (const o of withs) {
-        if (holds(o, name)) {
-          (o as Avm1Object)[name] = value;
+        const k = keyIn(o, name, fold);
+        if (k !== undefined) {
+          (o as Avm1Object)[k] = value;
           return true;
         }
       }
@@ -54,11 +72,14 @@ export function makeScope(target: Avm1Object, global: Avm1Object, withs: readonl
     },
     has(_t, name) {
       if (typeof name === 'symbol') return false;
-      return name === '_global' || chain.some((o) => holds(o, name)) || holds(global, name);
+      return isGlobal(name) || chain.some((o) => keyIn(o, name, fold) !== undefined) || keyIn(global, name, fold) !== undefined;
     },
     deleteProperty(_t, name) {
       if (typeof name === 'symbol') return false;
-      for (const o of chain) if (holds(o, name)) return delete (o as Avm1Object)[name];
+      for (const o of chain) {
+        const k = keyIn(o, name, fold);
+        if (k !== undefined) return delete (o as Avm1Object)[k];
+      }
       return true;
     },
   });

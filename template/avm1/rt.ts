@@ -103,7 +103,7 @@ export function makeRuntime(e: Avm1Engine): Avm1Runtime {
       if (info === undefined) throw new Error('rt.withScope: not a scope');
       if (obj === undefined || obj === null) return s;
       const o = typeof obj === 'object' || typeof obj === 'function' ? (obj as object) : Object(obj);
-      return makeScope(info.target, info.global, [o, ...info.withs]);
+      return makeScope(info.target, info.global, [o, ...info.withs], info.fold);
     },
     add: (a, b) => v.add(a, b),
     eq: (a, b) => v.eq(a, b),

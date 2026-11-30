@@ -14,7 +14,7 @@ import { isStage } from '../shim/Stage';
 import { applyAffine, IDENTITY, invert, multiply, transformMatrix, type Affine } from '../runtime/affine';
 import type { Avm1Engine, Avm1Record } from './engine';
 import { MAX_DEPTH, MIN_DEPTH, TIMELINE_DEPTH_OFFSET } from './engine';
-import { scopeInfo } from './scope';
+import { keyIn, scopeInfo } from './scope';
 import type { Avm1Object } from './types';
 
 export interface Prototypes {
@@ -83,7 +83,16 @@ const UNSENT_HANDLERS = new Set(['onKeyDown', 'onKeyUp', 'onSetFocus', 'onKillFo
 
 export function makeClipObject(e: Avm1Engine, rec: Avm1Record, proto: Avm1Object): { obj: Avm1Object; vars: Avm1Object } {
   const vars = Object.create(proto) as Avm1Object;
-  const pathValue = (name: string): { found: boolean; value?: unknown } => {
+  // SWF 6 and earlier: every name without case (documented); display properties never have case.
+  const fold = e.options.swfVersion < 7;
+  const ownKey = (target: object, name: string): string | undefined => {
+    if (Object.prototype.hasOwnProperty.call(target, name)) return name;
+    if (!fold) return undefined;
+    const low = name.toLowerCase();
+    return Object.getOwnPropertyNames(target).find((k) => k.toLowerCase() === low);
+  };
+  const pathValue = (raw: string): { found: boolean; value?: unknown } => {
+    const name = fold ? raw.toLowerCase() : raw;
     if (name === '_root') return { found: true, value: e.root.obj };
     if (name === '_parent') return { found: true, value: e.parentRecord(rec)?.obj };
     if (name === '_global') return { found: true, value: e.global };
@@ -93,13 +102,18 @@ export function makeClipObject(e: Avm1Engine, rec: Avm1Record, proto: Avm1Object
   const obj = new Proxy(vars, {
     get(target, name, receiver) {
       if (typeof name === 'symbol') return Reflect.get(target, name, receiver);
-      if (Object.prototype.hasOwnProperty.call(target, name)) return target[name];
+      const own = ownKey(target, name);
+      if (own !== undefined) return target[own];
       const path = pathValue(name);
       if (path.found) return path.value;
       const child = e.childByName(rec, name);
       if (child !== undefined) return child.obj;
       const p = displayProp(name);
       if (p !== undefined) return p.get(e, rec);
+      if (fold && !(name in target)) {
+        const k = keyIn(target, name, true);
+        if (k !== undefined) return Reflect.get(target, k, receiver);
+      }
       return Reflect.get(target, name, receiver);
     },
     set(target, name, value, receiver) {
@@ -112,16 +126,18 @@ export function makeClipObject(e: Avm1Engine, rec: Avm1Record, proto: Avm1Object
         if (UNSENT_HANDLERS.has(name) && typeof value === 'function') {
           namedLimit(`avm1-handler:${name}`, `${name} is stored but never called by this runtime`);
         }
+        const own = ownKey(target, name);
+        if (own !== undefined && own !== name) return Reflect.set(target, own, value, receiver);
       }
       return Reflect.set(target, name, value, receiver);
     },
     has(target, name) {
       if (typeof name === 'symbol') return Reflect.has(target, name);
-      if (Object.prototype.hasOwnProperty.call(target, name)) return true;
+      if (ownKey(target, name) !== undefined) return true;
       if (pathValue(name).found) return true;
       if (e.childByName(rec, name) !== undefined) return true;
       if (displayProp(name) !== undefined) return true;
-      return Reflect.has(target, name);
+      return fold ? keyIn(target, name, true) !== undefined : Reflect.has(target, name);
     },
   });
   return { obj, vars };

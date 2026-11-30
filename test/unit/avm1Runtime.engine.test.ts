@@ -78,6 +78,29 @@ describe('scope', () => {
   });
 });
 
+describe('SWF 6 names without case', () => {
+  it('finds variables, children, methods, path names and _global entries whatever the case; SWF 7 does not', () => {
+    const scene = sceneOf(sprite([[entry(1, 2, 'clip')]]), { '2': sprite([[]]) });
+    const body = (self: any, s: any): void => {
+      s.foo = 'foo';
+      s.trace(s.FOO);
+      s.FoO = 'bar';
+      s.trace(s.foo);
+      s.trace(s.CLIP);
+      s.trace(s.clip._X);
+      s.trace(s._LeVeL0);
+      s.trace(typeof s.TRACE);
+      s.trace(typeof self.GOTOANDSTOP);
+    };
+    const t6 = run(scene, [frameUnit('f1', 'root', 1, body)], { swfVersion: 6 });
+    expect(t6.lines).toEqual(['foo', 'bar', '_level0.clip', '0', '_level0', 'function', 'function']);
+    expect(t6.limits()).toContain('avm1-swf6-object-case');
+    t6.done();
+    const t7 = run(scene, [frameUnit('f1', 'root', 1, body)], { swfVersion: 7 });
+    expect(t7.lines).toEqual(['undefined', 'foo', 'undefined', '0', 'undefined', 'undefined', 'undefined']);
+  });
+});
+
 describe('rt helpers', () => {
   it('construct, prototype methods, instanceOf, keys, del and set on undefined', () => {
     const t = run(sceneOf(sprite([[]])), [
