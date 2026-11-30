@@ -13,6 +13,18 @@ honestly what it could not carry over.
 
 Built for [Kiroween 2026](https://kiroween.devpost.com/), Resurrection category.
 
+![The result page: the original SWF playing in Ruffle next to the converted TypeScript build, with the match score, the translated classes and what was left out](docs/media/result.png)
+
+The original (left, played by Ruffle) and the converted project (right) run side by side, so
+you can click both and compare. Another sample, a game with bitmaps, original left and
+converted right:
+
+![The spacer sample: the title screen of the original and of the converted build, looking the same](docs/media/side-by-side.png)
+
+The page is the web app in this repository:
+
+![The landing page of the web app: drop a .swf or pick a sample](docs/media/landing.png)
+
 ## What you get
 
 ```
@@ -35,6 +47,37 @@ Two scores, both measured, never estimated:
 
 A score below 100 always comes with the named cause. Nothing is drawn or translated
 "approximately" without the report saying so.
+
+## It is code again, so change it
+
+The point of a project instead of a player is that you can edit it. This is a class from the
+converted `entity_game` sample, as the tool wrote it (`src/engine/Physics.ts`):
+
+```ts
+export class Physics {
+  public declare entity: Entity | null;
+  public drag: number = 1;
+  public velocityX: number = 0;
+  public velocityY: number = 0;
+
+  public update(): void {
+    this.entity.body.x += this.velocityX;
+    this.entity.body.y += this.velocityY;
+    this.velocityX *= this.drag;
+    this.velocityY *= this.drag;
+  }
+
+  public thrust(param1: number): void {
+    this.velocityX += Math.sin(-this.entity.body.angle) * param1;
+    this.velocityY += Math.cos(-this.entity.body.angle) * param1;
+  }
+}
+```
+
+Same class names, same packages, same members as the ActionScript. Run `npm run dev` in the
+project, change `drag` in the ship's class from `0.9` to `0.99`, save, and the ship glides
+further in the browser at once. Local names such as `param1` come from the compiled file,
+which does not keep them.
 
 ## How it works
 
@@ -98,14 +141,19 @@ npm test -- --run
 
 ## What is supported today
 
-Works: the display list and timelines, linked classes, frame scripts, mouse events with
-Flash's target rules, shapes with solid, gradient and bitmap fills, strokes, masks, static
-text, colour transforms, packages and interfaces, class members resolved without `this`.
+Works: the display list and timelines, linked classes, frame scripts, mouse and keyboard
+input with Flash's target rules, simple buttons, shapes with solid, gradient and bitmap fills,
+strokes, masks, static text, colour transforms, the drawing API (`graphics`) on sprites and
+shapes, `Timer`, `Dictionary`, packages and interfaces, class members resolved without `this`.
+Two small open-source games among the samples (`entity_game`, `spacer`) convert and play.
 
-Not yet: dynamic text fields, buttons, morph shapes, most filters, sound, keyboard input,
-`Timer`, the drawing API (`graphics`), and several language constructs (`try`, `delete`,
-`with`). Each of these is reported by name when a SWF uses it. ActionScript 1 and 2 are out of
-scope.
+In part: dynamic text fields (one line, in a browser font, so glyph widths differ from
+Flash), filters (stored, not drawn), and the sound, loading and storage classes (calls are
+accepted and reported, nothing is played or loaded).
+
+Not yet: morph shapes, blend modes, `BitmapData` drawing, and some language constructs. Each
+of these is reported by name when a SWF uses it. ActionScript 1 and 2 are out of scope; such a
+file is refused with that reason.
 
 The samples under `samples/` each have a `PROVENANCE.md` with their source, licence and
 checksum.
