@@ -202,6 +202,29 @@ describe('result page per Outcome (Chromium)', () => {
     await page.close();
   });
 
+  it('converted after unwrapping: says the SWF inside the wrapper was converted, no wrapper warning', { timeout: 120_000 }, async () => {
+    const page = await open(
+      job(id(9), {
+        outcome: outcome({
+          outcome: 'converted',
+          reason: 'the SWF inside the wrapper (id 46, 7.0 MiB) was converted; 3 of 3 classes translated',
+          numbers: numbers(3, 3, 0),
+          unwrapped: {
+            wrapper: { signature: 'FWS', version: 10, sizeBytes: 7350000 },
+            steps: [{ characterId: 46, signature: 'CWS', version: 10, sizeBytes: 7349081 }],
+          },
+        }),
+      }),
+      'converted-unwrapped',
+    );
+    expect(await page.textContent('.alive-unwrap')).toBe(
+      'This file is a wrapper: the SWF inside it (id 46, 7.0 MiB) was taken out and converted instead of the wrapper, whose own timeline and code are left out. The original player plays the file as uploaded.',
+    );
+    expect(await page.textContent('.alive-title')).toBe('It lives.');
+    expect(await page.locator('.gap-wrapper').count()).toBe(0);
+    await page.close();
+  });
+
   it('refused: the reason large, what to try, no download and no converted player', { timeout: 120_000 }, async () => {
     const page = await open(
       job(id(5), {

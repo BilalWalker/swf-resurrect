@@ -62,6 +62,19 @@ export function wrapperLine(o: Pick<JobOutcome, 'embeddedSwfs' | 'gaps'>): strin
   return `This file is a wrapper around ${what} (${count} embedded${size}), and ${count === 1 ? 'that SWF was' : 'those were'} not converted. The project holds only the wrapper, not the game inside it.`;
 }
 
+/**
+ * The file was a wrapper and the SWF inside it was converted instead (docs/outcome.md "Wrapper files").
+ * The original player still plays the uploaded file. Null when nothing was unwrapped.
+ */
+export function unwrapLine(o: Pick<JobOutcome, 'unwrapped'> | null): string | null {
+  const steps = o?.unwrapped?.steps ?? [];
+  if (steps.length === 0) return null;
+  const last = steps[steps.length - 1];
+  const ids = steps.length === 1 ? `id ${last.characterId}` : `ids ${steps.map((s) => s.characterId).join(' > ')}`;
+  const where = steps.length === 1 ? 'the SWF inside it' : `the SWF ${steps.length} wrappers deep`;
+  return `This file is a wrapper: ${where} (${ids}, ${(last.sizeBytes / (1024 * 1024)).toFixed(1)} MiB) was taken out and converted instead of the wrapper, whose own timeline and code are left out. The original player plays the file as uploaded.`;
+}
+
 /** "N of M classes translated", or null when the engine has no numbers or no candidate classes. */
 export function classLine(n: OutcomeNumbers | null): string | null {
   if (n === null || n.candidateClasses === 0) return null;

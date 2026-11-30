@@ -20,7 +20,7 @@ function tileIcon(name: 'moon' | 'eye' | 'books' | 'tombstone', dim = false): HT
 }
 import { renderGrimoire } from './grimoire';
 import { reasonText } from './labels';
-import { resultHeadline, stageAspect } from './outcomeText';
+import { resultHeadline, stageAspect, unwrapLine } from './outcomeText';
 import { decorate } from './decor';
 import { gapPanel } from './outcomeView';
 import { playerPair } from './players';
@@ -292,6 +292,7 @@ export function renderResult(container: HTMLElement, job: JobSummary, deps: { re
 
   const gaps = gapPanel(job);
   const head = resultHeadline(job.name, job.outcome);
+  const unwrap = unwrapLine(job.outcome);
   container.replaceChildren(
     h(
       'section',
@@ -304,6 +305,7 @@ export function renderResult(container: HTMLElement, job: JobSummary, deps: { re
           { class: 'alive-text' },
           h('h2', { id: 'alive-title', class: `alive-title is-${head.tone}`, tabindex: '-1' }, head.title),
           h('p', { class: 'alive-sub' }, head.sub),
+          unwrap !== null ? h('p', { class: 'alive-unwrap' }, unwrap) : null,
         ),
         svg(EKG),
         h(

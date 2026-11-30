@@ -2,7 +2,7 @@
 // converted-with-gaps run, and the refused and failed states.
 import type { JobSummary } from '../../shared/api';
 import { h } from './dom';
-import { classLine, consideredLine, fewTranslated, wrapperLine, gapLines, originalPlayable, refusalHint, stageAspect } from './outcomeText';
+import { classLine, consideredLine, fewTranslated, wrapperLine, gapLines, originalPlayable, refusalHint, stageAspect, unwrapLine } from './outcomeText';
 import { originalOnly } from './players';
 
 /** The original in Ruffle when the engine found it a readable SWF; null otherwise. */
@@ -51,12 +51,14 @@ export function gapPanel(job: JobSummary): HTMLElement | null {
 export function refusedView(job: JobSummary, deps: { rerun(): void }): HTMLElement {
   const o = job.outcome;
   const hint = refusalHint(o?.reasonCode ?? null, null);
+  const unwrap = unwrapLine(o);
   return h(
     'section',
     { class: 'panel outcome is-refused', 'aria-labelledby': 'outcome-title' },
     h('p', { class: 'eyebrow is-ember' }, 'Not converted'),
     h('h2', { id: 'outcome-title', class: 'outcome-reason', tabindex: '-1' }, o?.reason ?? 'The file was refused.'),
     hint !== '' ? h('p', { class: 'outcome-hint' }, hint) : null,
+    unwrap !== null ? h('p', { class: 'outcome-unwrap muted' }, unwrap) : null,
     h(
       'div',
       { class: 'actions' },

@@ -3,9 +3,9 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { OUTCOME_FILE_NAME, parseOutcome } from '../../src/outcome/outcomeFile';
-import type { EmbeddedSwfSummary, Facts, GapSummary, OutcomeCode, OutcomeNumbers, OutcomeRecord, ReasonCode } from '../../src/outcome/outcome';
+import type { EmbeddedSwfSummary, Facts, GapSummary, OutcomeCode, OutcomeNumbers, OutcomeRecord, ReasonCode, UnwrappedSwf } from '../../src/outcome/outcome';
 
-export type { EmbeddedSwfSummary, Facts as OutcomeFacts, GapKind, GapSummary, OutcomeCode, OutcomeNumbers, ReasonCode } from '../../src/outcome/outcome';
+export type { EmbeddedSwfSummary, Facts as OutcomeFacts, GapKind, GapSummary, OutcomeCode, OutcomeNumbers, ReasonCode, UnwrappedSwf } from '../../src/outcome/outcome';
 
 /** What the client gets of an Outcome_File. `numbers` and `facts` can be null; never assume them. */
 export interface JobOutcome {
@@ -24,6 +24,8 @@ export interface JobOutcome {
   runLimitS: number | null;
   /** The file wraps other SWFs (DefineBinaryData) that were not converted; null when it holds none. */
   embeddedSwfs: EmbeddedSwfSummary | null;
+  /** The file was a wrapper and the SWF inside it was converted instead; absent or null when not. */
+  unwrapped?: UnwrappedSwf | null;
 }
 
 export interface ObfuscationSummary {
@@ -61,6 +63,7 @@ export function toJobOutcome(r: OutcomeRecord): JobOutcome {
     referenceId: r.referenceId ?? null,
     runLimitS: typeof r.limits?.runLimitS === 'number' ? r.limits.runLimitS : null,
     embeddedSwfs: r.embeddedSwfs ?? null,
+    unwrapped: r.unwrapped ?? null,
   };
 }
 
