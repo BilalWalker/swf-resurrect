@@ -9,7 +9,8 @@ import { renderAvm1UnitFile } from '../../src/emit/avm1Files';
 import { evalTranslated } from '../support/evalTranslated';
 import { makeRt, makeScope } from '../support/avm1StandIn/rt';
 import type { Avm1Object } from '../support/avm1StandIn/rt';
-import { typeCheckUnits } from '../support/avm1TypeCheck';
+import { readFileSync } from 'node:fs';
+import { runtimeFiles, typeCheckUnits } from '../support/avm1TypeCheck';
 
 function unit(source: string, kind: Avm1ScriptUnit['kind'] = 'frame', extra: Partial<Avm1ScriptUnit> = {}): Avm1ScriptUnit {
   return {
@@ -344,5 +345,15 @@ describe('type check under the template tsconfig', () => {
       return { unit: u, code: ok(translateAvm1Unit(u, { swfVersion: 8 })) };
     });
     expect(typeCheckUnits(units)).toEqual([]);
+  });
+
+  it('the check uses the runtime contract: its registry facade matches template/avm1/registry.ts', () => {
+    const real = readFileSync('template/avm1/registry.ts', 'utf8');
+    const facade = runtimeFiles().get('avm1/registry.ts') ?? '';
+    expect(real).toContain("export type { Avm1Object, Avm1Runtime, Avm1Scope, Avm1UnitFn, Avm1UnitMeta } from './types';");
+    expect(facade).toContain("export type { Avm1Object, Avm1Runtime, Avm1Scope, Avm1UnitFn, Avm1UnitMeta } from './types';");
+    expect(real).toContain('export function registerAvm1Script(unitMeta: Avm1UnitMeta, fn: Avm1UnitFn): void {');
+    expect(facade).toContain('export function registerAvm1Script(unitMeta: Avm1UnitMeta, fn: Avm1UnitFn): void {');
+    expect(runtimeFiles().get('avm1/types.ts')).toBe(readFileSync('template/avm1/types.ts', 'utf8'));
   });
 });
