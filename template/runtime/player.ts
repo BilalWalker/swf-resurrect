@@ -73,6 +73,17 @@ export interface PointerOutcome {
   releaseOutside: { pressed: PointerTarget; hit: PointerTarget } | null;
 }
 
+/**
+ * What the ActionScript 1/2 runtime (`template/avm1`) needs from the Player: a call after each frame step and after each
+ * pointer entry. An ActionScript 3 movie installs none, so its behaviour does not change.
+ */
+export interface Avm1PlayerHooks {
+  /** After each frame step of `update()` (the timelines have advanced, exitFrame has been broadcast). */
+  afterFrameStep(): void;
+  /** After a pointer entry has been dispatched, with its Hit_Target. */
+  pointer(kind: 'move' | 'down' | 'up', target: PointerTarget): void;
+}
+
 /** The grouping of one parent's children that `planClipGroups` computed. */
 interface ClipPlan {
   groupOf: Map<DisplayObject, number>;
@@ -275,6 +286,7 @@ export class Player {
         this.ticks++;
         stepTops(this.tops());
         exitFrame();
+        this.avm1Hooks?.afterFrameStep();
       }
     } finally {
       this.busyCount--;
@@ -289,6 +301,12 @@ export class Player {
     this.syncAll();
   }
 
+  /** Installs (or with null removes) the ActionScript 1/2 runtime's hooks; see `Avm1PlayerHooks`. */
+  setAvm1Hooks(hooks: Avm1PlayerHooks | null): void {
+    this.avm1Hooks = hooks;
+  }
+  private avm1Hooks: Avm1PlayerHooks | null = null;
+
   /** Read-only copies of the game state for Play_Tests (see inspect.ts). */
   inspect(): Inspection {
     return inspectStage(this.stage, this.ticks);
@@ -300,7 +318,13 @@ export class Player {
 
   /** Pointer moved: hover events, then `mouseMove` at the Hit_Target when the position changed. */
   dispatchMouseMove(x: number, y: number): void {
-    this.pointerEntry(x, y);
+    if (this.avm1Hooks === null) {
+      this.pointerEntry(x, y);
+      return;
+    }
+    const target = this.pointerEntry(x, y, false);
+    this.avm1Hooks.pointer('move', target);
+    this.syncAll();
   }
 
   /** Button pressed: records the Pressed_Target and dispatches `mouseDown` at the Hit_Target. */
@@ -312,6 +336,7 @@ export class Player {
       this.feedButton(target, 'press');
       target.dispatchEvent(new MouseEvent(MouseEvent.MOUSE_DOWN));
     }
+    this.avm1Hooks?.pointer('down', target);
     this.syncAll();
   }
 
@@ -340,6 +365,7 @@ export class Player {
         if (target !== this.stage) this.clipEvent('rollOver', target as DisplayObject, hoveredBefore);
       }
     }
+    this.avm1Hooks?.pointer('up', target);
     this.syncAll();
     return outcome;
   }

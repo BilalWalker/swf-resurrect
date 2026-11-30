@@ -1,0 +1,213 @@
+// AVM1 value conversions and operators. Pure: no display object, no module state. `swfVersion` is the version of the
+// SWF whose code runs (the rules below changed between versions 5, 6 and 7).
+//
+// Evidence: the conversions follow the expected output of Ruffle's AVM1 tests (commit 6cc7a26a, MIT OR Apache-2.0)
+// where a test shows them, named at each rule; the rest follows the ActionScript 2.0 Language Reference and is marked
+// "documented".
+
+/** Marks the objects whose AVM1 `typeof` is 'movieclip' and whose string form is a target path. */
+export interface DisplayLike {
+  readonly avm1Kind: 'movieclip' | 'button' | 'textfield';
+  avm1Path(): string;
+}
+
+const displayLikes = new WeakMap<object, DisplayLike>();
+
+/** Registers `obj` (a clip or button object) so conversions treat it as a display object. */
+export function markDisplayObject(obj: object, like: DisplayLike): void {
+  displayLikes.set(obj, like);
+}
+
+export function displayLikeOf(v: unknown): DisplayLike | undefined {
+  return typeof v === 'object' && v !== null ? displayLikes.get(v) : undefined;
+}
+
+/** Functions made by `rt.fn` and the runtime's own natives print as `[type Function]` (documented). */
+export function isCallable(v: unknown): v is (...args: unknown[]) => unknown {
+  return typeof v === 'function';
+}
+
+/**
+ * AVM1 number to string: 15 significant digits; exponent form when the decimal exponent is below -5 or at least 15
+ * ("1e+21", "1.5e-7"); `NaN`, `Infinity`, `-Infinity`; -0 prints as 0. Documented (Flash Player prints at most 15
+ * significant digits); the exponent bounds follow JavaScript's own fixed range for the values a test shows.
+ */
+export function numberToString(n: number): string {
+  if (Number.isNaN(n)) return 'NaN';
+  if (n === Infinity) return 'Infinity';
+  if (n === -Infinity) return '-Infinity';
+  if (n === 0) return '0';
+  const exp = Math.floor(Math.log10(Math.abs(Number(n.toPrecision(15)))));
+  if (exp < -5 || exp >= 15) {
+    const [mantissa, e] = n.toExponential(14).split('e') as [string, string];
+    const m = mantissa.includes('.') ? mantissa.replace(/0+$/, '').replace(/\.$/, '') : mantissa;
+    const ev = Number(e);
+    return `${m}e${ev >= 0 ? '+' : '-'}${Math.abs(ev)}`;
+  }
+  return String(Number(n.toPrecision(15)));
+}
+
+/**
+ * AVM1 string to number (SWF 5 and later): an empty or blank string is NaN; `0x` hexadecimal is read; leading
+ * whitespace is skipped; anything else after the number gives NaN. Documented.
+ */
+export function stringToNumber(s: string, swfVersion: number): number {
+  const t = s.replace(/^[\s\u0000]+/, '');
+  if (t === '') return NaN;
+  if (swfVersion >= 6 && /^[-+]?0x[0-9a-f]+$/i.test(t)) {
+    const neg = t.startsWith('-');
+    const v = parseInt(t.replace(/^[-+]/, ''), 16);
+    return neg ? -v : v;
+  }
+  if (!/^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(t.trimEnd())) return NaN;
+  return Number(t);
+}
+
+export class Avm1Values {
+  constructor(readonly swfVersion: number) {}
+
+  /** ToPrimitive: valueOf first, then toString, as AVM1 Add2 and Less2 do (documented). */
+  toPrimitive(v: unknown): unknown {
+    if (typeof v !== 'object' && typeof v !== 'function') return v;
+    if (v === null) return v;
+    if (displayLikeOf(v) !== undefined) return displayLikeOf(v)!.avm1Path();
+    const o = v as { valueOf?: unknown; toString?: unknown };
+    if (typeof o.valueOf === 'function') {
+      const p = (o.valueOf as () => unknown).call(v);
+      if ((typeof p !== 'object' && typeof p !== 'function') || p === null) return p;
+    }
+    return this.toString(v);
+  }
+
+  toNumber(v: unknown): number {
+    switch (typeof v) {
+      case 'number':
+        return v;
+      case 'boolean':
+        return v ? 1 : 0;
+      case 'string':
+        return stringToNumber(v, this.swfVersion);
+      case 'undefined':
+        // SWF 6 and earlier read undefined as 0 (documented); SWF 7 as NaN.
+        return this.swfVersion >= 7 ? NaN : 0;
+      default:
+        if (v === null) return this.swfVersion >= 7 ? NaN : 0;
+        if (typeof v === 'function') return NaN;
+        {
+          const p = this.toPrimitive(v);
+          return typeof p === 'object' && p !== null ? NaN : this.toNumber(p);
+        }
+    }
+  }
+
+  toString(v: unknown): string {
+    switch (typeof v) {
+      case 'string':
+        return v;
+      case 'number':
+        return numberToString(v);
+      case 'boolean':
+        return v ? 'true' : 'false';
+      case 'undefined':
+        // SWF 6 and earlier print undefined as an empty string in a string context (documented).
+        return this.swfVersion >= 7 ? 'undefined' : '';
+      case 'function': {
+        const own = (v as { toString?: unknown }).toString;
+        if (typeof own === 'function' && own !== Function.prototype.toString) return String(own.call(v));
+        return '[type Function]';
+      }
+      default: {
+        if (v === null) return 'null';
+        const like = displayLikeOf(v);
+        if (like !== undefined) {
+          const ts = (v as { toString?: unknown }).toString;
+          // A clip prints as its target path (execution_order4: "_level0.clip1: frame 1").
+          if (typeof ts !== 'function' || (ts as { avm1Native?: boolean }).avm1Native === true) return like.avm1Path();
+          return this.toString(ts.call(v));
+        }
+        if (Array.isArray(v) && (v as { toString: unknown }).toString === Array.prototype.toString) {
+          return v.map((e) => this.toString(e)).join(',');
+        }
+        const ts = (v as { toString?: unknown }).toString;
+        if (typeof ts === 'function') {
+          const r = ts.call(v);
+          return typeof r === 'string' ? r : this.toString(r);
+        }
+        return '[object Object]';
+      }
+    }
+  }
+
+  /** SWF 7: a non-empty string is true; SWF 6 and earlier: the string as a number (documented). */
+  toBoolean(v: unknown): boolean {
+    switch (typeof v) {
+      case 'boolean':
+        return v;
+      case 'number':
+        return v !== 0 && !Number.isNaN(v);
+      case 'string':
+        if (this.swfVersion >= 7) return v.length > 0;
+        {
+          const n = stringToNumber(v, this.swfVersion);
+          return n !== 0 && !Number.isNaN(n);
+        }
+      case 'undefined':
+        return false;
+      default:
+        return v !== null;
+    }
+  }
+
+  typeOf(v: unknown): string {
+    if (v === null) return 'null';
+    const like = displayLikeOf(v);
+    if (like !== undefined) return like.avm1Kind === 'movieclip' ? 'movieclip' : 'object';
+    switch (typeof v) {
+      case 'function':
+        return 'function';
+      case 'object':
+        return 'object';
+      case 'bigint':
+      case 'symbol':
+        return 'object';
+      default:
+        return typeof v;
+    }
+  }
+
+  /** Add2: strings concatenate (each side through AVM1 toString), anything else adds as numbers. */
+  add(a: unknown, b: unknown): string | number {
+    const pa = this.toPrimitive(a);
+    const pb = this.toPrimitive(b);
+    if (typeof pa === 'string' || typeof pb === 'string') return this.toString(pa) + this.toString(pb);
+    return this.toNumber(pa) + this.toNumber(pb);
+  }
+
+  /** Equals2 (SWF 6 and later), documented. */
+  eq(a: unknown, b: unknown): boolean {
+    if (a === undefined || a === null) return b === undefined || b === null;
+    if (b === undefined || b === null) return false;
+    const ta = typeof a;
+    const tb = typeof b;
+    const objA = ta === 'object' || ta === 'function';
+    const objB = tb === 'object' || tb === 'function';
+    if (objA && objB) return a === b;
+    if (objA) return this.eq(this.toPrimitive(a), b);
+    if (objB) return this.eq(a, this.toPrimitive(b));
+    if (ta === tb) return ta === 'number' ? a === b : a === b;
+    if (ta === 'boolean') return this.eq(a ? 1 : 0, b);
+    if (tb === 'boolean') return this.eq(a, b ? 1 : 0);
+    return this.toNumber(a) === this.toNumber(b);
+  }
+
+  /** Less2: two strings compare by code unit; otherwise numbers, and undefined when either is NaN (documented). */
+  lt(a: unknown, b: unknown): boolean | undefined {
+    const pa = this.toPrimitive(a);
+    const pb = this.toPrimitive(b);
+    if (typeof pa === 'string' && typeof pb === 'string') return pa < pb;
+    const na = this.toNumber(pa);
+    const nb = this.toNumber(pb);
+    if (Number.isNaN(na) || Number.isNaN(nb)) return undefined;
+    return na < nb;
+  }
+}

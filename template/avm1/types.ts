@@ -1,0 +1,86 @@
+// Types of the ActionScript 1/2 (AVM1) runtime. Shared by the emitted unit functions (`src/avm1/<id>.ts`), the
+// registry and the runtime. No Node imports: this file runs in the browser.
+
+/**
+ * Any AVM1 value that has properties: a clip or button object (a Proxy over the display object), a plain object, an
+ * array or a function. AVM1 objects are dynamic, so every property is `any`.
+ */
+export interface Avm1Object {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  [key: string]: any;
+}
+
+/**
+ * The AVM1 scope chain as one object (a Proxy): `with` objects first, then the timeline clip, then `_global`. Reading a
+ * name nobody has gives `undefined`; writing a name that no `with` object holds creates it on the clip.
+ */
+export interface Avm1Scope {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  [key: string]: any;
+}
+
+export type Avm1UnitKind = 'frame' | 'button' | 'clipEvent' | 'class' | 'initClip';
+
+/** Who owns a script unit (contract point 1). */
+export type Avm1Owner =
+  | { type: 'root' }
+  | { type: 'sprite'; characterId: number }
+  | { type: 'button'; characterId: number }
+  | { type: 'placement'; parent: 'root' | number; frame: number; depth: number };
+
+/** The metadata `registerAvm1Script` receives: the script unit without its source (contract point 3). */
+export interface Avm1UnitMeta {
+  id: string;
+  kind: Avm1UnitKind;
+  owner: Avm1Owner;
+  /** 1-based, for kind 'frame'; null otherwise. */
+  frame: number | null;
+  /** For 'button' and 'clipEvent': the event names as written in on(...) / onClipEvent(...), e.g. ['release']. */
+  events: string[];
+  /** For kind 'class': the qualified class name. */
+  className: string | null;
+}
+
+/** The fixed signature of a translated unit (contract point 2). */
+export type Avm1UnitFn = (self: Avm1Object, s: Avm1Scope, rt: Avm1Runtime) => void;
+
+/** The `rt` helpers the translated code calls (contract point 3, exact names). */
+export interface Avm1Runtime {
+  /** `target[key] = value`; nothing when `target` is undefined or null. Returns `value`. */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  set(target: any, key: string | number, value: any): any;
+  /** `delete target[key]`; false when `target` is undefined or null. */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  del(target: any, key: string | number): boolean;
+  /** AVM1 `typeof`: 'movieclip' for a clip, 'null' for null. */
+  typeOf(v: unknown): string;
+  /** AVM1 `instanceof`, with the interfaces of `rt.implements`. */
+  instanceOf(v: unknown, c: unknown): boolean;
+  /** AVM1 `new`. */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  construct(ctor: unknown, args: unknown[]): any;
+  /** The names a `for..in` visits, in AVM1 order. */
+  keys(v: unknown): string[];
+  /** A scope with `obj` in front of `s` (`with (obj)`). */
+  withScope(s: Avm1Scope, obj: unknown): Avm1Scope;
+  /** AVM1 `+` (Add2). */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  add(a: unknown, b: unknown): any;
+  /** AVM1 `==` (Equals2). */
+  eq(a: unknown, b: unknown): boolean;
+  /** AVM1 `<` (Less2): undefined when a side is NaN. */
+  lt(a: unknown, b: unknown): boolean | undefined;
+  toNumber(v: unknown): number;
+  toString(v: unknown): string;
+  toBoolean(v: unknown): boolean;
+  /**
+   * Wraps a translated function literal. The literal is a plain `function` whose JavaScript `this` is the AVM1 `this`
+   * and whose `arguments` are the call's arguments; `s` is the scope the literal closes over.
+   */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  fn(self: unknown, s: Avm1Scope, f: (this: any, ...args: any[]) => any): any;
+  /** `sub extends sup`: `sub.prototype` inherits from `sup.prototype`. */
+  extends(sub: unknown, sup: unknown): void;
+  /** `cls implements ...ifaces`. */
+  implements(cls: unknown, ifaces: unknown[]): void;
+}
