@@ -130,9 +130,15 @@ type BitmapTextures = ReadonlyMap<string, Texture>;
 
 const bitmapKey = (image: string, smooth: boolean): string => `${image}|${smooth ? 'smooth' : 'nearest'}`;
 
-function loadImage(url: string): Promise<HTMLImageElement> {
+/**
+ * Loads one image for a texture. The request is a CORS request: a page with an opaque origin (a sandboxed frame,
+ * as the web app's preview is) may only upload an image to WebGL when it was fetched that way; without it
+ * `texImage2D` throws a SecurityError and nothing is drawn. On the project's own origin it changes nothing.
+ */
+export function loadImage(url: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const img = new Image();
+    img.crossOrigin = 'anonymous';
     img.onload = () => resolve(img);
     img.onerror = () => reject(new ShapeJsonError(`bitmap fill: image failed to load: ${url}`));
     img.src = url;
