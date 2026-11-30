@@ -63,3 +63,16 @@ export function uploadLimits(maxMb: number, timeoutSeconds: number): string {
   const limit = timeoutSeconds >= 120 && timeoutSeconds % 60 === 0 ? `${timeoutSeconds / 60} min` : `${timeoutSeconds} s`;
   return `ActionScript 3 .swf, up to ${maxMb} MB. Usually under a minute, at most ${limit}.`;
 }
+
+/** The samples that are whole games; the yard lists them first and marks them. */
+export const GAME_SAMPLES: readonly string[] = ['entity_game', 'spacer'];
+
+export function isGameSample(name: string): boolean {
+  return GAME_SAMPLES.includes(name);
+}
+
+/** The games first, in the order of GAME_SAMPLES; every other sample after them, order kept. */
+export function gamesFirst<T extends { name: string }>(samples: readonly T[]): T[] {
+  const games = GAME_SAMPLES.flatMap((name) => samples.filter((s) => s.name === name));
+  return [...games, ...samples.filter((s) => !isGameSample(s.name))];
+}

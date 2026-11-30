@@ -2,7 +2,7 @@
 import type { SampleInfo, SetupStatus } from '../../shared/api';
 import { api, ApiFailure } from './api';
 import { formatBytes, h, svg } from './dom';
-import { RITES, STAGE_ICONS, STAGE_ORDER, uploadLimits } from './labels';
+import { RITES, STAGE_ICONS, STAGE_ORDER, gamesFirst, isGameSample, uploadLimits } from './labels';
 
 export interface LandingDeps {
   openJob(id: string): void;
@@ -213,6 +213,7 @@ export async function renderLanding(main: HTMLElement, deps: LandingDeps): Promi
   let samples: SampleInfo[];
   try {
     [setup, samples] = await Promise.all([api.setup(), api.samples()]);
+    samples = gamesFirst(samples);
   } catch (err) {
     main.replaceChildren(
       h(
@@ -315,6 +316,7 @@ export async function renderLanding(main: HTMLElement, deps: LandingDeps): Promi
 
   // The two calls to action under the pitch: the same file picker as the sarcophagus, and a jump to the samples.
   const icon = (d: string): SVGElement => svg(`<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="${d}"/></svg>`);
+  const hasGame = samples.some((s) => isGameSample(s.name));
   const actions = h(
     'div',
     { class: 'hero-actions' },
@@ -333,13 +335,15 @@ export async function renderLanding(main: HTMLElement, deps: LandingDeps): Promi
             type: 'button',
             class: 'btn btn-big',
             onclick: () => {
+              // A game sample opens at once (its stone is the first); without one, show the yard.
               const first = main.querySelector<HTMLElement>('.stone');
+              if (hasGame) return first?.click();
               first?.scrollIntoView({ behavior: 'smooth', block: 'center' });
               first?.focus({ preventScroll: true });
             },
           },
           icon('M8 5v14l11-7L8 5Z'),
-          'See a Sample',
+          hasGame ? 'Raise a Game' : 'See a Sample',
         )
       : null,
   );
@@ -350,6 +354,7 @@ export async function renderLanding(main: HTMLElement, deps: LandingDeps): Promi
     const credit = [s.author, s.licence].filter((x) => x !== null).join(' · ');
     const risen = s.cachedJobId !== null;
     const note = SAMPLE_NOTES[s.name] ?? null;
+    const game = isGameSample(s.name);
     // The name may break after "_" or "-"; its size follows its longest part so it fits the stone's face.
     const parts = s.name.split(/(?<=[_-])/);
     const longest = Math.max(...parts.map((p) => p.length));
@@ -357,7 +362,7 @@ export async function renderLanding(main: HTMLElement, deps: LandingDeps): Promi
       'button',
       {
         type: 'button',
-        class: `stone stone-v${stoneShape(i, parts.length)}${risen ? ' is-risen' : ''}`,
+        class: `stone stone-v${stoneShape(i, parts.length)}${risen ? ' is-risen' : ''}${game ? ' is-game' : ''}`,
         'aria-label': `Convert sample ${s.name}${note !== null ? `: ${note}` : ''}, ${formatBytes(s.bytes)}${credit !== '' ? `, ${credit}` : ''}${risen ? ', result ready' : ''}`,
       },
       h(
@@ -370,6 +375,7 @@ export async function renderLanding(main: HTMLElement, deps: LandingDeps): Promi
       h(
         'span',
         { class: 'stone-plaque', 'aria-hidden': 'true' },
+        game ? h('span', { class: 'stone-game' }, 'A whole game') : null,
         note !== null ? h('span', { class: 'stone-note' }, note) : null,
         risen ? h('span', { class: 'stone-risen' }, 'Risen before: opens at once') : null,
         credit !== '' ? h('span', { class: 'stone-credit' }, credit) : null,
@@ -428,7 +434,7 @@ export async function renderLanding(main: HTMLElement, deps: LandingDeps): Promi
         'div',
         { class: 'yard-head' },
         h('h2', { id: 'yard-title' }, 'Or Wake One of the Resident Dead'),
-        h('p', {}, 'Samples with documented provenance. Pick a stone to convert it. Glowing stones have risen before and open at once.'),
+        h('p', {}, 'Samples with documented provenance, the two whole games first. Pick a stone to convert it. Glowing stones have risen before and open at once.'),
       ),
       samples.length === 0 ? h('p', { class: 'yard-empty' }, 'The yard is empty: no samples/*/test.swf on this server.') : stones,
     ),
