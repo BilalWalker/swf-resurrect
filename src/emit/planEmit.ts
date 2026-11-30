@@ -2,6 +2,8 @@
 import type { SceneJson } from '../../template/runtime/scene';
 import { symbolClassNames } from '../../template/runtime/scene';
 import type { ShapeFile } from '../convert/convertModel';
+import { patchMainForAvm1, renderAvm1Index, renderAvm1UnitFile } from './avm1Files';
+import type { Avm1EmittedUnit } from './avm1Files';
 import type { TranslatedClass } from '../translate/planTranslate';
 import { canonicalClassPath, parseQualifiedName, relativeSpecifier, shimSpecifier } from '../convert/qualifiedName';
 import type { QualifiedName } from '../convert/qualifiedName';
@@ -30,6 +32,8 @@ export interface EmitInput {
   translated: readonly TranslatedClass[];
   /** Override_Directory contents: an override replaces the translated text of the same class. */
   handwritten: HandwrittenClass[];
+  /** ActionScript 1/2 (AVM1 contract point 4): the translated units. Absent for an AS3 file, whose plan is unchanged. */
+  avm1?: { units: readonly Avm1EmittedUnit[]; swfVersion: number };
 }
 
 /** A class file in the plan, as the omission decision needs it. */
@@ -48,6 +52,8 @@ export interface PlanEmitResult {
 }
 
 const CLASSES_PATH = 'src/classes.ts';
+const MAIN_PATH = 'src/main.ts';
+const AVM1_RUNTIME_DIR = 'avm1/';
 const PACKAGE_PATH = 'package.json';
 
 function byCodeUnit(a: string, b: string): number {
@@ -134,6 +140,8 @@ export function planEmitDetailed(
     const name = t.path.split('/').pop() ?? t.path;
     if (name === '.gitkeep') continue;
     if (t.path === CLASSES_PATH || t.path === PACKAGE_PATH) continue; // generated below
+    // The AVM1 runtime (template/avm1/) goes only into an ActionScript 1/2 project, so an AS3 project stays as it was.
+    if (input.avm1 === undefined && t.path.startsWith(AVM1_RUNTIME_DIR)) continue;
     files.set(t.path, lf(t.content));
   }
 
@@ -172,6 +180,15 @@ export function planEmitDetailed(
   // A D5 fallback file is comments only and exports nothing: the registry must not import it (TS2306). Its symbol runs as a plain MovieClip.
   const noExport = input.translated.filter((c) => c.parseFailed === true && !overridden.has(c.className)).map((c) => c.className);
   files.set(CLASSES_PATH, buildClassesTs(input.scene, names, noExport.length === 0 ? omitted : new Set([...omitted, ...noExport]), chosen, lookup));
+
+  // AVM1: one file per translated unit, the index that registers them, and main.ts started with them.
+  if (input.avm1 !== undefined) {
+    for (const u of input.avm1.units) files.set(`src/avm1/${u.unit.id}.ts`, renderAvm1UnitFile(u.unit, u.code));
+    files.set('src/avm1/index.ts', renderAvm1Index(input.avm1.units.map((u) => u.unit), input.avm1.swfVersion));
+    const main = files.get(MAIN_PATH);
+    if (main === undefined) throw new Error(`template has no ${MAIN_PATH}; the AVM1 start cannot be added`);
+    files.set(MAIN_PATH, patchMainForAvm1(main));
+  }
 
   return {
     files: [...files.keys()].sort(byCodeUnit).map((path) => ({ path, content: files.get(path) as string })),

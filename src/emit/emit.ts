@@ -7,6 +7,7 @@ import type { ShapeFile } from '../convert/convertModel';
 import { EmitWriteError, OutputDirNotEmptyError, UnsafeForceTargetError } from './errors';
 import { checkForceTarget } from './forceSafety';
 import type { TranslatedClass } from '../translate/planTranslate';
+import type { Avm1EmittedUnit } from './avm1Files';
 import { planEmitDetailed } from './planEmit';
 import type { EmittedFile, HandwrittenClass, PlannedClass, TemplateFile } from './planEmit';
 import { decideClassOmissions, looseClasses } from './classOmissions';
@@ -28,6 +29,8 @@ export interface EmitOptions {
   templateDir: string;
   /** Emitted translated classes; the pipeline passes them from the translate stage (default none). */
   translated?: readonly TranslatedClass[];
+  /** ActionScript 1/2: the translated units and the SWF version (AVM1 contract point 4). Absent for AS3. */
+  avm1?: { units: readonly Avm1EmittedUnit[]; swfVersion: number };
   /** Override_Directory: its .ts files replace translated classes of the same name. */
   handwrittenDir: string | null;
   /** Injectable file writer (defaults to fs.writeFile, utf8). Used to test write failures. */
@@ -183,6 +186,7 @@ export async function emit(artifact: ConvertedArtifact, options: EmitOptions): P
     templates: await loadTemplates(options.templateDir),
     translated: options.translated ?? [],
     handwritten: await loadHandwritten(options.handwrittenDir),
+    ...(options.avm1 === undefined ? {} : { avm1: options.avm1 }),
   };
   const runGate = (files: readonly EmittedFile[]): GateResult | null =>
     options.gate === undefined ? null : options.gate(new Map(files.map((f) => [f.path, f.content])));
