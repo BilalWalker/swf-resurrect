@@ -63,7 +63,8 @@ skipped, with the reason printed, when Java or the jar is missing.
 
 - `web/server/` (Node, `node:http`, run with tsx, no framework). Each job
   runs the pipeline CLI as a child process:
-  `node --import tsx src/pipeline/cli.ts <swf> <job>/out --force --verify --keep-work --work-dir <job>/work --ffdec <jar>`.
+  `node --import tsx src/pipeline/cli.ts <swf> <job>/out --force --verify --keep-work --work-dir <job>/work --ffdec <jar>`
+  (plus `--side-files <job>/input/files` for a zip upload).
   The server reads the CLI's progress lines (`[convert] ok (...)`, `error [stage]: ...`)
   and never imports engine internals, with one exception: after a
   successful run it calls `buildProject` (`src/verify/edge/buildProject.ts`)
@@ -82,7 +83,7 @@ skipped, with the reason printed, when Java or the jar is missing.
 
 | Route | |
 |-------|-|
-| `POST /api/jobs` | Raw SWF body (`application/octet-stream`), `X-Filename` header (display only). 20 MB cap, SWF signature check. `?rerun=1` skips the cache. Returns `{id, cached}`. |
+| `POST /api/jobs` | Raw SWF body (`application/octet-stream`), `X-Filename` header (display only). 20 MB cap, SWF signature check. `?rerun=1` skips the cache. Returns `{id, cached}`. With `Content-Type: application/zip` (or an `X-Filename` ending in `.zip`) the body is a zip of the main SWF and the files it loads; `X-Main-Swf` (percent-encoded path in the zip) names the main SWF when the zip has several at its top level. A refused zip is `400`; an unclear main SWF is `422` with `{error, choices}`. |
 | `POST /api/jobs/sample/<name>` | Converts `samples/<name>/test.swf`. |
 | `POST /api/jobs/<id>/rerun` | Runs the job's SWF again. |
 | `GET /api/jobs/<id>` | Job summary (stages, numbers, warnings, error, results). |
@@ -103,6 +104,26 @@ Uploads are untrusted.
 - Size checked from `Content-Length` and while reading; signature must be
   `FWS`, `CWS` or `ZWS`; the client file name is only displayed, after
   sanitising, never used in a path. Job ids are 96 random bits.
+- A zip upload (same 20 MB cap, same rate limit, same retention: its files
+  live in the job folder) is read by a strict reader of its own
+  (`web/server/unzip.ts`, Node's zlib, no dependency): the central
+  directory only, stored and deflate only. Refused: encryption, Zip64,
+  multi-disk archives, names that are not plain relative paths (the
+  side-file rules of `src/sidefiles/sidePaths.ts`: no `..`, absolute paths,
+  backslashes, drive letters, NUL or control characters, Windows device
+  names), duplicate names in any letter case, Unix symbolic links and
+  special files, local headers that disagree with the directory,
+  overlapping entries, more than 2000 entries, an entry over 20 MiB, more
+  than 100 MiB in all, an entry compressed more than 100 to 1 (above
+  64 KiB). Each entry is inflated alone, capped one byte past its declared
+  size, and refused when its real size or CRC-32 differs. The main SWF is
+  the only SWF at the top level, or the one the user names; it becomes
+  `input/upload.swf` (the original Ruffle plays), the other files go to
+  `input/files/` and reach the pipeline as `--side-files`, which checks
+  them again. The limits are chosen, not measured.
+- The files of a zip are served under `app/files/` with
+  `Content-Security-Policy: sandbox; default-src 'none'`, so a file opened
+  directly runs nothing; the converted project fetches them as data.
 - Every file route resolves through `web/server/safePath.ts`: decoded
   first, then `..`, `.`, empty segments, backslashes, colons, absolute
   paths and NUL are refused, and the result must stay inside the root.

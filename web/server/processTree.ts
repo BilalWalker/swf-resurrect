@@ -14,6 +14,8 @@ export interface PipelineCommand {
   runLimitS: number;
   /** A sample's reference folder, for a sample whose SWF does not sit next to it (fetched samples). */
   referenceDir?: string;
+  /** The files of a zip upload (`--side-files`). */
+  sideFilesDir?: string;
 }
 
 /** node --import tsx src/pipeline/cli.ts ...: one Node process, no tsx wrapper process. */
@@ -34,6 +36,7 @@ export function pipelineArgs(c: PipelineCommand): string[] {
     '--run-limit',
     String(c.runLimitS),
     ...(c.referenceDir === undefined ? [] : ['--reference-dir', c.referenceDir]),
+    ...(c.sideFilesDir === undefined ? [] : ['--side-files', c.sideFilesDir]),
   ];
 }
 

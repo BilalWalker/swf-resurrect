@@ -9,6 +9,10 @@ export interface LandingDeps {
 }
 
 /** Shown instead of the drop zone on a gallery-only host. */
+/** The zip upload in one line (Stream 5): what goes in it and what the converted project does with the files. */
+export const ZIP_HINT =
+  'Or a .zip of the .swf and the files it loads (data, images): the .swf at the top, its files kept in their folders.';
+
 function uploadsOff(): HTMLElement {
   return h(
     'div',
@@ -229,7 +233,7 @@ export async function renderLanding(main: HTMLElement, deps: LandingDeps): Promi
 
   const maxMb = setup.maxUploadBytes / (1024 * 1024);
   const status = h('p', { class: 'drop-status', role: 'status', 'aria-live': 'polite' });
-  const input = h('input', { type: 'file', accept: '.swf,application/x-shockwave-flash', class: 'sr-only', tabindex: '-1', 'aria-hidden': 'true' });
+  const input = h('input', { type: 'file', accept: '.swf,.zip,application/x-shockwave-flash,application/zip', class: 'sr-only', tabindex: '-1', 'aria-hidden': 'true' });
   const zone = h(
     'button',
     {
@@ -244,6 +248,8 @@ export async function renderLanding(main: HTMLElement, deps: LandingDeps): Promi
       { class: 'drop-hint', id: 'drop-hint' },
       'Drop a file, or press Enter to choose one. ',
       h('span', { class: 'drop-limits' }, uploadLimits(maxMb, setup.timeoutSeconds)),
+      ' ',
+      h('span', { class: 'drop-zip' }, ZIP_HINT),
     ),
   );
 
@@ -259,18 +265,29 @@ export async function renderLanding(main: HTMLElement, deps: LandingDeps): Promi
     setBusy(false);
   };
 
-  const submit = async (file: File): Promise<void> => {
+  /** A zip with several SWFs at its top level: the server lists them and the user names the main one. */
+  const askMain = (file: File, choices: readonly string[], message: string): void => {
+    const select = h('select', { class: 'zip-main', 'aria-label': 'Main SWF of the zip' }, ...choices.map((c) => h('option', { value: c }, c)));
+    const go = h('button', { type: 'button', class: 'btn', onclick: () => void submit(file, (select as HTMLSelectElement).value) }, 'Raise this one');
+    status.className = 'drop-status';
+    status.replaceChildren(h('span', {}, message, ' '), select, ' ', go);
+    setBusy(false);
+  };
+
+  const submit = async (file: File, main?: string): Promise<void> => {
     if (busy) return;
-    if (!/\.swf$/i.test(file.name)) return fail(`"${file.name}" is not a .swf file. Only Flash .swf files can be raised.`);
+    const isZip = /\.zip$/i.test(file.name);
+    if (!isZip && !/\.swf$/i.test(file.name)) return fail(`"${file.name}" is not a .swf or .zip file. Only Flash .swf files, or a .zip of one with its files, can be raised.`);
     if (file.size > setup.maxUploadBytes) return fail(`That file is ${formatBytes(file.size)}; the limit is ${maxMb} MB.`);
     if (file.size === 0) return fail('That file is empty.');
     setBusy(true);
     status.className = 'drop-status';
     status.textContent = `Lowering ${file.name} into the grave...`;
     try {
-      const { id } = await api.upload(file);
+      const { id } = isZip ? await api.uploadZip(file, main) : await api.upload(file);
       deps.openJob(id);
     } catch (err) {
+      if (err instanceof ApiFailure && isZip && err.choices.length > 1) return askMain(file, err.choices, err.message);
       fail(err instanceof ApiFailure ? err.message : 'The upload failed.');
     }
   };
@@ -310,7 +327,7 @@ export async function renderLanding(main: HTMLElement, deps: LandingDeps): Promi
     zone.classList.remove('is-over');
     const files = e.dataTransfer?.files;
     if (files === undefined || files.length === 0) return;
-    if (files.length > 1) return fail('One body at a time: drop a single .swf file.');
+    if (files.length > 1) return fail('One body at a time: drop a single .swf file, or one .zip of a game and its files.');
     void submit(files[0]);
   });
 

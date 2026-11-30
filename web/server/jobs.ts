@@ -1,7 +1,9 @@
 // Job manager: queue (one pipeline at a time), child process, preview build, cache and
 // persistence. Job directories live under <repo>/.work/web-runs/<jobId>/:
 //   input/upload.swf   uploaded SWF (samples run from samples/<name>/test.swf in place,
-//                      so the verify stage finds their reference/ folder)
+//                      so the verify stage finds their reference/ folder); for a zip upload, its main SWF
+//   input/upload.zip   a zip upload as sent (kept for a re-run)
+//   input/files/       the other files of a zip upload, passed to the pipeline as --side-files
 //   out/               pipeline output: emitted project and reports
 //   work/              pipeline work directory (--keep-work)
 //   app/               the built emitted project (preview)
@@ -26,6 +28,10 @@ import { parseLine, redactPaths, splitLines } from './stageLines';
 import { cacheKey, displayName, isJobId, MAX_UPLOAD_BYTES, newJobId } from './upload';
 import { buildZip } from './zip';
 import type { ZipEntry } from './zip';
+import { checkSidePath } from '../../src/sidefiles/sidePaths';
+import { extractEntry } from './unzip';
+import { planZipUpload } from './zipUpload';
+import { createHash } from 'node:crypto';
 
 export interface JobManagerOptions {
   repoRoot: string;
@@ -58,6 +64,8 @@ interface Job {
   sha256: string;
   swfPath: string;
   dir: string;
+  /** Path of the main SWF inside the zip of a zip upload; null for a SWF upload or a sample. */
+  zipMain: string | null;
   state: JobState;
   log: LogLine[];
   createdAt: Date;
@@ -78,6 +86,8 @@ interface PersistedJob {
   sample: string | null;
   sha256: string;
   swfPath: string;
+  /** Absent in jobs persisted before zip uploads existed. */
+  zipMain?: string | null;
   state: JobState;
   log: LogLine[];
   createdAt: string;
@@ -91,6 +101,8 @@ export class SubmitError extends Error {
     message: string,
     /** Seconds the client should wait (sent as Retry-After). */
     readonly retryAfterS?: number,
+    /** For a zip whose main SWF must be named: the SWFs found at its top level. */
+    readonly choices?: string[],
   ) {
     super(message);
   }
@@ -222,6 +234,7 @@ export class JobManager {
         sha256: p.sha256,
         swfPath: p.swfPath,
         dir: join(this.opts.runsDir, name),
+        zipMain: typeof p.zipMain === 'string' ? p.zipMain : null,
         // Jobs persisted before the Outcome_File existed have no `outcome`.
         state: { ...p.state, outcome: p.state.outcome ?? null },
         log: p.log,
@@ -337,9 +350,36 @@ export class JobManager {
     return this.submit({ name: displayName(rawName), source: 'upload', sample: null, sha256: sha, swfPath: '', bytes }, rerun, client);
   }
 
+  /**
+   * A zip upload: the main SWF and the files it loads. The zip is checked and the main SWF chosen before a job exists
+   * (src/sidefiles/sidePaths.ts rules, web/server/unzip.ts limits); a refusal is a 400, or a 422 that lists the SWFs
+   * to choose from. `mainName` is the path the user named, or undefined.
+   */
+  async submitZip(bytes: Buffer, mainName: string | undefined, rerun: boolean, client = LOCAL_CLIENT): Promise<{ id: string; cached: boolean }> {
+    if (!this.uploadsEnabled) throw new SubmitError(403, UPLOADS_DISABLED_MESSAGE);
+    const plan = planZipUpload(bytes, mainName);
+    if (!plan.ok) throw new SubmitError(plan.swfs !== undefined && plan.swfs.length > 1 ? 422 : 400, plan.message, undefined, plan.swfs);
+    const sha = createHash('sha256').update(bytes).update(`\0main:${plan.main.path}`).digest('hex');
+    const base = plan.main.path.split('/').pop() ?? plan.main.path;
+    return this.submit(
+      { name: displayName(base), source: 'upload', sample: null, sha256: sha, swfPath: '', bytes: Buffer.from(plan.mainBytes), zip: { bytes, main: plan.main.path } },
+      rerun,
+      client,
+    );
+  }
+
   /** Runs the same SWF again, bypassing the cache. */
   async rerun(job: Job, client = LOCAL_CLIENT): Promise<{ id: string; cached: boolean }> {
     if (job.source === 'sample' && job.sample !== null) return this.submitSample(job.sample, true, client);
+    if (job.zipMain !== null) {
+      let zip: Buffer;
+      try {
+        zip = await readFile(join(job.dir, 'input', 'upload.zip'));
+      } catch {
+        throw new SubmitError(410, 'The uploaded zip of this job is no longer on the server. Upload it again.');
+      }
+      return this.submitZip(zip, job.zipMain, true, client);
+    }
     let bytes: Buffer;
     try {
       bytes = await readFile(job.swfPath);
@@ -350,7 +390,7 @@ export class JobManager {
   }
 
   private async submit(
-    s: { name: string; source: 'sample' | 'upload'; sample: string | null; sha256: string; swfPath: string; bytes: Buffer | null },
+    s: { name: string; source: 'sample' | 'upload'; sample: string | null; sha256: string; swfPath: string; bytes: Buffer | null; zip?: { bytes: Buffer; main: string } },
     rerun: boolean,
     client: string,
   ): Promise<{ id: string; cached: boolean }> {
@@ -386,6 +426,14 @@ export class JobManager {
       swfPath = join(dir, 'input', 'upload.swf');
       await writeFile(swfPath, s.bytes);
     }
+    if (s.zip !== undefined) {
+      try {
+        await this.writeZipFiles(dir, s.zip.bytes, s.zip.main);
+      } catch (err) {
+        await rm(dir, { recursive: true, force: true });
+        throw new SubmitError(400, `The zip was refused: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    }
     const job: Job = {
       id,
       name: s.name,
@@ -394,6 +442,7 @@ export class JobManager {
       sha256: s.sha256,
       swfPath,
       dir,
+      zipMain: s.zip?.main ?? null,
       state: initialState(),
       log: [],
       createdAt: new Date(),
@@ -410,6 +459,25 @@ export class JobManager {
     this.publishQueue();
     this.pump();
     return { id, cached: false };
+  }
+
+  /**
+   * Writes a checked zip upload into the job: the zip as sent, and every file but the main SWF under input/files/
+   * (child SWFs too: the pipeline reports them). Each path is checked again; a file is never overwritten.
+   */
+  private async writeZipFiles(dir: string, bytes: Buffer, main: string): Promise<void> {
+    const plan = planZipUpload(bytes, main);
+    if (!plan.ok) throw new Error(plan.message);
+    await writeFile(join(dir, 'input', 'upload.zip'), bytes);
+    const root = join(dir, 'input', 'files');
+    await mkdir(root, { recursive: true });
+    for (const e of plan.files) {
+      const check = checkSidePath(e.path);
+      if (!check.ok) throw new Error(check.reason);
+      const target = join(root, ...check.segments);
+      await mkdir(join(target, '..'), { recursive: true });
+      await writeFile(target, extractEntry(bytes, e), { flag: 'wx' });
+    }
   }
 
   /** Jobs running (0 or 1) and waiting, for the health check. */
@@ -546,6 +614,7 @@ export class JobManager {
         ffdecJar: this.opts.ffdecJar,
         runLimitS,
         ...(referenceDir === undefined ? {} : { referenceDir }),
+        ...(job.zipMain === null ? {} : { sideFilesDir: join(job.dir, 'input', 'files') }),
       });
       job.child = child;
       // Backstop only: the engine stops at runLimitS and reports `refused time-limit` itself.
@@ -640,6 +709,7 @@ export class JobManager {
       sample: job.sample,
       sha256: job.sha256,
       swfPath: job.swfPath,
+      zipMain: job.zipMain,
       state: job.state,
       log: job.log,
       createdAt: job.createdAt.toISOString(),

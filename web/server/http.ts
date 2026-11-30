@@ -10,6 +10,8 @@ import { JobManager, SubmitError, UPLOADS_DISABLED_MESSAGE } from './jobs';
 import { contentType } from './mime';
 import { resolveInside } from './safePath';
 import { hasSwfMagic, isSampleName, MAX_UPLOAD_BYTES } from './upload';
+import { hasZipMagic } from './unzip';
+import { declaresZip } from './zipUpload';
 
 export interface HandlerContext {
   jobs: JobManager;
@@ -22,6 +24,8 @@ type Next = (req: IncomingMessage, res: ServerResponse) => void;
 
 /** Documents that run code from an untrusted SWF are sandboxed by header too (opaque origin). */
 const SANDBOX_CSP = 'sandbox allow-scripts';
+/** The files of a zip upload (app/files/...) are data the game fetches: opened directly, they run nothing. */
+const SIDE_FILE_CSP = "sandbox; default-src 'none'";
 
 /** Headers on every response. */
 export function baseHeaders(res: ServerResponse): void {
@@ -46,6 +50,11 @@ function sendError(res: ServerResponse, status: number, message: string): void {
 
 function sendSubmitError(res: ServerResponse, err: SubmitError): void {
   if (err.retryAfterS !== undefined) res.setHeader('Retry-After', String(err.retryAfterS));
+  if (err.choices !== undefined) {
+    const body: ApiError = { error: err.message, choices: err.choices };
+    sendJson(res, err.status, body);
+    return;
+  }
   sendError(res, err.status, err.message);
 }
 
@@ -188,8 +197,19 @@ export function createHandler(ctx: HandlerContext, next: Next): (req: IncomingMe
       }
       const body = await readBody(req, res, MAX_UPLOAD_BYTES);
       if (body === null) return;
-      if (!hasSwfMagic(body)) return sendError(res, 415, 'This is not a SWF file (it does not start with FWS, CWS or ZWS).');
       const name = req.headers['x-filename'];
+      // A zip only when the request says so (its type or a .zip name), so a SWF upload is never read as a zip.
+      if (declaresZip(req.headers['content-type'], typeof name === 'string' ? name : undefined)) {
+        if (!hasZipMagic(body)) return sendError(res, 415, 'This is not a zip file.');
+        const main = req.headers['x-main-swf'];
+        try {
+          return sendJson(res, 202, await jobs.submitZip(body, typeof main === 'string' ? main : undefined, wantsRerun(url), client()));
+        } catch (err) {
+          if (err instanceof SubmitError) return sendSubmitError(res, err);
+          throw err;
+        }
+      }
+      if (!hasSwfMagic(body)) return sendError(res, 415, 'This is not a SWF file (it does not start with FWS, CWS or ZWS).');
       try {
         return sendJson(res, 202, await jobs.submitUpload(body, typeof name === 'string' ? name : undefined, wantsRerun(url), client()));
       } catch (err) {
@@ -268,11 +288,12 @@ export function createHandler(ctx: HandlerContext, next: Next): (req: IncomingMe
       }
       const tail = rest.slice('app/'.length);
       const isHtml = tail === '' || tail.endsWith('.html');
+      const isSideFile = tail.startsWith('files/');
       return sendFileInside(req, res, dirs.app, tail, {
         cors: true,
         fallback: 'index.html',
         // Also sandboxed when opened on its own (new tab), not only inside the iframe.
-        headers: isHtml ? { 'Content-Security-Policy': SANDBOX_CSP } : {},
+        headers: isSideFile ? { 'Content-Security-Policy': SIDE_FILE_CSP } : isHtml ? { 'Content-Security-Policy': SANDBOX_CSP } : {},
       });
     }
 

@@ -92,4 +92,6 @@ export interface SourceFile {
 
 export interface ApiError {
   error: string;
+  /** A zip upload whose main SWF must be named: the SWFs at its top level. */
+  choices?: string[];
 }
