@@ -1,8 +1,10 @@
-// Test-only stand-in for the AVM1 runtime helpers of the contract (point 3), for the AVM1 translator and pipeline
-// tests of the streams brief until the real runtime (template/avm1/) is joined. It follows the contract's names and
-// signatures exactly and gives ECMAScript semantics, which equal AVM1's for SWF 7 and later in the cases the tests
-// use; it is NOT the AVM1 runtime and makes no claim about AVM1 behaviour beyond that. No imports, so the same file
-// type-checks in the repository and inside an Emitted_Project (copied to avm1/rt.ts).
+// Test-only stand-in for the AVM1 runtime helpers of the contract (point 3). The translator tests
+// (test/unit/avm1Translate.test.ts, test/property/avm1Translate.property.test.ts, test/e2e/avm1Translate.e2e.test.ts)
+// run translated code on a plain object with it, to check the translator alone: the real runtime (template/avm1/)
+// needs a Player and a scene, and is checked end to end by the scoreboard (test/e2e/avm1PipelineScoreboard.e2e.test.ts)
+// and its own tests. It follows the contract's names and signatures exactly and gives ECMAScript semantics, which
+// equal AVM1's for SWF 7 and later in the cases the tests use; it is NOT the AVM1 runtime and makes no claim about
+// AVM1 behaviour beyond that.
 
 /** A clip or any other AVM1 object: any property may be read or written. */
 export type Avm1Object = { [key: string]: any };

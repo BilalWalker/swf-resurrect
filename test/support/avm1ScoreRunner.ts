@@ -2,8 +2,8 @@
 //   node --import tsx test/support/avm1ScoreRunner.ts <projectDir> <planJson> <resultJson>
 // Runs an Emitted_Project of an ActionScript 1/2 file headless in Node, the way src/main.ts starts it (register the
 // scripts, build the Player, startAvm1 with the SWF version and the export table of src/avm1/index.ts), for plan.tickCount frames, replaying the planned pointer and key input, and
-// writes the trace lines. Everything is imported from the project, so the Player and the AVM1 runtime (the real one or
-// the test stand-in under avm1/) share one Shim. Modelled on src/verify/edge/replayRunner.ts.
+// writes the trace lines. Everything is imported from the project, so the Player and the AVM1 runtime under avm1/
+// share one Shim. Modelled on src/verify/edge/replayRunner.ts.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -50,8 +50,6 @@ async function main(): Promise<void> {
       else for (const t of splitTraceLines(text)) lines.push(t);
     };
     traceMod.setTraceSink(sink);
-    // The test stand-in of the runtime traces here; the real runtime traces through the Shim's sink above.
-    (globalThis as { __avm1StandInTrace?: (line: string) => void }).__avm1StandInTrace = (line: string) => sink(line);
 
     const readText = (rel: string): string => readFileSync(resolve(projectDir, rel), 'utf8');
     const backend = new FakeBackend();

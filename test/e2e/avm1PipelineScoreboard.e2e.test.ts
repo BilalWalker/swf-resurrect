@@ -1,16 +1,12 @@
 // AVM1 scoreboard (AVM1 contract point 4): for each Ruffle avm1 test copied into test/fixtures/avm1/<name>/
 // (PROVENANCE.md there), run the pipeline with real FFDec, run the built project headless in Node for the frames of
 // test.toml (replaying input.json when there is one), and compare the trace with output.txt. A test passes when the
-// trace equals output.txt line for line.
-//
-// The runtime: when template/avm1/registry.ts exists (the AVM1 runtime of Stream 4 is joined), the real template is
-// used. Until then the template is copied with the test stand-in of test/support/avm1StandIn/ as avm1/: it runs
-// class and #initclip code and ROOT frame scripts only, with ECMAScript semantics. The two lists below say which
-// names must pass in each case; every other name is run and its result printed, not asserted.
+// trace equals output.txt line for line. The project is built from the real template, with the AVM1 runtime of
+// template/avm1/, and every fixture must pass. The table of results is printed after the run.
 //
 // Skipped with the reason when Java or the FFDec jar (SWF_RESURRECT_FFDEC, else tools/ffdec/ffdec-cli.jar) is missing.
 import { spawn, spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -32,27 +28,13 @@ import type { Avm1ScoreResult } from '../support/avm1ScoreRunner';
 const repoRoot = fileURLToPath(new URL('../../', import.meta.url));
 const fixtures = resolve(repoRoot, 'test/fixtures/avm1');
 const jar = process.env.SWF_RESURRECT_FFDEC || resolve(repoRoot, 'tools/ffdec/ffdec-cli.jar');
-const realRuntime = existsSync(resolve(repoRoot, 'template/avm1/registry.ts'));
+const templateDir = resolve(repoRoot, 'template');
 
-/** Every fixture of the scoreboard (the starting list of the streams brief). */
+/** Every fixture of the scoreboard (the starting list of the streams brief); each one must pass. */
 const ALL = [
   'goto_frame', 'goto_frame2', 'goto_frame_number', 'goto_label', 'goto_methods', 'timeline_function_def', 'button_children',
   'clip_events', 'set_interval', 'attach_movie', 'duplicate_movie_clip', 'extends_chain', 'mouse_events',
 ];
-
-/**
- * Must pass once the real AVM1 runtime is joined: the four whose hand-written translations Stream 4 proves on its
- * runtime (contract point 6), and extends_chain, which needs only trace, classes and instanceof. Every one of the 13
- * translates without a problem (test/e2e/avm1Translate.e2e.test.ts), so the others are expected to pass as the runtime
- * grows; attach_movie also needs the ExportAssets names, which Scene_JSON does not carry yet.
- */
-const EXPECTED_WITH_RUNTIME = ['goto_frame', 'timeline_function_def', 'clip_events', 'set_interval', 'extends_chain'];
-
-/**
- * Pass with the test stand-in (root frame scripts only), measured: their traces come from root frame scripts and
- * classes alone. The others need sprite frame scripts, clip events, buttons, goto semantics or timers.
- */
-const EXPECTED_WITH_STAND_IN = ['extends_chain', 'timeline_function_def'];
 
 function skipReason(): string | null {
   const java = spawnSync('java', ['-version'], { windowsHide: true });
@@ -74,25 +56,17 @@ const stages: PipelineStages = {
 };
 
 let work = '';
-let templateDir = '';
 const scores = new Map<string, { pass: boolean; detail: string }>();
 
 beforeAll(() => {
   work = mkdtempSync(join(tmpdir(), 'avm1-score-'));
-  if (realRuntime) {
-    templateDir = resolve(repoRoot, 'template');
-  } else {
-    templateDir = join(work, 'template');
-    cpSync(resolve(repoRoot, 'template'), templateDir, { recursive: true });
-    cpSync(resolve(repoRoot, 'test/support/avm1StandIn'), join(templateDir, 'avm1'), { recursive: true });
-  }
 });
 
 afterAll(() => {
   if (work !== '') rmSync(work, { recursive: true, force: true });
   const rows = ALL.filter((n) => scores.has(n)).map((n) => `| ${n} | ${scores.get(n)?.pass ? 'pass' : 'fail'} | ${scores.get(n)?.detail ?? ''} |`);
   const passed = ALL.filter((n) => scores.get(n)?.pass === true).length;
-  console.log(`\nAVM1 scoreboard (${realRuntime ? 'real runtime' : 'test stand-in runtime'}): ${passed} of ${scores.size}\n| Test | Result | Detail |\n|---|---|---|\n${rows.join('\n')}\n`);
+  console.log(`\nAVM1 scoreboard: ${passed} of ${scores.size}\n| Test | Result | Detail |\n|---|---|---|\n${rows.join('\n')}\n`);
 });
 
 /** Runs the emitted project headless for the plan and returns the trace. */
@@ -157,14 +131,8 @@ describe.skipIf(reason !== null)(`AVM1 scoreboard${reason === null ? '' : ` (ski
     const want = splitTraceLines(readFileSync(join(dir, 'output.txt'), 'utf8'));
     const pass = result.error === null && JSON.stringify(result.lines) === JSON.stringify(want);
     scores.set(name, { pass, detail: result.error !== null ? `runner error: ${result.error.split('\n')[0]}` : pass ? '' : firstDifference(want, result.lines) });
-    const mustPass = realRuntime ? EXPECTED_WITH_RUNTIME.includes(name) : EXPECTED_WITH_STAND_IN.includes(name);
-    if (mustPass) {
-      expect(result.error).toBeNull();
-      expect(result.lines).toEqual(want);
-    } else if (!realRuntime) {
-      // With the stand-in, the measured list is exact: a name that starts to pass must be added above.
-      expect(pass, `${name} passes with the stand-in now; add it to EXPECTED_WITH_STAND_IN`).toBe(false);
-    }
+    expect(result.error).toBeNull();
+    expect(result.lines).toEqual(want);
     await rm(join(work, name), { recursive: true, force: true }).catch(() => undefined);
   }, 240_000);
 });

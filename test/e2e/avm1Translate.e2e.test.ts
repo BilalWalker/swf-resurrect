@@ -1,7 +1,7 @@
 // The AVM1 script model and translator on real FFDec output (AVM1 contract point 6): FFDec unpacks every fixture of
 // test/fixtures/avm1/, the model reads the export, every unit is translated, the output type-checks against the
-// contract types (test stand-in of the runtime registry), and where a trace depends only on root frame scripts and
-// classes the translated code run with the stand-in gives output.txt.
+// types of the AVM1 runtime (template/avm1/), and where a trace depends only on root frame scripts and classes the
+// translated code run with the stand-in rt helpers (test/support/avm1StandIn/rt.ts) gives output.txt.
 // Skipped with the reason when Java or the FFDec jar (SWF_RESURRECT_FFDEC, else tools/ffdec/ffdec-cli.jar) is missing.
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
