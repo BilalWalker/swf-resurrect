@@ -52,6 +52,9 @@ import { copySideFiles } from '../sidefiles/collectSideFiles';
 import type { SideFiles } from '../sidefiles/collectSideFiles';
 import { childSwfEntries } from '../sidefiles/sidePaths';
 import type { UnsupportedFeatureEntry } from './unsupported';
+import { avm1TranslateStage } from '../avm1/stage';
+import type { Avm1Translation } from '../avm1/stage';
+import { avm1EmittedUnits, avm1Report, avm1Unsupported } from './avm1Branch';
 
 export type { VerifyRequest, VerifySummary };
 
@@ -202,6 +205,8 @@ export interface PipelineStages {
   verify?(req: VerifyRequest): Promise<VerifySummary>;
   /** Recovery chain on a copy (Task 18). Absent means no recovery is attempted. Never throws for FFDec errors. */
   recover?(i: RecoverInput): Promise<RecoverResult>;
+  /** AVM1 translate stage (script model, then translator) for an ActionScript 1/2 file; absent means the real one. */
+  avm1Translate?(u: UnpackResult, o: { swfVersion: number }): Promise<Avm1Translation>;
 }
 
 export interface PipelineIo {
@@ -479,6 +484,7 @@ export async function runPipeline(args: PipelineArgs, stages: PipelineStages, io
   let recovery: RecoveryRecord | null = null;
   let recoveredPath: string | null = null; // set only when the recovered copy is the file that Unpack reads
   let unrecoverable: UnsupportedFeatureEntry[] = [];
+  let avm1: Avm1Translation | null = null; // set on the AVM1 branch (an ActionScript 1/2 file)
 
   try {
     // Facts stage: no FFDec process starts for a refused input.
@@ -542,6 +548,8 @@ export async function runPipeline(args: PipelineArgs, stages: PipelineStages, io
       }
     }
     const unpackS = stageAllowanceS(guard.limits, 'unpack');
+    // A file the Facts do not call AS3 may be ActionScript 1/2: Unpack then accepts a dump that is not AS3 (AVM1 path).
+    const acceptAvm1 = facts !== null && facts.scriptVersion !== 'as3';
     const unpacked = await guard.runStage('unpack', () =>
       stages.unpack({
         swfPath: unpackPath,
@@ -549,6 +557,7 @@ export async function runPipeline(args: PipelineArgs, stages: PipelineStages, io
         ffdecJarPath: args.ffdecJarPath,
         allowanceMs: unpackS * 1000,
         allowanceLabel: `${unpackS} s stage limit`,
+        ...(acceptAvm1 ? { acceptAvm1: true } : {}),
       }),
     );
     if (facts !== null) {
@@ -571,6 +580,46 @@ export async function runPipeline(args: PipelineArgs, stages: PipelineStages, io
 
     stage = 'translate';
     const convertedArtifact = artifact;
+    if (unpacked.avm1 === true) {
+      // AVM1 branch (contract point 4): model -> translate each unit -> emit src/avm1/ -> the same gate.
+      const swfVersion = facts?.version ?? 0;
+      const doAvm1 = stages.avm1Translate ?? ((u: UnpackResult, o: { swfVersion: number }) => avm1TranslateStage(u.workDir, u.structureDumpPath, o));
+      const t = await guard.runStage('translate', () => doAvm1(unpacked, { swfVersion }));
+      avm1 = t;
+      const okCount = t.results.filter((r) => r.ok).length;
+      io.out(`[translate] ok (${t.units.length} ActionScript 1/2 scripts: ${okCount} translated, ${t.units.length - okCount} not translated)\n`);
+      // Button actions are translated on this path, so Convert's "ignored" entry for them no longer holds.
+      const withScripts = new Set(t.units.flatMap((u) => (u.owner.type === 'button' ? [u.owner.characterId] : [])));
+      unsupported = [
+        ...artifact.unsupported.filter((e) => !(e.kind === 'button-avm1-actions' && e.id !== undefined && withScripts.has(e.id))),
+        ...avm1Unsupported(t),
+      ];
+      stage = 'emit';
+      const units = avm1EmittedUnits(t);
+      const result = await guard.runStage('emit', () => stages.emit(convertedArtifact, {
+        outputDir: args.outputDir,
+        force: args.force,
+        swfPath: resolve(args.swfPath),
+        cwd: args.cwd,
+        homeDir: args.homeDir,
+        templateDir: args.templateDir,
+        handwrittenDir: null,
+        translated: [],
+        avm1: { units, swfVersion },
+        onWrite: (p: string) => { journal.push(p); },
+        ...(stages.gate === undefined ? {} : { gate: stages.gate }),
+      }));
+      outputDir = result.outputDir;
+      emittedFiles = result.files;
+      io.out('[emit] ok\n');
+      stage = 'pipeline';
+      const emitted = result;
+      gate = await guard.runStage('gate', async () => emitted.gate ?? (await stages.typeCheck(emitted.outputDir, emitted.files)));
+      if (gate.errors.length === 0) io.out('[typecheck] ok (0 errors)\n');
+      else io.err(`[typecheck] ${gate.errors.length} errors: ${errorsPerFile(gate)}\n`);
+      if (args.verify !== undefined) io.err('warn [verify]: --verify is not run for an ActionScript 1/2 file yet\n');
+    } else {
+    // ActionScript 3 path, unchanged (left at its old indent so the AVM1 branch does not show as a change to it).
     translated = await guard.runStage('translate', () => stages.translate(unpacked, convertedArtifact, childNamesByClass(convertedArtifact.scene)));
     const available = new Set([...overridden, ...translated.classes.map((c) => c.className)]);
     unsupported = [
@@ -663,6 +712,7 @@ export async function runPipeline(args: PipelineArgs, stages: PipelineStages, io
       const summary = await guard.runStage('verify', () => verifyStage(req));
       for (const line of verifyLines(summary)) io.out(`${line}\n`);
     }
+    } // end of the ActionScript 3 path
   } catch (err) {
     // `throw null` and `throw undefined` must still count as a failure.
     failure = err ?? new Error('null or undefined was thrown');
@@ -702,7 +752,9 @@ export async function runPipeline(args: PipelineArgs, stages: PipelineStages, io
   const finalReport =
     artifact === null
       ? null
-      : reportOf(translated, overridden, gate, omissions, loose, classPaths, problems, handwritten);
+      : avm1 !== null
+        ? avm1Report(avm1, gate)
+        : reportOf(translated, overridden, gate, omissions, loose, classPaths, problems, handwritten);
 
   // Recovery entries (18.3): Unrecoverable_Classes are gaps; `obfuscation-recovered` is a Named_Limit (an unsupported
   // entry of that kind, like `as3-interface`; not counted by summariseGaps) and is recorded once the recovered copy was translated.
@@ -761,8 +813,15 @@ export async function runPipeline(args: PipelineArgs, stages: PipelineStages, io
   const flashGapEntries = (finalReport?.problems ?? [])
     .filter((p) => p.kind === 'flash-api-gap')
     .map((p) => ({ kind: p.kind, example: p.message }));
-  // A child SWF gap names the file (its tag) as the example.
-  const gapEntries = unsupported.map((u) => (u.kind === 'child-swf' ? { kind: u.kind, example: u.tag } : u));
+  // A child SWF gap names the file (its tag) as the example. AVM1: an untranslated unit's gap example names the
+  // script and the construct (contract point 4).
+  const gapEntries = unsupported.map((u) =>
+    u.kind === 'child-swf'
+      ? { kind: u.kind, example: u.tag }
+      : avm1 !== null && u.kind === 'untranslated-code'
+        ? { kind: u.kind, example: u.message }
+        : u,
+  );
   const gaps = ranToGate ? summariseGaps([...gapEntries, ...flashGapEntries], {
         typeErrors: numbersOf(finalReport, 0).typeErrors,
         notConsideredClasses: numbersOf(finalReport, 0, 0, facts?.abcClassCount ?? null).notConsideredClasses ?? 0,

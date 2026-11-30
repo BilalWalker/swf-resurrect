@@ -71,12 +71,15 @@ describe.skipIf(skipReason !== null)('web jobs per Outcome', () => {
     expect(j.outcome?.numbers?.typeErrors).toBeGreaterThan(0);
   });
 
-  it('refused actionscript-1-2: own state, no project, the original still playable', { timeout: 120_000 }, async () => {
-    const j = await upload(buildSwf({ tags: [tag(TAG.DoAction, [0])] }), 'old.swf');
+  // Until the AVM1 path an AS1/2 file was refused `actionscript-1-2` (AVM1 contract point 4). The refusal with the
+  // original still playable is now shown with an AS1/2 file whose only script cannot be translated: a DoAction that
+  // FFDec prints as tellTarget("/a") { play(); } (SetTarget "/a", Play, SetTarget "", End).
+  it('refused nothing-translated: own state, no project, the original still playable', { timeout: 120_000 }, async () => {
+    const j = await upload(buildSwf({ tags: [tag(TAG.DoAction, [0x8b, 3, 0, 0x2f, 0x61, 0, 0x06, 0x8b, 1, 0, 0, 0])] }), 'old.swf');
     expect(j.status).toBe('refused');
     expect(j.error).toBeNull();
-    expect(j.outcome).toMatchObject({ outcome: 'refused', reasonCode: 'actionscript-1-2', numbers: null });
-    expect(j.outcome?.reason).toBe('the file uses ActionScript 1 or 2, which is not supported');
+    expect(j.outcome).toMatchObject({ outcome: 'refused', reasonCode: 'nothing-translated' });
+    expect(j.outcome?.facts).toMatchObject({ scriptVersion: 'as1-2' });
     expect(j.stages.some((s) => s.status === 'failed')).toBe(false);
     expect(j.artifacts).toMatchObject({ app: false, project: false });
     expect((await get(`/api/jobs/${j.id}/project.zip`)).status).toBe(404);

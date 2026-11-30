@@ -83,13 +83,14 @@ describe("readFacts", () => {
     expect(r).toMatchObject({ ok: true, facts: { scriptVersion: "as3" } });
   });
 
-  it("step 6: DoAction (12) is as1-2 and refused", () => {
+  // Before the AVM1 path (streams brief, AVM1 contract point 4) these files were refused `actionscript-1-2`.
+  it("step 6: DoAction (12) is as1-2 and not refused (the pipeline takes the AVM1 path)", () => {
     const r = read(buildSwf({ tags: [tag(TAG.DoAction, [0])] }));
-    expect(r).toMatchObject({ ok: false, reasonCode: "actionscript-1-2", facts: { scriptVersion: "as1-2" } });
+    expect(r).toMatchObject({ ok: true, facts: { scriptVersion: "as1-2" } });
   });
 
-  it("step 6: DoInitAction (59) is as1-2", () => {
-    expect(read(buildSwf({ tags: [tag(TAG.DoInitAction, [0, 0])] }))).toMatchObject({ reasonCode: "actionscript-1-2" });
+  it("step 6: DoInitAction (59) is as1-2 and not refused", () => {
+    expect(read(buildSwf({ tags: [tag(TAG.DoInitAction, [0, 0])] }))).toMatchObject({ ok: true, facts: { scriptVersion: "as1-2" } });
   });
 
   it("step 6: DoABC and DoABC2 together with DoAction count as as3", () => {

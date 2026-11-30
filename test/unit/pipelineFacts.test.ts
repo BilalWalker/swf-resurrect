@@ -79,7 +79,6 @@ describe('Facts stage (task 7.2)', () => {
   const refusals: Array<[string, () => Uint8Array, string]> = [
     ['not-swf', () => new TextEncoder().encode('hello, not a movie'), 'not-swf'],
     ['damaged', () => cut(buildSwf({ signature: 'CWS' }), 20), 'damaged'],
-    ['actionscript-1-2', () => buildSwf({ tags: [tag(TAG.DoAction, [0])] }), 'actionscript-1-2'],
     ['too-large', () => {
       const b = new Uint8Array(21 * 1024 * 1024);
       b.set(buildSwf().subarray(0, 8));
@@ -98,6 +97,29 @@ describe('Facts stage (task 7.2)', () => {
       expect(out.trimEnd().split('\n').at(-1)).toMatch(new RegExp(`^Outcome: refused ${code} `));
     });
   }
+
+  // Until the AVM1 path this file was refused `actionscript-1-2` here (AVM1 contract point 4).
+  it('an ActionScript 1/2 file is not refused: Unpack runs and is told to accept a dump that is not AS3', async () => {
+    await writeFile(join(tmp, 'a.swf'), buildSwf({ tags: [tag(TAG.DoAction, [0])] }));
+    const seen: unknown[] = [];
+    const st = stages();
+    const plain = st.unpack;
+    st.unpack = (i) => (seen.push(i), plain(i));
+    await runPipeline(args(), st, io);
+    expect(calls[0]).toBe('unpack');
+    expect(seen[0]).toMatchObject({ acceptAvm1: true });
+    expect((await outcome()).facts).toMatchObject({ scriptVersion: 'as1-2' });
+  });
+
+  it('an ActionScript 3 file is unpacked exactly as before (no acceptAvm1 key)', async () => {
+    await writeFile(join(tmp, 'a.swf'), buildSwf({ tags: [tag(TAG.DoABC, [1])] }));
+    const seen: Array<Record<string, unknown>> = [];
+    const st = stages();
+    const plain = st.unpack;
+    st.unpack = (i) => (seen.push(i as unknown as Record<string, unknown>), plain(i));
+    await runPipeline(args(), st, io);
+    expect(Object.keys(seen[0]).sort()).toEqual(['allowanceLabel', 'allowanceMs', 'ffdecJarPath', 'swfPath', 'workDir']);
+  });
 
   it('puts the header facts into the Outcome', async () => {
     await runPipeline(args(), stages(), io);

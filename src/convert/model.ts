@@ -126,7 +126,9 @@ export type UnsupportedKind =
   | 'button-record-effects'
   | 'button-avm1-actions'
   | 'button-sound'
-  | 'child-swf';
+  | 'child-swf'
+  /** A known difference of a translated ActionScript 1/2 script (the AVM1 path); a Named_Limit. */
+  | 'avm1-limit';
 export interface UnsupportedObservation {
   kind: UnsupportedKind;
   tagName: string;

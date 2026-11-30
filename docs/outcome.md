@@ -33,6 +33,10 @@ The code is in `src/outcome/` (`outcome.ts`, `outcomeFile.ts`, `exitCode.ts`, `r
 
 `encrypted` is defined and tested through `decideOutcome`, but the pipeline does not yet detect an encrypted file in a real run, so no real run ends with it.
 
+`actionscript-1-2` is kept for Outcome_Files written before the AVM1 path existed. The pipeline no longer refuses an
+ActionScript 1 or 2 file (see "ActionScript 1/2 files" below), so no new run ends with it; the `refused` example
+further down still shows it as a record of that format.
+
 ## Exit codes
 
 | Exit code | Outcome |
@@ -73,6 +77,27 @@ Side files:
 - After Emit the files are copied, paths kept, to `public/files/` of the project (`[side-files] ok (N copied, M child SWFs not converted)`); Vite serves them at `files/` next to `index.html`. A file whose size changed since the listing fails the run. After a refusal or failure the copies are removed with the rest of the run's files.
 - A file that starts like a SWF (other than the main SWF itself) is a child SWF: it is neither converted nor copied. Each one is an `unsupported-features.json` entry and a gap of kind `child-swf` whose examples are the file paths, so such a run is `converted-with-gaps`.
 - In the converted project, `URLLoader` and `Loader` (real classes since Stream 5; `src/translate/flashApiTable.ts` policy `real`) read only these files: a relative URL resolves against `files/` (`template/runtime/localUrl.ts`), and a URL with a scheme or host, a root-relative path, a `..` above `files/` or a backslash is never fetched. At run time these are Named_Limits (seen by the Replay, not counted in the Outcome): `url-refused:<url>` (with a `securityError` event), `url-not-found:<path>`, `url-post-not-sent`, `child-swf:<path>` (a SWF loaded with `Loader`, with an `ioError` event), `urlloader-binary-uint8array`, `loaded-image-not-drawn`.
+ActionScript 1/2 files (the AVM1 path):
+
+- `facts.scriptVersion` is `as1-2` (a DoAction or DoInitAction tag and no ABC tag). The Facts stage lets such a file
+  through. Unpack then accepts a dump that is not ActionScript 3 (also for a file with no script tag whose dump is not
+  ActionScript 3, which was refused `actionscript-1-2` at Unpack before), and the run takes the AVM1 path after
+  Convert: the script model reads FFDec's exported scripts, each script (a frame script, a button action, a clip
+  event, an AS2 class or `#initclip` code) is one unit, each unit is translated to `src/avm1/<id>.ts`, and
+  `src/avm1/index.ts` registers them with the runtime from `src/main.ts`. The type-check gate runs as for AS3.
+- The class counts of `numbers` count units: `candidateClasses` is the number of units, `translatedClasses` the units
+  that translated (clean, or loose when the gate finds errors in their own file). A unit that does not translate is
+  not emitted; it is an omitted candidate (`omittedClasses`, `unsupportedClasses`) and one `untranslated-code` gap
+  entry whose example names the script and the first construct that is not translated, for example
+  `scripts/frame_1/DoAction.as: tellTarget at line 4; the script is not run`. With more than zero units and none
+  translated the run is refused `nothing-translated`, as for AS3; a file with no unit is `converted`, `0 of 0
+  classes translated`. `totalClasses` is `facts.abcClassCount`, here the number of exported `.as` files; a file the
+  script model does not recognise is counted by `notConsideredClasses` (gap `classes-not-considered`).
+- A known difference of a translated script (a call that leaves the movie such as `getURL` or `fscommand`, a clip
+  target given as an expression, SWF version 6 or earlier) is an `avm1-limit` entry in `unsupported-features.json`, a
+  Named_Limit, not a gap. In `translation-report.json` the classes are the units (`className` is the unit id).
+- `--verify` is not run for an ActionScript 1/2 file yet; the run warns and goes on.
+
 Recovered runs:
 
 - An obfuscated file is copied, renamed and deobfuscated by FFDec in the work directory; Unpack, Convert and Translate read the copy and the input file is never changed. The `reason` of such a run starts `obfuscated: names renamed, N of M classes recovered` (N is `recovery.recoveredClasses`, M is `recovery.candidateClasses`); with gaps it continues `; <the usual gap sentence>`. It says the result was recovered and does not claim an improvement: no baseline of the original is measured.

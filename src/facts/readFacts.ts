@@ -86,8 +86,8 @@ export function readFacts(bytes: Uint8Array, limits: FactsLimits, inflate: Infla
   facts.frameRate = info.frameRate;
   facts.declaredFrames = info.declaredFrames;
 
-  // Step 6
+  // Step 6. An ActionScript 1/2 file is no longer refused: the pipeline takes the AVM1 path for it (AVM1 contract
+  // point 4). The reason code `actionscript-1-2` stays defined for Outcome_Files written before that path existed.
   facts.scriptVersion = scriptVersionOf(info.tagCodes);
-  if (facts.scriptVersion === "as1-2") return { ok: false, reasonCode: "actionscript-1-2", facts };
   return { ok: true, facts, body, abcRanges: info.abcRanges, embeddedSwfs: detectEmbeddedSwfs(body, info.binaryRanges) };
 }

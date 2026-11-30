@@ -113,7 +113,6 @@ describe('Facts refusals start no FFDec process', () => {
     ['valid signature, no body', () => Uint8Array.from([0x46, 0x57, 0x53, 10, 8, 0, 0, 0]), 'damaged'],
     ['cut file', () => cut(buildSwf({ tags: [tag(TAG.FileAttributes, [8, 0, 0, 0])] }), 12), 'damaged'],
     ['damaged CWS stream', () => flipByte(buildSwf({ signature: 'CWS' }), 10), 'damaged'],
-    ['AS1/AS2 file', () => buildSwf({ tags: [tag(TAG.DoAction, [0])] }), 'actionscript-1-2'],
   ];
   for (const [row, make, code] of rows) {
     it(`${row}: refused ${code}, exit 3`, async () => {
@@ -123,6 +122,17 @@ describe('Facts refusals start no FFDec process', () => {
       expect(out).not.toContain('Done:');
     });
   }
+
+  // Until the AVM1 path an AS1/2 file was a Facts refusal here (`actionscript-1-2`); now Facts let it through to Unpack.
+  it('AS1/AS2 file: not a Facts refusal any more; Unpack runs (AVM1 path)', async () => {
+    await writeFile(join(tmp, 'a.swf'), buildSwf({ tags: [tag(TAG.DoAction, [0])] }));
+    const exit = await runPipeline(args(), stages(), io);
+    expect(calls[0]).toBe('unpack');
+    const o = await outcome();
+    expect(o.reasonCode).not.toBe('actionscript-1-2');
+    expect(o.facts).toMatchObject({ scriptVersion: 'as1-2' });
+    table.push({ row: 'AS1/AS2 file (Facts let it through)', outcome: o.outcome, reason: o.reasonCode ?? '-', exit });
+  });
 
   it('a file above a lowered size limit: refused too-large, exit 3', async () => {
     await writeFile(join(tmp, 'a.swf'), buildSwf({ tags: [tag(TAG.FileAttributes, [8, 0, 0, 0])] }));

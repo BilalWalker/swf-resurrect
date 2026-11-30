@@ -36,8 +36,8 @@ describe("Facts_Reader properties", () => {
         const declared = bytes[4] | (bytes[5] << 8) | (bytes[6] << 16) | (bytes[7] << 24);
         expect(facts.declaredLength).toBe(declared >>> 0);
         expect(body).toBeGreaterThanOrEqual(0);
-        expect(r.ok).toBe(g.expectedScript !== "as1-2");
-        if (!r.ok) expect(r.reasonCode).toBe("actionscript-1-2");
+        // Every generated header is a whole, valid SWF: none is refused, as1-2 included (the AVM1 path takes it).
+        expect(r.ok).toBe(true);
       }),
       fcConfig,
     );
