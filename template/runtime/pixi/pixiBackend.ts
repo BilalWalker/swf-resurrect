@@ -1,5 +1,5 @@
-import { ColorMatrixFilter, Container, FillGradient, FillPattern, Graphics, ImageSource, Matrix, Text, Texture, type FillInput } from 'pixi.js';
-import type { NodeHandle, RenderBackend, ShapeBounds, TextDraw } from '../backend';
+import { ColorMatrixFilter, Container, FillGradient, FillPattern, Graphics, ImageSource, Matrix, Sprite, Text, Texture, type FillInput } from 'pixi.js';
+import type { ImageDraw, NodeHandle, RenderBackend, ShapeBounds, TextDraw } from '../backend';
 import { colourMatrix } from '../colourMatrix';
 import type { GfxDraw } from '../graphicsPlan';
 import type { ColorTransform8 } from '../scene';
@@ -252,6 +252,8 @@ export class PixiBackend implements RenderBackend {
   private readonly gfx = new WeakMap<Container, Graphics>();
   /** The Text child of a TextField node. */
   private readonly texts = new WeakMap<Container, Text>();
+  /** The Sprite child of a loaded-image node. */
+  private readonly images = new WeakMap<Container, Sprite>();
   private readonly errorHost: HTMLElement | undefined;
   private readonly caps: DrawnFills;
   private errorElement: HTMLElement | null = null;
@@ -397,6 +399,22 @@ export class PixiBackend implements RenderBackend {
     t.visible = true;
     t.text = text.text;
     t.style.fill = text.color;
+  }
+  /** A loaded image (Loader): one Sprite child at the node origin, at the image's own size. */
+  setImage(node: NodeHandle, image: ImageDraw | null): void {
+    const c = node as Container;
+    const old = this.images.get(c);
+    if (old !== undefined) {
+      this.images.delete(c);
+      old.destroy({ texture: true, textureSource: true });
+    }
+    if (image === null) return;
+    const texture = new Texture({ source: new ImageSource({ resource: image.source as ImageBitmap }) });
+    const sprite = new Sprite(texture);
+    sprite.width = image.width;
+    sprite.height = image.height;
+    this.images.set(c, sprite);
+    c.addChild(sprite);
   }
   destroyNode(node: NodeHandle): void {
     // Releases the subtree. The shared GraphicsContext belongs to the template; a code-made one is destroyed here.

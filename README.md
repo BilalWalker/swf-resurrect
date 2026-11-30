@@ -152,8 +152,11 @@ the SWF inside it is converted and the result says so (rule in [docs/outcome.md]
 "Wrapper files").
 
 In part: dynamic text fields (one line, in a browser font, so glyph widths differ from
-Flash), filters (stored, not drawn), and the sound, loading and storage classes (calls are
-accepted and reported, nothing is played or loaded).
+Flash), filters (stored, not drawn), and the sound and storage classes (calls are accepted and
+reported, nothing is played or stored). Loading works for the game's own files only:
+`URLLoader` (text, variables, bytes) and `Loader` (PNG, JPEG, GIF) read the side files given
+with `--side-files` or in a zip upload; a request to another host is refused and reported, and a
+child SWF loaded with `Loader` is reported by name as a gap, not converted.
 
 Not yet: morph shapes, blend modes, `BitmapData` drawing, and some language constructs. Each
 of these is reported by name when a SWF uses it. ActionScript 1 and 2 are out of scope; such a

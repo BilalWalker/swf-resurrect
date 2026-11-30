@@ -39,8 +39,11 @@ describe('generated stubs (task 14.2)', () => {
   });
 
   it('record api-stub:<Class>.constructor', () => {
+    // URLVariables was the example until Stream 5 made it real; SoundTransform is a stub with a constructor.
+    new SoundTransform();
+    expect(ids()).toEqual(['api-stub:SoundTransform.constructor']);
     new URLVariables();
-    expect(ids()).toEqual(['api-stub:URLVariables.constructor']);
+    expect(ids()).toEqual([]);
   });
 
   it('Sound.play() returns a non-null SoundChannel whose soundTransform is non-null, the same each time', () => {
@@ -96,22 +99,29 @@ describe('generated stubs (task 14.2)', () => {
     expect(ids().filter((i) => i.startsWith('api-stub-no-event:'))).toEqual([]);
   });
 
-  it('URLLoader and Loader dispatch no complete, ioError or progress; load has no effect', () => {
+  // Until Stream 5 this test pinned the stub (no event, api-stub-no-event:URLLoader). URLLoader and Loader are real now:
+  // a URL to another host is never fetched, gives securityError and is recorded; no stub limit is recorded.
+  it('URLLoader and Loader refuse another host with securityError, later than load returns; nothing is loaded', async () => {
     const u = new URLLoader(new URLRequest('http://example.invalid/x'));
     const l = new Loader();
     const seen: string[] = [];
-    for (const t of ['complete', 'ioError', 'progress']) {
-      u.addEventListener(t, () => seen.push(t));
-      l.contentLoaderInfo.addEventListener(t, () => seen.push(t));
+    for (const t of ['complete', 'ioError', 'progress', 'securityError']) {
+      u.addEventListener(t, () => seen.push(`u:${t}`));
+      l.contentLoaderInfo.addEventListener(t, () => seen.push(`l:${t}`));
     }
     u.load(new URLRequest('http://example.invalid/y'));
     l.load(new URLRequest('http://example.invalid/z'));
     expect(seen).toEqual([]);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(seen.sort()).toEqual(['l:securityError', 'u:securityError']);
     expect(u.data).toBeNull();
     expect(l.content).toBeNull();
     expect(l.contentLoaderInfo).toBeInstanceOf(LoaderInfo);
     expect(l.contentLoaderInfo).toBe(l.contentLoaderInfo);
-    expect(ids()).toContain('api-stub-no-event:URLLoader');
+    const got = ids();
+    expect(got).toContain('url-refused:http://example.invalid/y');
+    expect(got).toContain('url-refused:http://example.invalid/z');
+    expect(got.filter((i) => i.startsWith('api-stub'))).toEqual([]);
   });
 
   it('a field stores what the game assigns, starting at its neutral value; reading records nothing', () => {

@@ -138,6 +138,10 @@ Uploads are untrusted.
   on every response; a strict CSP on the production page. Server paths
   are replaced with `<job>` and `<repo>` in everything sent to the browser.
 - The page loads nothing from other sites (no fonts, CDNs or images).
+- The converted project loads only its own files: `URLLoader` and `Loader`
+  resolve a URL against `files/` of the project and refuse any other host,
+  scheme or path (`template/runtime/localUrl.ts`); fetches send no
+  credentials and treat a redirect as an error.
 
 ## The design
 

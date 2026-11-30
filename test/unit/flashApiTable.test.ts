@@ -3,9 +3,13 @@ import { FLASH_API_TABLE, entryOf, policyOf } from '../../src/translate/flashApi
 
 const STUB = [
   'flash.media.Sound', 'flash.media.SoundChannel', 'flash.media.SoundTransform', 'flash.media.SoundMixer',
-  'flash.net.URLRequest', 'flash.net.navigateToURL', 'flash.net.URLLoader', 'flash.net.URLVariables',
+  'flash.net.navigateToURL',
   'flash.net.LocalConnection', 'flash.system.Security', 'flash.external.ExternalInterface',
-  'flash.display.Loader', 'flash.net.SharedObject',
+  'flash.net.SharedObject',
+];
+// Stream 5: the loading classes left the stub list and are real (over the project's own side files).
+const REAL = [
+  'flash.geom.Point', 'flash.net.URLRequest', 'flash.net.URLLoader', 'flash.net.URLVariables', 'flash.display.Loader', 'flash.display.LoaderInfo',
 ];
 const GAP = [
   'flash.utils.ByteArray', 'flash.display.BitmapData', 'flash.display.Bitmap', 'XML', 'XMLList',
@@ -14,20 +18,20 @@ const GAP = [
   'flash.net.NetStream', 'flash.media.Video', 'flash.net.Socket', 'flash.net.XMLSocket',
   'flash.net.FileReference', 'flash.media.Camera', 'flash.media.Microphone', 'flash.display3D.Context3D',
 ];
-const CAN_STALL = ['flash.media.Sound', 'flash.media.SoundChannel', 'flash.net.URLLoader', 'flash.display.Loader', 'flash.net.LocalConnection'];
+const CAN_STALL = ['flash.media.Sound', 'flash.media.SoundChannel', 'flash.net.LocalConnection'];
 
 describe('Flash_API_Table', () => {
   it('gives each listed class its policy and a reason', () => {
     for (const q of STUB) expect(policyOf(q), q).toBe('stub');
     for (const q of GAP) expect(policyOf(q), q).toBe('gap');
-    expect(policyOf('flash.geom.Point')).toBe('real');
-    for (const q of [...STUB, ...GAP, 'flash.geom.Point']) expect(entryOf(q)?.reason.length, q).toBeGreaterThan(0);
+    for (const q of REAL) expect(policyOf(q), q).toBe('real');
+    for (const q of [...STUB, ...GAP, ...REAL]) expect(entryOf(q)?.reason.length, q).toBeGreaterThan(0);
   });
 
-  it('has no entry beyond the listed ones except LoaderInfo, and no duplicates', () => {
+  it('has no entry beyond the listed ones, and no duplicates', () => {
     const names = FLASH_API_TABLE.map((e) => e.qualified);
     expect(new Set(names).size).toBe(names.length);
-    expect(names.filter((n) => ![...STUB, ...GAP, 'flash.geom.Point'].includes(n))).toEqual(['flash.display.LoaderInfo']);
+    expect(names.filter((n) => ![...STUB, ...GAP, ...REAL].includes(n))).toEqual([]);
   });
 
   it('answers absent for an unknown class, with or without a member', () => {

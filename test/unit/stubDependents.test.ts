@@ -13,6 +13,7 @@ describe('stub dependents', () => {
     for (const q of stubClasses()) expect(names.has(q.slice(q.lastIndexOf('.') + 1))).toBe(true);
     expect(names.has('Sound')).toBe(true);
     expect(names.has('Point')).toBe(false); // real, not a stub
+    for (const real of ['URLLoader', 'URLRequest', 'URLVariables', 'Loader', 'LoaderInfo']) expect(names.has(real), real).toBe(false); // Stream 5
   });
 
   it('counts a class once however many stubs it imports, and only from the Shim line', () => {
@@ -20,7 +21,8 @@ describe('stub dependents', () => {
       { importRecords: [shim('Sprite', 'Sound', 'SoundChannel')] },
       { importRecords: [shim('Sprite', 'Point')] },
       { importRecords: [shim('Sprite'), cls('a.Sound')] }, // a project class named Sound is not the stub
-      { importRecords: [shim('URLLoader')] },
+      { importRecords: [shim('LocalConnection')] },
+      { importRecords: [shim('URLLoader', 'Loader')] }, // real since Stream 5: no stub dependency
       { importRecords: [] },
     ];
     expect(countStubDependents(classes)).toBe(2);
@@ -33,7 +35,8 @@ describe('stub dependents', () => {
 
   it('reads canStall from the table by the limit id', () => {
     expect(limitCanStall('api-stub:Sound.play')).toBe(true);
-    expect(limitCanStall('api-stub-no-event:Loader')).toBe(true);
+    expect(limitCanStall('api-stub-no-event:LocalConnection')).toBe(true);
+    expect(limitCanStall('api-stub-no-event:Loader')).toBe(false); // real since Stream 5
     expect(limitCanStall('api-stub:SharedObject.getLocal')).toBe(false);
     expect(limitCanStall('api-stub:navigateToURL')).toBe(false);
     expect(limitCanStall('useCapture-ignored')).toBe(false);

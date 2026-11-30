@@ -21,6 +21,10 @@ export class Event {
   static readonly SOUND_COMPLETE = 'soundComplete';
   static readonly ACTIVATE = 'activate';
   static readonly DEACTIVATE = 'deactivate';
+  /** Loading events (URLLoader, LoaderInfo); see netEvents.ts and URLLoader.ts. */
+  static readonly OPEN = 'open';
+  static readonly INIT = 'init';
+  static readonly UNLOAD = 'unload';
   target: EventDispatcher | null = null;
   currentTarget: EventDispatcher | null = null;
   bubbles: boolean;

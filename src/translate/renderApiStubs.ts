@@ -22,8 +22,6 @@ export interface RenderedStub {
 const NO_EVENT_TEXT: Readonly<Record<string, string>> = {
   Sound: 'Sound dispatches no soundComplete event: a game that waits for it keeps waiting',
   SoundChannel: 'SoundChannel dispatches no soundComplete event: a game that waits for it keeps waiting',
-  URLLoader: 'URLLoader dispatches no complete, ioError or progress event: a game that waits for one keeps waiting',
-  Loader: 'Loader dispatches no complete, ioError or progress event: a game that waits for one keeps waiting',
   LocalConnection: 'LocalConnection delivers no message and dispatches no event: a game that waits for one keeps waiting',
 };
 
@@ -33,7 +31,7 @@ export function simpleName(qualified: string): string {
 }
 
 /** Non-stub classes a stub signature may name, with the Shim module that holds them. */
-const SHIM_TYPES: Readonly<Record<string, string>> = { DisplayObject: '../DisplayObject', EventDispatcher: '../events' };
+const SHIM_TYPES: Readonly<Record<string, string>> = { DisplayObject: '../DisplayObject', EventDispatcher: '../events', URLRequest: '../URLRequest' };
 
 function stubNames(): ReadonlySet<string> {
   return new Set(FLASH_API_TABLE.filter((e) => e.policy === 'stub').map((e) => simpleName(e.qualified)));

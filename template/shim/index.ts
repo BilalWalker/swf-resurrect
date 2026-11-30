@@ -27,8 +27,6 @@ export { Timer, TimerEvent } from './Timer';
 // Generated API stubs (npm run gen:api-stubs, from src/translate/flashApiTable.ts). They ship in every project.
 export { ExternalInterface } from './stubs/ExternalInterface';
 export { LocalConnection } from './stubs/LocalConnection';
-export { Loader } from './stubs/Loader';
-export { LoaderInfo } from './stubs/LoaderInfo';
 export { navigateToURL } from './stubs/navigateToURL';
 export { Security } from './stubs/Security';
 export { SharedObject } from './stubs/SharedObject';
@@ -36,6 +34,10 @@ export { Sound } from './stubs/Sound';
 export { SoundChannel } from './stubs/SoundChannel';
 export { SoundMixer } from './stubs/SoundMixer';
 export { SoundTransform } from './stubs/SoundTransform';
-export { URLLoader } from './stubs/URLLoader';
-export { URLRequest } from './stubs/URLRequest';
-export { URLVariables } from './stubs/URLVariables';
+
+// The loading classes over the project's own side files (Stream 5; runtime/localUrl.ts, netEnv.ts).
+export { Loader, LoaderInfo } from './Loader';
+export { URLLoader, URLLoaderDataFormat } from './URLLoader';
+export { URLRequest, URLRequestMethod } from './URLRequest';
+export { URLVariables } from './URLVariables';
+export { IOErrorEvent, ProgressEvent, SecurityErrorEvent } from './netEvents';

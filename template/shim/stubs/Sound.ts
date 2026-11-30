@@ -3,7 +3,7 @@ import { stubCall, stubConstructed, stubInstance, stubNoEvent } from '../stubSup
 import { SoundChannel } from './SoundChannel';
 import { EventDispatcher } from '../events';
 import type { SoundTransform } from './SoundTransform';
-import type { URLRequest } from './URLRequest';
+import type { URLRequest } from '../URLRequest';
 
 export class Sound extends EventDispatcher {
   constructor(stream: URLRequest | null = null) {

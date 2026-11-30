@@ -123,43 +123,10 @@ export const FLASH_API_TABLE: readonly FlashApiEntry[] = [
     ],
   },
   {
-    qualified: 'flash.net.URLRequest', policy: 'stub',
-    reason: 'no network: the request object only carries its fields',
-    members: [
-      ctor([['url', 'String', 'null']]),
-      field('url', 'String', ''),
-      field('method', 'String', 'GET'),
-      field('data', 'Object', null),
-      field('contentType', 'String', ''),
-    ],
-  },
-  {
     qualified: 'flash.net.navigateToURL', policy: 'stub',
     reason: 'no navigation: the call does nothing',
     members: [
       method('navigateToURL', 'void', null, { params: [['request', 'URLRequest'], ['window', 'String', 'null']] }),
-    ],
-  },
-  {
-    qualified: 'flash.net.URLLoader', policy: 'stub', canStall: true, extends: 'EventDispatcher',
-    reason: 'no network: load does nothing, data is null; complete, ioError and progress are never dispatched',
-    members: [
-      ctor([['request', 'URLRequest', 'null']]),
-      method('load', 'void', null, { params: [['request', 'URLRequest']] }),
-      method('close', 'void', null),
-      field('data', '*', null),
-      field('dataFormat', 'String', 'text'),
-      field('bytesLoaded', 'uint', 0),
-      field('bytesTotal', 'uint', 0),
-    ],
-  },
-  {
-    qualified: 'flash.net.URLVariables', policy: 'stub',
-    reason: 'no network: the object is a plain holder and parses nothing',
-    members: [
-      ctor([['source', 'String', 'null']]),
-      method('decode', 'void', null, { params: [['source', 'String']] }),
-      method('toString', 'String', ''),
     ],
   },
   {
@@ -194,30 +161,6 @@ export const FLASH_API_TABLE: readonly FlashApiEntry[] = [
     ],
   },
   {
-    qualified: 'flash.display.Loader', policy: 'stub', canStall: true, extends: 'EventDispatcher',
-    reason: 'no loading: load does nothing, content is null; contentLoaderInfo events never fire',
-    members: [
-      ctor(),
-      method('load', 'void', null, { params: [['request', 'URLRequest'], ['context', '*', 'null']] }),
-      method('close', 'void', null),
-      method('unload', 'void', null),
-      getter('content', 'DisplayObject', null),
-      getter('contentLoaderInfo', 'LoaderInfo', stubObject('LoaderInfo')),
-    ],
-  },
-  {
-    // Not in the task's list: Loader.contentLoaderInfo is "a non-null stub object" (design table), so the
-    // class it returns must itself be a stub class. Flagged in the task report.
-    qualified: 'flash.display.LoaderInfo', policy: 'stub', extends: 'EventDispatcher',
-    reason: 'returned by Loader.contentLoaderInfo; nothing loads, so its events never fire',
-    members: [
-      getter('bytesLoaded', 'uint', 0),
-      getter('bytesTotal', 'uint', 0),
-      getter('url', 'String', ''),
-      getter('content', 'DisplayObject', null),
-    ],
-  },
-  {
     qualified: 'flash.net.SharedObject', policy: 'stub', extends: 'EventDispatcher',
     reason: 'no browser storage: getLocal returns an object whose data lives in memory for the life of the page',
     members: [
@@ -235,6 +178,27 @@ export const FLASH_API_TABLE: readonly FlashApiEntry[] = [
   {
     qualified: 'flash.geom.Point', policy: 'real',
     reason: 'small pure class with exact semantics; implemented as in Flash, not stubbed',
+  },
+  // The loading classes (Stream 5): real, over the project's own side files only (template/runtime/localUrl.ts).
+  {
+    qualified: 'flash.net.URLRequest', policy: 'real',
+    reason: 'carries url and method to the loaders; data, contentType and headers are kept and sent nowhere',
+  },
+  {
+    qualified: 'flash.net.URLLoader', policy: 'real',
+    reason: 'loads text, variables or bytes from the project\'s side files; complete, ioError, securityError and progress are dispatched; another host is refused',
+  },
+  {
+    qualified: 'flash.net.URLVariables', policy: 'real',
+    reason: 'decodes and encodes name=value pairs',
+  },
+  {
+    qualified: 'flash.display.Loader', policy: 'real',
+    reason: 'loads PNG, JPEG and GIF images from the project\'s side files; a child SWF is reported, not converted; another host is refused',
+  },
+  {
+    qualified: 'flash.display.LoaderInfo', policy: 'real',
+    reason: 'the contentLoaderInfo of a Loader: its events and what was loaded',
   },
   // ---- gap ----
   ...gaps([

@@ -20,6 +20,12 @@ export interface TextDraw {
   width: number;
   height: number;
 }
+/** A decoded image that a Loader loaded (shim Loader.ts `LoadedImage`); `source` is what the page decoded. */
+export interface ImageDraw {
+  source: unknown;
+  width: number;
+  height: number;
+}
 /** The only surface the PixiJS adapter implements. */
 export interface RenderBackend {
   /**
@@ -61,6 +67,11 @@ export interface RenderBackend {
    * null removes it. It is a child of the node and does not count in addChildAt indices.
    */
   setText(node: NodeHandle, text: TextDraw | null): void;
+  /**
+   * Draws a loaded image at the node origin at its own size; null removes it. Optional (Stream 5): a backend without
+   * it draws no loaded image, and the runtime records Named_Limit `loaded-image-not-drawn`.
+   */
+  setImage?(node: NodeHandle, image: ImageDraw | null): void;
   destroyNode(node: NodeHandle): void;
   /** On-page error text. */
   showError(message: string): void;

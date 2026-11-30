@@ -251,11 +251,11 @@ describe('Fidelity_Report: Flash API stubs the Replay used (robustness task 16.2
     });
 
   it('lists observed api-stub: and api-stub-no-event: limits and marks the stalling stubs', () => {
-    const r = withLimits(['useCapture-ignored', 'api-stub:Sound.play', 'api-stub-no-event:Sound', 'api-stub:SharedObject.getLocal', 'api-stub:navigateToURL', 'api-stub-no-event:URLLoader']);
+    const r = withLimits(['useCapture-ignored', 'api-stub:Sound.play', 'api-stub-no-event:Sound', 'api-stub:SharedObject.getLocal', 'api-stub:navigateToURL', 'api-stub-no-event:LocalConnection']);
     const b = r.behaviour as { apiStubs?: Array<{ id: string; canStall: boolean }> };
     expect(b.apiStubs).toEqual([
+      { id: 'api-stub-no-event:LocalConnection', canStall: true },
       { id: 'api-stub-no-event:Sound', canStall: true },
-      { id: 'api-stub-no-event:URLLoader', canStall: true },
       { id: 'api-stub:SharedObject.getLocal', canStall: false },
       { id: 'api-stub:Sound.play', canStall: true },
       { id: 'api-stub:navigateToURL', canStall: false },

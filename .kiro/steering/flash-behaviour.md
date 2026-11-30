@@ -370,3 +370,8 @@ recursive override walk and the planned replacement of `a.b.Cls`). Nothing was r
 
 ## Event and Keyboard constants (robustness task 33.2)
 - **`Event.COMPLETE` is `complete`, `SOUND_COMPLETE` `soundComplete`, `ACTIVATE` `activate`, `DEACTIVATE` `deactivate`; `Keyboard.TAB` is 9.** Evidence: neither read in Ruffle nor measured; the values are the `flash.events.Event` and `flash.ui.Keyboard` documentation. The Shim dispatches none of the four events, so a listener stays silent. Code: `template/shim/events.ts`, `template/shim/Keyboard.ts`.
+
+## Loading (Stream 5)
+- **`URLLoader` and `Loader` read the project's own side files only.** A relative URL resolves against `files/` (`template/runtime/localUrl.ts`); another host, a scheme, a root-relative path or `..` above `files/` is refused with `securityError` (#2048) and never fetched. Ours, not Flash's (Flash loads from other hosts after a policy check).
+- **Event order.** `URLLoader`: `open`, one `progress` with the whole size, `complete`; a missing file `open` then `ioError` (#2032). `Loader` (on `contentLoaderInfo`): `open`, `progress`, `init`, `complete`; missing #2035, unknown type or child SWF #2124. Events come after `load` returns, when the fetch settles (not at a frame boundary). From the AS3 documentation; neither read in Ruffle nor measured. `httpStatus` is not dispatched; binary data is a Uint8Array (no ByteArray). Code: `template/shim/URLLoader.ts`, `Loader.ts`.
+- **URLVariables.** `+` is a space, a pair without `=` throws #2101, a repeated name becomes an array. Neither read nor measured.

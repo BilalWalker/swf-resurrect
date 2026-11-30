@@ -49,6 +49,7 @@ const CORE_FILES = [
   "src/facts/embeddedSwf.ts", // robustness 27.1
   "src/facts/unwrap.ts", // unwrap rule (Stream 1)
   "src/sidefiles/sidePaths.ts", // side-file rules (Stream 5)
+  "template/runtime/localUrl.ts", // URL rule of the loading classes (Stream 5)
   "src/recover/detect.ts", // robustness 17.2
   "src/recover/record.ts", // robustness 18.3
   "src/translate/flashApiTable.ts", // robustness 14.1
