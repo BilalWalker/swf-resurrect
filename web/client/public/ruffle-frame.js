@@ -28,6 +28,11 @@
     // credited in the page footer and in web/THIRD_PARTY.md instead.
     splashScreen: false,
     letterbox: 'on',
+    // Always show the whole stage, scaled to the frame, as the converted side does. A SWF that sets
+    // StageScaleMode.NO_SCALE would otherwise be cut off in a frame smaller than its stage, and the two
+    // sides could not be compared. `forceScale` keeps the SWF from switching the mode back.
+    scale: 'showAll',
+    forceScale: true,
     contextMenu: 'off',
     showSwfDownload: false,
     warnOnUnsupportedContent: false,
