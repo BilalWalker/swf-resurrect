@@ -37,7 +37,8 @@ export function numberToString(n: number): string {
   if (n === Infinity) return 'Infinity';
   if (n === -Infinity) return '-Infinity';
   if (n === 0) return '0';
-  const exp = Math.floor(Math.log10(Math.abs(Number(n.toPrecision(15)))));
+  // The decimal exponent after rounding to 15 digits (log10 rounds 999999999999998 up to 15).
+  const exp = Number(Number(n.toPrecision(15)).toExponential().split('e')[1]);
   if (exp < -5 || exp >= 15) {
     const [mantissa, e] = n.toExponential(14).split('e') as [string, string];
     const m = mantissa.includes('.') ? mantissa.replace(/0+$/, '').replace(/\.$/, '') : mantissa;
