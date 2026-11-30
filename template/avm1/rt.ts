@@ -131,7 +131,9 @@ export function makeRuntime(e: Avm1Engine): Avm1Runtime {
       const proto = (cls as { prototype?: unknown } | undefined)?.prototype;
       if (typeof proto !== 'object' || proto === null) return;
       const list = Array.isArray(ifaces) ? ifaces : [ifaces];
-      interfacesOf.set(proto, [...(interfacesOf.get(proto) ?? []), ...list.filter((i) => typeof i === 'function')]);
+      // An interface that is not defined yet throws, so startAvm1 runs the class unit again after the others.
+      for (const i of list) if (typeof i !== 'function') throw new Error(`rt.implements: an interface is ${v.typeOf(i)}`);
+      interfacesOf.set(proto, [...(interfacesOf.get(proto) ?? []), ...list]);
     },
   };
   return rt;
