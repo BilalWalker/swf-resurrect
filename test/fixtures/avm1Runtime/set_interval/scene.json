@@ -1,0 +1,26 @@
+{
+  "formatVersion": 3,
+  "rootSymbolId": 0,
+  "stage": {
+    "backgroundColor": "#ffffff",
+    "frameRate": 10,
+    "height": 400,
+    "width": 550
+  },
+  "symbols": {
+    "0": {
+      "frameCount": 1,
+      "frames": [
+        []
+      ],
+      "labels": [],
+      "scenes": [
+        {
+          "firstFrame": 1,
+          "name": "Scene 1"
+        }
+      ],
+      "type": "sprite"
+    }
+  }
+}
