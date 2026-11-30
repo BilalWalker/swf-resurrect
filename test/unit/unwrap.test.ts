@@ -73,9 +73,9 @@ describe("unwrap rule", () => {
     const damaged = innerSwf("FWS");
     damaged[4] += 1;
     expect(unwrap(wrap(damaged)).steps).toEqual([]);
-    // ActionScript 1 or 2, while that is refused.
+    // ActionScript 1 or 2 is no refusal since the AVM1 path: such a payload passes, as the same file uploaded does.
     const as2 = buildSwf({ tags: [tag(TAG.DoAction, [0]), tag(METADATA, Array.from({ length: 200 }, () => 1))] });
-    expect(unwrap(wrap(as2)).steps).toEqual([]);
+    expect(unwrap(wrap(as2)).steps).toHaveLength(1);
     // Larger than the size limit of an upload.
     const inner = innerSwf("FWS", 600);
     expect(unwrap(wrap(inner), { maxSizeBytes: inner.length - 1 }).steps).toEqual([]);

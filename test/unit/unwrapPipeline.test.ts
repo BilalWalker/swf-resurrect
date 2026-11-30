@@ -109,10 +109,13 @@ describe('unwrap in the pipeline', () => {
   });
 
   it('a refusal of the wrapper itself comes first and nothing is unwrapped', async () => {
-    const as2 = buildSwf({ tags: [tag(TAG.DoAction, [0]), binaryDataTag(1, inner(300))] });
-    const { o, code } = await run(as2);
+    // A damaged wrapper (declared length one too long). An ActionScript 1/2 wrapper, the case here before the AVM1
+    // path, is no longer refused.
+    const plain = buildSwf({ tags: [tag(TAG.DoAction, [0]), binaryDataTag(1, inner(300))] });
+    const damaged = buildSwf({ declaredLength: plain.length + 1, tags: [tag(TAG.DoAction, [0]), binaryDataTag(1, inner(300))] });
+    const { o, code } = await run(damaged);
     expect(code).toBe(3);
-    expect(o.reasonCode).toBe('actionscript-1-2');
+    expect(o.reasonCode).toBe('damaged');
     expect(seen.unpackPath).toBeNull();
     expect('unwrapped' in o).toBe(false);
   });

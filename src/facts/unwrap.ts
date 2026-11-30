@@ -8,7 +8,7 @@
  *  2. E is at least half of F (2 * E.sizeBytes >= F's uncompressed length). A loader is mostly its payload; a file
  *     with a large timeline or code of its own that carries a small SWF as an asset is not a wrapper of it.
  *  3. E's bytes are a file the Facts_Reader accepts with the same limits as an upload (signature, version, size limit,
- *     declared length, a readable body; not ActionScript 1 or 2 while that is refused). A ZWS payload is header facts
+ *     declared length, a readable body; an ActionScript 1/2 file passes, as an upload does since the AVM1 path). A ZWS payload is header facts
  *     only (there is no LZMA decoder), so for ZWS the header's compressed length must also fit inside the payload.
  * The rule is applied again to E, at most MAX_UNWRAP_DEPTH times in all. When it does not apply, the current file is
  * converted and its embedded SWFs stay the `embedded-swf` gap, exactly as before. The half and the depth are chosen,
