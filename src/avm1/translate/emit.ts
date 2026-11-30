@@ -31,12 +31,6 @@ const OUTSIDE_FUNCTIONS = new Set([
   'print', 'printNum', 'printAsBitmap', 'printAsBitmapNum',
 ]);
 
-/** Global functions of AVM1 whose first argument names a clip (a clip or a target path string). */
-const TARGET_FUNCTIONS: Readonly<Record<string, string>> = {
-  duplicateMovieClip: 'duplicateMovieClip',
-  removeMovieClip: 'removeMovieClip',
-  startDrag: 'startDrag',
-};
 
 interface ClassInfo {
   statics: Set<string>;
@@ -469,12 +463,10 @@ export class Emitter {
         this.problem('call', line, 'call(frame) is not translated');
         return 'undefined';
       }
-      const method = TARGET_FUNCTIONS[name];
-      if (method !== undefined && args.length > 0 && !(ctx.cls !== null && (ctx.cls.statics.has(name) || ctx.cls.instance.has(name)))) {
-        const t = this.target(ctx, args[0], name);
-        if (t === null) return 'undefined';
-        return `${this.prop(t, method, true)}?.(${this.args(ctx, args.slice(1))})`;
-      }
+      // The global functions duplicateMovieClip(target, name, depth), removeMovieClip(target) and startDrag(target, ...)
+      // stay global calls through the scope, like any free call: the runtime tells the global form from the method form
+      // by `this` being the scope, resolves the target (a clip or a path string) at run time and takes off the 16384 the
+      // compiler adds to the depth of the global duplicateMovieClip only.
       if (OUTSIDE_FUNCTIONS.has(name)) this.limit(name, line, `${name}(...) is passed to the runtime; what it does there is not checked`);
       if (TIMELINE_FUNCTIONS.has(name) && ctx.scope !== 's') {
         this.limit('with-timeline-function', line, `${name}() inside with: looked up on the with object first, AVM1 acts on the current target`);

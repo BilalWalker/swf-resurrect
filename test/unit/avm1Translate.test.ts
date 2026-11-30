@@ -198,16 +198,26 @@ describe('handler properties, paths and clip properties (scope item c)', () => {
 });
 
 describe('clip functions, timers and built-in objects (scope item d)', () => {
-  it('duplicate_movie_clip: the global duplicateMovieClip acts on the named clip; a target expression is a limit', () => {
-    const r = translateAvm1Unit(unit('duplicateMovieClip("src","clip1",16384);\nduplicateMovieClip("src",target,16384 + depth);\nremoveMovieClip(mc);\n'), { swfVersion: 8 });
+  it('duplicate_movie_clip: the global clip functions stay global calls through the scope, target and depth as written', () => {
+    // The runtime resolves the target (clip or path string, dot or slash) and takes off the 16384 of the global
+    // duplicateMovieClip only when the call comes through the scope (template/avm1/clipObject.ts).
+    const r = translateAvm1Unit(unit('duplicateMovieClip("src","clip1",16384);\nduplicateMovieClip("src",target,16384 + depth);\nremoveMovieClip(mc);\nduplicateMovieClip("/a/b","c",1);\nstartDrag("_root.c",true,0,0,10,10);\nremoveMovieClip(this);\n'), { swfVersion: 8 });
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(r.code).toBe([
-      's.src?.duplicateMovieClip?.("clip1", 16384);',
-      's.src?.duplicateMovieClip?.(s.target, rt.add(16384, s.depth));',
-      's.mc?.removeMovieClip?.();',
+      's.duplicateMovieClip?.("src", "clip1", 16384);',
+      's.duplicateMovieClip?.("src", s.target, rt.add(16384, s.depth));',
+      's.removeMovieClip?.(s.mc);',
+      's.duplicateMovieClip?.("/a/b", "c", 1);',
+      's.startDrag?.("_root.c", true, 0, 0, 10, 10);',
+      's.removeMovieClip?.(self);',
     ].join('\n'));
-    expect(r.limits).toEqual([{ construct: 'clip-target-expression', line: 3, text: 'removeMovieClip with a target that is not a string literal: a value that is a path string at run time is not resolved' }]);
+    expect(r.limits).toEqual([]);
+  });
+
+  it('a class member named like a clip function is called as the member', () => {
+    const c = ok(translateAvm1Unit(unit('class A\n{\n   function A()\n   {\n   }\n   function removeMovieClip(x)\n   {\n   }\n   function f()\n   {\n      removeMovieClip(1);\n   }\n}\n', 'class', { id: 'class_A', className: 'A', sourcePath: 'scripts/__Packages/A.as' }), { swfVersion: 8 }));
+    expect(c).not.toContain('s.removeMovieClip');
   });
 
   it('attach_movie: method calls and object literals', () => {
@@ -308,7 +318,7 @@ describe('named problems: nothing is dropped silently', () => {
     expect(problems('trace(1)\ntrace(2) trace(3);\n')).toEqual([['syntax', 2]]);
     expect(problems('"/:foo"();\n')).toEqual([['call-path', 1]]);
     expect(problems('set(name + "x", 1);\n')).toEqual([['set', 1]]);
-    expect(problems('duplicateMovieClip("/a/b","c",1);\n')).toEqual([['target-path', 1]]);
+    expect(problems('trace(getProperty("/a/b",_x));\n')).toEqual([['target-path', 1]]);
   });
   it('names super reads that are not calls', () => {
     const r = translateAvm1Unit(unit('class A extends B\n{\n   function f()\n   {\n      var tp = super.p;\n   }\n}\n', 'class', { className: 'A' }), { swfVersion: 8 });
