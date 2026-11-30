@@ -10,7 +10,7 @@ import { pathToFileURL } from 'node:url';
 import type { ShapeBounds } from '../../template/runtime/backend';
 import { FakeBackend } from '../../src/verify/edge/fakeBackend';
 import type { ReplayPlan } from '../../src/verify/core/replayPlan';
-import { formatTraceCall, splitTraceLines } from '../../src/verify/core/traceFormat';
+import { traceCallLines } from '../../src/verify/core/traceFormat';
 
 export interface Avm1ScoreResult {
   lines: string[];
@@ -47,11 +47,9 @@ async function main(): Promise<void> {
     ]);
     setTraceSink = traceMod.setTraceSink;
     takeNamedLimits = (await load('shim/errorSink.ts')).takeNamedLimits;
+    // An AVM1 trace call writes its text and a newline: trace("") is one empty line, trace("a\n") two lines.
     const sink = (...args: unknown[]): void => {
-      // trace("") is one empty line (splitTraceLines gives none for empty text).
-      const text = formatTraceCall(args);
-      if (text === '') lines.push('');
-      else for (const t of splitTraceLines(text)) lines.push(t);
+      for (const t of traceCallLines(args)) lines.push(t);
     };
     traceMod.setTraceSink(sink);
 
