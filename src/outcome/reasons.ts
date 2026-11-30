@@ -88,12 +88,26 @@ export interface GapsSentenceInput {
   recovery?: { recovered: number; candidates: number } | null;
   /** Present when an embedded SWF was not converted. totalBytes null when unknown. */
   embedded?: { count: number; totalBytes: number | null } | null;
+  /** Present when the SWF inside a wrapper was converted instead of it; stated after the recovery prefix, never cut. */
+  unwrapped?: { steps: ReadonlyArray<{ characterId: number; sizeBytes: number }> } | null;
 }
 
 /** `the file is a wrapper around another SWF that was not converted (N embedded, X MiB); ` */
 export function wrapperStatement(e: { count: number; totalBytes: number | null }): string {
   const size = e.totalBytes === null ? "" : `, ${(e.totalBytes / (1024 * 1024)).toFixed(1)} MiB`;
   return `the file is a wrapper around another SWF that was not converted (${e.count} embedded${size}); `;
+}
+
+/**
+ * `the SWF inside the wrapper (id 46, 7.0 MiB) was converted; `, or `(ids 46 > 3, ...)` for a wrapper inside a
+ * wrapper. The size is that of the converted file.
+ */
+export function unwrapStatement(u: { steps: ReadonlyArray<{ characterId: number; sizeBytes: number }> }): string {
+  if (u.steps.length === 0) return "";
+  const ids = u.steps.map((s) => s.characterId).join(" > ");
+  const last = u.steps[u.steps.length - 1];
+  const size = `${(last.sizeBytes / (1024 * 1024)).toFixed(1)} MiB`;
+  return `the SWF inside the wrapper (${u.steps.length === 1 ? "id" : "ids"} ${ids}, ${size}) was converted; `;
 }
 
 /** The two highest gap kinds: count descending, then kind name. */
@@ -112,13 +126,14 @@ export function consideredClause(c: { considered: number; total: number }): stri
  * The clause is present only when the file holds more classes than the candidates (D-E1).
  * A recovered run is prefixed `obfuscated: names renamed, N of M classes recovered; `.
  * Over 200 characters, in this order (D-E1): the gap part, the wrapper size, the untranslated-code part,
- * the type-error part, the wrapper statement. The recovery prefix, the translated count and the considered
- * clause are never cut.
+ * the type-error part, the wrapper statement. The recovery prefix, the unwrap statement (after it), the
+ * translated count and the considered clause are never cut.
  */
 export function convertedWithGapsReason(input: GapsSentenceInput): string {
-  const recovery = input.recovery
-    ? `obfuscated: names renamed, ${input.recovery.recovered} of ${input.recovery.candidates} classes recovered; `
-    : "";
+  const recovery =
+    (input.recovery
+      ? `obfuscated: names renamed, ${input.recovery.recovered} of ${input.recovery.candidates} classes recovered; `
+      : "") + (input.unwrapped ? unwrapStatement(input.unwrapped) : "");
   const untranslated = input.untranslatedCode ?? 0;
   const withCode = untranslated > 0 ? ` (${untranslated} with untranslated code)` : "";
   const clause = input.considered && input.considered.considered < input.considered.total ? ` (${consideredClause(input.considered)})` : "";

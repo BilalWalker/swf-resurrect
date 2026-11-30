@@ -14,6 +14,7 @@ import type { ClassPathEntry } from '../emit/classPaths';
 import type { EmitOptions, EmitResult } from '../emit/emit';
 import type { UnpackInput, UnpackResult } from '../unpack/unpack';
 import { readFacts } from '../facts/readFacts';
+import { unwrapEmbedded } from '../facts/unwrap';
 import { embeddedSwfExample, summariseEmbeddedSwfs } from '../facts/embeddedSwf';
 import type { EmbeddedSwf } from '../facts/embeddedSwf';
 import { scanAbcNames } from '../facts/abcNames';
@@ -23,7 +24,7 @@ import { classNameOfScript, hasSourceSignal, obfuscationRecoveredEntry, renamedI
 import { classifyError } from '../outcome/classifyError';
 import { summariseGaps } from '../outcome/gaps';
 import { decideOutcome, notConsideredOf } from '../outcome/outcome';
-import type { ClassifiedFailure, Facts, Outcome, OutcomeLimits, OutcomeNumbers, OutcomeRecord, ReasonCode, RecoveryRecord, StageRecord } from '../outcome/outcome';
+import type { ClassifiedFailure, Facts, Outcome, OutcomeLimits, OutcomeNumbers, OutcomeRecord, ReasonCode, RecoveryRecord, StageRecord, UnwrappedSwf } from '../outcome/outcome';
 import { writeOutcomeFile } from '../outcome/outcomeFile';
 import { reasonSentence } from '../outcome/reasons';
 import { failedReason, referenceIdFromDigest, referenceIdInput } from '../outcome/referenceId';
@@ -105,6 +106,8 @@ interface FactsRead {
   body?: Uint8Array;
   abcRanges?: TagRange[];
   embeddedSwfs?: EmbeddedSwf[];
+  /** Set when the SWF inside a wrapper is converted instead of the input file. */
+  unwrapped?: { record: UnwrappedSwf; bytes: Uint8Array };
 }
 
 async function factsStage(swfPath: string, maxInputBytes: number): Promise<FactsRead> {
@@ -126,7 +129,14 @@ async function factsStage(swfPath: string, maxInputBytes: number): Promise<Facts
   }
   bytes = new Uint8Array(await readFile(swfPath));
   const r = readFacts(bytes, { maxSizeBytes: maxInputBytes }, nodeInflate);
-  return r.ok ? { facts: r.facts, refusal: null, body: r.body, abcRanges: r.abcRanges, embeddedSwfs: r.embeddedSwfs } : { facts: r.facts, refusal: r.reasonCode };
+  if (!r.ok) return { facts: r.facts, refusal: r.reasonCode };
+  // Unwrap rule (src/facts/unwrap.ts): the Facts, body and embedded list below are those of the file that is converted.
+  const u = unwrapEmbedded(bytes, r, { maxSizeBytes: maxInputBytes }, nodeInflate);
+  const unwrapped = u.steps.length === 0 ? undefined : {
+    record: { wrapper: { signature: r.facts.signature, version: r.facts.version, sizeBytes: r.facts.sizeBytes }, steps: u.steps },
+    bytes: u.bytes,
+  };
+  return { facts: u.read.facts, refusal: null, body: u.read.body, abcRanges: u.read.abcRanges, embeddedSwfs: u.read.embeddedSwfs, unwrapped };
 }
 
 /** invalidNames of the pure scan over a file on disk; null when it cannot be read, parsed or scanned (never throws). */
@@ -457,6 +467,7 @@ export async function runPipeline(args: PipelineArgs, stages: PipelineStages, io
   const overridden = new Set(args.handwrittenClasses);
   let facts: Facts | null = null;
   let embeddedList: EmbeddedSwf[] = [];
+  let unwrapped: UnwrappedSwf | null = null;
   let classified: ClassifiedFailure | null = null;
   let referenceId: string | null = null;
   let obfuscated: OutcomeRecord['obfuscated'] = null;
@@ -470,12 +481,21 @@ export async function runPipeline(args: PipelineArgs, stages: PipelineStages, io
     facts = read.facts;
     embeddedList = read.embeddedSwfs ?? [];
     if (read.refusal !== null) throw new FactsRefusedError(read.refusal);
+    // The file every FFDec stage reads: the input, or the SWF taken out of a wrapper (the input is never changed).
+    let convertPath = resolve(args.swfPath);
+    if (read.unwrapped !== undefined) {
+      unwrapped = read.unwrapped.record;
+      convertPath = join(workDir, 'unwrap', 'inner.swf');
+      await mkdir(dirname(convertPath), { recursive: true });
+      await writeFile(convertPath, read.unwrapped.bytes);
+      io.out(`[unwrap] ok (the SWF inside the wrapper is converted: id ${unwrapped.steps.map((s) => s.characterId).join(' > ')})\n`);
+    }
     // ABC_Name_Scan and the verdict: after the Facts, before the first FFDec call. A ZWS file has no readable body, so no verdict.
     if (facts !== null && facts.signature !== 'ZWS' && read.body !== undefined && read.abcRanges !== undefined) {
       obfuscated = obfuscationVerdict(scanAbcNames(read.body, read.abcRanges));
     }
     // Recovery (D-B4, D-B5): only for an obfuscated verdict, on a copy; Unpack then runs once, never twice.
-    let unpackPath = resolve(args.swfPath);
+    let unpackPath = convertPath;
     if (obfuscated?.detected === true && stages.recover !== undefined) {
       const doRecover = stages.recover;
       const recoverS = stageAllowanceS(guard.limits, 'recover');
@@ -488,7 +508,7 @@ export async function runPipeline(args: PipelineArgs, stages: PipelineStages, io
       try {
         recovered = await guard.runStage('recover', () =>
           doRecover({
-            swfPath: resolve(args.swfPath),
+            swfPath: convertPath,
             workDir,
             ffdecJarPath: args.ffdecJarPath,
             allowanceMs: recoverS * 1000,
@@ -617,7 +637,7 @@ export async function runPipeline(args: PipelineArgs, stages: PipelineStages, io
       const defaultReferenceDir = join(swfDir, 'reference');
       const referenceDir = args.referenceDir == null ? defaultReferenceDir : resolve(args.referenceDir);
       const req: VerifyRequest = {
-        swfPath: resolve(args.swfPath),
+        swfPath: convertPath,
         jarPath: args.ffdecJarPath,
         outputDir: result.outputDir,
         projectDir: result.outputDir,
@@ -754,6 +774,7 @@ export async function runPipeline(args: PipelineArgs, stages: PipelineStages, io
     limits: runLimits,
     recovery,
     embeddedSwfs: embeddedSummary,
+    unwrapped,
   });
 
   const record: OutcomeRecord = {
@@ -770,6 +791,7 @@ export async function runPipeline(args: PipelineArgs, stages: PipelineStages, io
     recovery,
     referenceId: decision.outcome === 'failed' ? referenceId : null,
     ...(embeddedSummary !== null ? { embeddedSwfs: embeddedSummary } : {}),
+    ...(unwrapped !== null ? { unwrapped } : {}),
   };
   if (decision.outcome === 'refused' || decision.outcome === 'failed') {
     // Requirement 9: remove only what this run wrote. The Emit refusals returned above and never reach here.

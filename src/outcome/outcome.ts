@@ -3,7 +3,7 @@
  * Pure: no node:* import, no clock, no randomness.
  */
 import { exitCodeFor } from "./exitCode";
-import { convertedWithGapsReason, reasonSentence, scrub } from "./reasons";
+import { convertedWithGapsReason, reasonSentence, scrub, unwrapStatement } from "./reasons";
 
 export type OutcomeCode = "converted" | "converted-with-gaps" | "refused" | "failed";
 
@@ -37,6 +37,25 @@ export interface EmbeddedSwfSummary {
   count: number;
   totalBytes: number;
   largestBytes: number;
+}
+
+/** One wrapper level that was opened: the embedded SWF that was taken out of it. */
+export interface UnwrapStep {
+  characterId: number;
+  signature: "FWS" | "CWS" | "ZWS";
+  version: number;
+  sizeBytes: number;
+}
+
+/**
+ * The uploaded file was a wrapper and the SWF inside it was converted instead (docs/outcome.md "Wrapper files").
+ * Present in the Outcome_File only when that happened; `facts` then describe the converted file.
+ */
+export interface UnwrappedSwf {
+  /** The uploaded file. */
+  wrapper: { signature: "FWS" | "CWS" | "ZWS"; version: number; sizeBytes: number };
+  /** Outermost first; the last step is the file that was converted. */
+  steps: UnwrapStep[];
 }
 
 /** Stage names, in run order. Weights are in the limits (D-A4). */
@@ -154,8 +173,10 @@ export interface OutcomeRecord {
   recovery: RecoveryRecord | null;
   /** 8 hex digits, only for failed. */
   referenceId: string | null;
-  /** Only when at least one embedded SWF was found (D-D3b); absent otherwise. */
+  /** Only when the converted file holds at least one embedded SWF that was not converted (D-D3b); absent otherwise. */
   embeddedSwfs?: EmbeddedSwfSummary;
+  /** Only when the SWF inside a wrapper was converted instead of the wrapper; absent otherwise. */
+  unwrapped?: UnwrappedSwf;
 }
 
 /** A classified error, from classifyError (task 7). `internal` is a failed run, `refused` a refusal. */
@@ -180,6 +201,8 @@ export interface RunRecord {
   recovery: RecoveryRecord | null;
   /** From the Facts stage; null or absent when none were found. */
   embeddedSwfs?: EmbeddedSwfSummary | null;
+  /** Set when the SWF inside a wrapper was converted; null or absent otherwise. */
+  unwrapped?: UnwrappedSwf | null;
 }
 
 export interface Outcome {
@@ -238,17 +261,19 @@ export function decideOutcome(record: RunRecord): Outcome {
       recovery: rec && rec.attempted && rec.skipped === null && !rec.fallback
         ? { recovered: rec.recoveredClasses, candidates: rec.candidateClasses }
         : null,
+      unwrapped: record.unwrapped ?? null,
     });
     return { outcome: "converted-with-gaps", reasonCode: null, reason, exitCode: exitCodeFor("converted-with-gaps") };
   }
   const rec = record.recovery;
   const recovered = rec && rec.attempted && rec.skipped === null && !rec.fallback;
+  const unwrap = record.unwrapped ? unwrapStatement(record.unwrapped) : "";
   return {
     outcome: "converted",
     reasonCode: null,
     reason: recovered
-      ? `obfuscated: names renamed, ${rec.recoveredClasses} of ${rec.candidateClasses} classes recovered`
-      : `${n.translatedClasses} of ${n.candidateClasses} classes translated`,
+      ? `obfuscated: names renamed, ${rec.recoveredClasses} of ${rec.candidateClasses} classes recovered${unwrap === "" ? "" : `; ${unwrap.slice(0, -2)}`}`
+      : `${unwrap}${n.translatedClasses} of ${n.candidateClasses} classes translated`,
     exitCode: exitCodeFor("converted"),
   };
 }
