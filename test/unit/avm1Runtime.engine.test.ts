@@ -78,6 +78,42 @@ describe('scope', () => {
   });
 });
 
+describe('class units in the translator shape', () => {
+  /** The shape of src/avm1/translate (wip/as2-unpack 419d000): guard, `_global.X` set before rt.extends. */
+  const classUnitOf = (name: string, sup: string | null, trace: string): HandUnit => ({
+    meta: { id: `class_${name}`, kind: 'class', owner: { type: 'sprite', characterId: 9 }, frame: null, events: [], className: name },
+    fn: (self, s, rt) => {
+      const $g: any = s._global;
+      if (!rt.toBoolean($g[name])) {
+        const $C: any = rt.fn(self, s, function (this: any) {
+          $sup?.call(this);
+          s.trace?.(trace);
+        });
+        $g[name] = $C;
+        const $sup: any = sup === null ? undefined : $g[sup];
+        if (sup !== null) rt.extends($C, $sup);
+        s.ASSetPropFlags?.($C.prototype, null, 1);
+      }
+    },
+  });
+  it('a subclass registered before its superclass is defined again after it, with the superclass', () => {
+    const t = run(sceneOf(sprite([[]])), [
+      classUnitOf('Sub', 'Base', 'Sub constructor'),
+      classUnitOf('Base', null, 'Base constructor'),
+      frameUnit('f1', 'root', 1, (self, s, rt) => {
+        const o = rt.construct(s.Sub, []);
+        s.trace(rt.instanceOf(o, s.Base));
+      }),
+    ]);
+    expect(t.errors).toEqual([]);
+    expect(t.lines).toEqual(['Base constructor', 'Sub constructor', 'true']);
+  });
+  it('a class whose superclass never comes is reported by name', () => {
+    const t = run(sceneOf(sprite([[]])), [classUnitOf('Orphan', 'Missing', 'x')]);
+    expect(t.errors).toEqual([{ site: 'AVM1 class Orphan', message: 'rt.extends: the superclass is undefined' }]);
+  });
+});
+
 describe('SWF 6 names without case', () => {
   it('finds variables, children, methods, path names and _global entries whatever the case; SWF 7 does not', () => {
     const scene = sceneOf(sprite([[entry(1, 2, 'clip')]]), { '2': sprite([[]]) });
