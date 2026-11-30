@@ -166,6 +166,12 @@ async function runOne(testDir: string, resultPath: string, workRoot: string): Pr
     const planPath = join(work, 'plan.json');
     const runResultPath = join(work, 'result.json');
     writeFileSync(planPath, JSON.stringify(plan), 'utf8');
+    // A few tests of the avm1 folder are ActionScript 3 files: they take the AS3 path, and the AVM1 runner cannot run
+    // their project.
+    if (!existsSync(join(outDir, 'src/avm1/index.ts'))) {
+      write({ ...withOutcome, category: 'runner-error', detail: 'not an ActionScript 1/2 project (the file took the ActionScript 3 path); the AVM1 runner cannot run it' });
+      return;
+    }
     const runner = resolve(repoRoot, 'test/support/avm1ScoreRunner.ts');
     const stderr = await new Promise<string>((done) => {
       const child = spawn(process.execPath, ['--import', 'tsx', runner, outDir, planPath, runResultPath], { cwd: repoRoot, stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true });
@@ -236,7 +242,7 @@ function summarise(results: CorpusResult[], listed: number): string {
   section('Refused and failed, by reason code', count([...by('refused'), ...by('failed')].map((r) => `${r.category}: ${r.detail || '(none)'}`)));
   section('Constructs that did not translate (tests that have at least one unit with it, all classes)', count(results.flatMap((r) => [...new Set(r.untranslated)])));
   section('Tests that differ: with an untranslated unit or not', count(by('differs').map((r) => (r.untranslated.length > 0 ? 'some script not translated' : 'every script translated'))));
-  section('Runtime Named_Limits in tests that differ', count(by('differs').flatMap((r) => r.runtimeLimits.map((l) => l.replace(/:.*$/, ':*')))));
+  section('Runtime Named_Limits in tests that differ (tests that recorded each)', count(by('differs').flatMap((r) => [...new Set(r.runtimeLimits)])), 20);
   section('Input the runner cannot give', count(by('input').map((r) => r.detail)));
   section('Runner errors (first line)', count(by('runner-error').map((r) => r.detail.slice(0, 120))));
   section('Tags of tests that do not pass (from test.toml)', count(results.filter((r) => r.category !== 'pass').flatMap((r) => r.tags)));
