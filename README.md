@@ -86,6 +86,7 @@ which does not keep them.
  -> Unpack      FFDec (separate process): structure dump, shapes, decompiled AS3
  -> Convert     timeline -> scene JSON, shapes -> draw data, text, bitmaps, masks
  -> Translate   AS3 -> TypeScript, deterministic (tokenizer, scanner, rewriter); no LLM in the loop
+                (ActionScript 1/2: each script -> a TypeScript function run by template/avm1/)
  -> Emit        a Vite + PixiJS project from template/ plus the translated classes
  -> Type check  the emitted project is type checked; each class is clean, loose or left out
  -> Verify      reference frames vs Chromium frames, input replay vs recorded trace
@@ -159,8 +160,20 @@ with `--side-files` or in a zip upload; a request to another host is refused and
 child SWF loaded with `Loader` is reported by name as a gap, not converted.
 
 Not yet: morph shapes, blend modes, `BitmapData` drawing, and some language constructs. Each
-of these is reported by name when a SWF uses it. ActionScript 1 and 2 are out of scope; such a
-file is refused with that reason.
+of these is reported by name when a SWF uses it.
+
+ActionScript 1 and 2, in part: each frame script, button action, clip event and AS2 class becomes
+a TypeScript function, run by a small AVM1 runtime in the project (`template/avm1/`) over the
+same display list. Thirteen Ruffle tests are checked on every test run (frame scripts and
+`goto`, buttons, clip events, mouse events, `setInterval`, `attachMovie`, `duplicateMovieClip`,
+AS2 classes with `extends`). Measured on all 727 Ruffle avm1 tests that have a recorded trace
+(`scripts/avm1-corpus.ts`): 108 give the recorded trace exactly (14.9 %), 524 run and differ,
+56 are refused (47 with no script translated), 36 need input the runner cannot send, and 3 do
+not run (two are ActionScript 3 files, one times out). Not yet: `tellTarget`, `eval` of a
+computed path, text fields (`createTextField`, `TextFormat`), sound, `loadMovie` and
+`MovieClipLoader`, `XML`, `NetConnection`, `BitmapData` and the `flash.*` classes, and the
+property flags of `ASSetPropFlags`; each is reported by name. `--verify` does not run for an
+ActionScript 1/2 file yet.
 
 The samples under `samples/` each have a `PROVENANCE.md` with their source, licence and
 checksum.
