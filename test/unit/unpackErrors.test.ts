@@ -188,6 +188,27 @@ describe('unpack error paths', () => {
     expect(calls[1]!.signal?.aborted).toBe(true);
   });
 
+  it('AVM1 path: with acceptAvm1 a dump that is not AS3 is unpacked and marked avm1', async () => {
+    const s = await setup();
+    const xml = fixtureHead.replace('actionScript3="true"', 'actionScript3="false"');
+    const { spawner, calls } = fakeSpawner(s.workDir, xml);
+    const r = await unpack({ swfPath: s.swf, workDir: s.workDir, ffdecJarPath: s.jar, spawner, acceptAvm1: true });
+    expect(r.avm1).toBe(true);
+    expect(calls[1]!.signal?.aborted).toBe(false);
+  });
+
+  it('AVM1 path: an AS1/2 file without scripts/ is no missing export; an AS3 dump with acceptAvm1 is not marked', async () => {
+    const s = await setup();
+    const xml = fixtureHead.replace('FileAttributesTag', 'SomeOtherTag');
+    const { spawner } = fakeSpawner(s.workDir, xml, ['shapes']);
+    const r = await unpack({ swfPath: s.swf, workDir: s.workDir, ffdecJarPath: s.jar, spawner, acceptAvm1: true });
+    expect(r.avm1).toBe(true);
+    const s3 = await setup();
+    const as3 = fakeSpawner(s3.workDir, fixtureHead);
+    const r3 = await unpack({ swfPath: s3.swf, workDir: s3.workDir, ffdecJarPath: s3.jar, spawner: as3.spawner, acceptAvm1: true });
+    expect('avm1' in r3).toBe(false);
+  });
+
   it('2.6 a dump without FileAttributesTag is treated as not AS3', async () => {
     const s = await setup();
     const xml = fixtureHead.replace('FileAttributesTag', 'SomeOtherTag');

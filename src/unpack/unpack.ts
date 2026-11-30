@@ -26,6 +26,11 @@ export interface UnpackInput {
   now?: () => number;
   /** Test seam: replaces the real process spawner. */
   spawner?: FfdecSpawner;
+  /**
+   * Accept a dump whose FileAttributes do not say ActionScript 3 (an AS1/2 file for the AVM1 path) instead of
+   * throwing NotAs3Error. The result then has `avm1: true`. Absent or false: the AS3 check as before.
+   */
+  acceptAvm1?: boolean;
 }
 
 export interface UnpackResult {
@@ -37,6 +42,8 @@ export interface UnpackResult {
   scriptsDir: string;
   header: SwfHeader;
   xmlVersion: XmlVersion;
+  /** Present (true) only when acceptAvm1 was set and the dump is not ActionScript 3. */
+  avm1?: true;
 }
 
 const AS3_CHECK_BYTES = 64 * 1024;
@@ -116,10 +123,14 @@ export async function unpack(input: UnpackInput): Promise<UnpackResult> {
   let xmlText: string;
   let xmlVersion: XmlVersion;
   let header: SwfHeader;
+  let avm1 = false;
   try {
     await dumpP;
     const head = await readHead(structureDumpPath, AS3_CHECK_BYTES);
-    if (!isAs3Dump(head)) throw new NotAs3Error();
+    if (!isAs3Dump(head)) {
+      if (input.acceptAvm1 !== true) throw new NotAs3Error();
+      avm1 = true;
+    }
     xmlText = await readFile(structureDumpPath, 'utf8');
     ({ xmlVersion, header } = readDumpHeader(xmlText));
     checkXmlVersion(xmlVersion);
@@ -140,7 +151,8 @@ export async function unpack(input: UnpackInput): Promise<UnpackResult> {
   const expected: Array<[string, string, boolean]> = [
     ['shapes', shapesDir, true],
     ['structure.xml', structureDumpPath, true],
-    ['scripts', scriptsDir, true],
+    // An AS1/2 file without any script has no scripts/ directory; the AVM1 model reads that as no units.
+    ['scripts', scriptsDir, !avm1],
     // texts/ is expected only when the dump holds a text definition tag.
     ['texts', textsDir, hasTextTag(xmlText)],
   ];
@@ -158,5 +170,6 @@ export async function unpack(input: UnpackInput): Promise<UnpackResult> {
     scriptsDir,
     header,
     xmlVersion,
+    ...(avm1 ? { avm1: true as const } : {}),
   };
 }
