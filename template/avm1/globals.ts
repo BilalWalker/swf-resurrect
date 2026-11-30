@@ -78,10 +78,9 @@ const PROPERTY_INDEX = [
 function initBroadcaster(e: Avm1Engine, o: Avm1Object): void {
   hidden(o, '_listeners', []);
   hidden(o, 'addListener', function (this: Avm1Object, l: unknown): boolean {
+    // mouse_listeners: adding a listener twice keeps one entry; null and numbers are listeners too; always true.
     const list = this['_listeners'] as unknown[];
-    const i = list.indexOf(l);
-    if (i >= 0) list.splice(i, 1);
-    list.push(l);
+    if (!list.includes(l)) list.push(l);
     return true;
   });
   hidden(o, 'removeListener', function (this: Avm1Object, l: unknown): boolean {
