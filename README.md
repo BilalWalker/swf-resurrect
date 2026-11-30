@@ -112,7 +112,8 @@ cd out/clickgoto && npm install && npm run dev
 ```
 
 Options: `--force`, `--work-dir <dir>`, `--keep-work`, `--ffdec <jar>`, `--handwritten <dir>`,
-`--verify`, `--verify-frames <n>`.
+`--verify`, `--verify-frames <n>`, `--side-files <dir>` (the files the game loads next to its SWF,
+copied into the project's `public/files/`; see [docs/outcome.md](docs/outcome.md), "Side files").
 
 Web app (drop a file, watch the stages, compare original and result side by side, read the
 report, browse the generated code, download the project):

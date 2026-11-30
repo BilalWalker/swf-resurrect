@@ -17,6 +17,7 @@ import { resolveLimits } from './limits';
 import { runPipeline } from './pipeline';
 import type { PipelineArgs, PipelineStages } from './pipeline';
 import { installSignalHandlers } from './signals';
+import { collectSideFiles } from '../sidefiles/collectSideFiles';
 
 export interface CliOptions {
   swfPath: string;
@@ -32,12 +33,13 @@ export interface CliOptions {
   maxSize?: string;
   runLimit?: string;
   stageLimit?: string;
+  sideFilesDir?: string;
 }
 
 export type ParsedArgs = { ok: true; options: CliOptions } | { ok: false; message: string; exitCode: 2 };
 
 export const USAGE =
-  'Usage: pipeline <input.swf> <output-dir> [--force] [--work-dir <dir>] [--keep-work] [--ffdec <jar>] [--handwritten <dir>] [--verify] [--verify-frames <n>] [--reference-dir <dir>] [--max-size <MiB>] [--run-limit <seconds>] [--stage-limit <seconds>]';
+  'Usage: pipeline <input.swf> <output-dir> [--force] [--work-dir <dir>] [--keep-work] [--ffdec <jar>] [--handwritten <dir>] [--verify] [--verify-frames <n>] [--reference-dir <dir>] [--max-size <MiB>] [--run-limit <seconds>] [--stage-limit <seconds>] [--side-files <dir>]';
 
 /** Pure: argv excludes the node binary and script path. Usage errors give exit code 2. */
 export function parseArgs(argv: readonly string[]): ParsedArgs {
@@ -59,6 +61,7 @@ export function parseArgs(argv: readonly string[]): ParsedArgs {
         'max-size': { type: 'string' },
         'run-limit': { type: 'string' },
         'stage-limit': { type: 'string' },
+        'side-files': { type: 'string' },
       },
     });
   } catch (err) {
@@ -77,6 +80,7 @@ export function parseArgs(argv: readonly string[]): ParsedArgs {
     ['--ffdec', values.ffdec],
     ['--handwritten', values.handwritten],
     ['--reference-dir', values['reference-dir']],
+    ['--side-files', values['side-files']],
   ] as const) {
     if (v === '') return { ok: false, message: `${name} needs a non-empty value\n${USAGE}`, exitCode: 2 };
   }
@@ -107,6 +111,7 @@ export function parseArgs(argv: readonly string[]): ParsedArgs {
   if (values['max-size'] !== undefined) options.maxSize = values['max-size'];
   if (values['run-limit'] !== undefined) options.runLimit = values['run-limit'];
   if (values['stage-limit'] !== undefined) options.stageLimit = values['stage-limit'];
+  if (values['side-files'] !== undefined) options.sideFilesDir = values['side-files'];
   if (values.verify === true) options.verify = true;
   if (verifyFramesText !== undefined) options.verifyFrames = Number(verifyFramesText);
   return { ok: true, options };
@@ -185,6 +190,24 @@ export async function main(argv: readonly string[]): Promise<number> {
     }
   }
 
+  // Side files (--side-files): listed and checked before anything runs; a broken rule is a usage error naming the file.
+  let sideFiles: PipelineArgs['sideFiles'];
+  if (o.sideFilesDir !== undefined) {
+    const root = resolve(o.sideFilesDir);
+    if (!(await isDirectory(root))) {
+      io.err(`error [pipeline]: side-files directory not found: ${root}
+`);
+      return 2;
+    }
+    const plan = await collectSideFiles(root, resolve(o.swfPath));
+    if (!plan.ok) {
+      io.err(`error [pipeline]: side files refused: ${plan.reason}${plan.path === null ? '' : ` (${plan.path})`}
+`);
+      return 2;
+    }
+    sideFiles = { root, plan: plan.plan };
+  }
+
   const handwrittenClasses = handwrittenDir === null ? [] : await listOverrideClasses(handwrittenDir);
   let handwrittenSet: HandwrittenEntry[];
   try {
@@ -210,6 +233,7 @@ export async function main(argv: readonly string[]): Promise<number> {
     limits: resolved.limits,
   };
   if (o.workDir !== undefined) args.workDir = o.workDir;
+  if (sideFiles !== undefined) args.sideFiles = sideFiles;
   if (o.verify === true) args.verify = o.verifyFrames === undefined ? {} : { frames: o.verifyFrames };
   const signals = installSignalHandlers(process);
   args.onGuard = signals.onGuard;

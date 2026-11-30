@@ -15,6 +15,7 @@ export const COUNTED_GAP_KINDS: readonly GapKind[] = [
   "flash-api-gap",
   "embedded-swf",
   "classes-not-considered",
+  "child-swf",
 ];
 
 /** Named_Limits only: never counted as a Gap. */

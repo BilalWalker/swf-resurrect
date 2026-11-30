@@ -50,7 +50,7 @@ npm run gen:api-stubs       # write template/shim/stubs/<Class>.ts from the `stu
 npm run test:local-files    # on request only: runs test/e2e/localFiles.e2e.test.ts on .work/judge-test/*.swf (about 90 s for redball4); writes .work/robustness-local/summary.md; the default suite skips it and never reads .work/judge-test/
 npm run fetch:static-text   # fetch the static_text sample into .work/ (never committed)
 npm run fetch:spacer [-- <path>]   # download the spacer release SWF (GPL-3.0) into .work/, or copy a local file; SHA-256 checked, exit 1 mismatch, 2 download failed, 3 unreadable path
-npm run pipeline -- <in.swf> <outdir> [--force] [--verify] [--verify-frames <n>] [--reference-dir <dir>] [--max-size <MiB>] [--run-limit <s>] [--stage-limit <s>]   # tsx src/pipeline/cli.ts
+npm run pipeline -- <in.swf> <outdir> [--force] [--verify] [--verify-frames <n>] [--reference-dir <dir>] [--max-size <MiB>] [--run-limit <s>] [--stage-limit <s>] [--side-files <dir>]   # tsx src/pipeline/cli.ts
 ```
 Inside an emitted project (`out/<sample>`): `npm install`, `npm run dev` (run manually, do not block on it), `npm run build`, `npm run typecheck`.
 

@@ -36,6 +36,7 @@ const GAP_WORDS: Record<GapKind, [string, string]> = {
   'flash-api-gap': ['Flash API call has no equivalent yet', 'Flash API calls have no equivalent yet'],
   'classes-not-considered': ['class of the file was not considered', 'classes of the file were not considered'],
   'embedded-swf': ['embedded SWF inside the file was not converted', 'embedded SWFs inside the file were not converted'],
+  'child-swf': ['SWF next to the main file was not converted', 'SWFs next to the main file were not converted'],
 };
 
 /** "3 classes were not translated": one line per gap kind with a count above 0. */

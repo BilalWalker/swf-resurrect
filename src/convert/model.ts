@@ -125,7 +125,8 @@ export type UnsupportedKind =
   | 'button-duplicate-depth'
   | 'button-record-effects'
   | 'button-avm1-actions'
-  | 'button-sound';
+  | 'button-sound'
+  | 'child-swf';
 export interface UnsupportedObservation {
   kind: UnsupportedKind;
   tagName: string;

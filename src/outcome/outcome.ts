@@ -27,7 +27,8 @@ export type GapKind =
   | "dropped-placement"
   | "flash-api-gap"
   | "embedded-swf"
-  | "classes-not-considered";
+  | "classes-not-considered"
+  | "child-swf";
 
 /**
  * Embedded SWFs found by the Facts stage (D-D3b). Present in the Outcome_File only when count > 0; a file

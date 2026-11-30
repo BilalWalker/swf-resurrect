@@ -48,6 +48,9 @@ import type { PipelineStage } from './errors';
 import { classifyOverrides } from './handwrittenSet';
 import type { HandwrittenEntry, HandwrittenReportEntry } from './handwrittenSet';
 import { serialiseUnsupported } from './unsupported';
+import { copySideFiles } from '../sidefiles/collectSideFiles';
+import type { SideFiles } from '../sidefiles/collectSideFiles';
+import { childSwfEntries } from '../sidefiles/sidePaths';
 import type { UnsupportedFeatureEntry } from './unsupported';
 
 export type { VerifyRequest, VerifySummary };
@@ -232,6 +235,8 @@ export interface PipelineArgs {
   clock?: Clock;
   /** Called once with the run guard as soon as it exists, so a signal handler can call `guard.abort`. */
   onGuard?: (guard: RunGuard) => void;
+  /** Checked side files (--side-files): copied into public/files/ after Emit; child SWFs become `child-swf` gaps. */
+  sideFiles?: SideFiles;
 }
 
 /** Error codes of the Emitter refusals that must leave the output directory untouched (Req 5.8, 5.10). */
@@ -620,6 +625,12 @@ export async function runPipeline(args: PipelineArgs, stages: PipelineStages, io
       io.err(`warn [emit]: ${message}\n`);
     }
     unsupported = [...unsupported, ...omissionEntries(omissions)];
+    if (args.sideFiles !== undefined) {
+      const copied = await copySideFiles(args.sideFiles, result.outputDir, (p) => { journal.push(p); });
+      unsupported = [...unsupported, ...childSwfEntries(args.sideFiles.plan.childSwfs)];
+      io.out(`[side-files] ok (${copied.length} copied, ${args.sideFiles.plan.childSwfs.length} child SWFs not converted)
+`);
+    }
 
     stage = 'pipeline';
     // The gate Emit ran describes the project on disk; run the separate stage only when Emit had none.
@@ -750,7 +761,9 @@ export async function runPipeline(args: PipelineArgs, stages: PipelineStages, io
   const flashGapEntries = (finalReport?.problems ?? [])
     .filter((p) => p.kind === 'flash-api-gap')
     .map((p) => ({ kind: p.kind, example: p.message }));
-  const gaps = ranToGate ? summariseGaps([...unsupported, ...flashGapEntries], {
+  // A child SWF gap names the file (its tag) as the example.
+  const gapEntries = unsupported.map((u) => (u.kind === 'child-swf' ? { kind: u.kind, example: u.tag } : u));
+  const gaps = ranToGate ? summariseGaps([...gapEntries, ...flashGapEntries], {
         typeErrors: numbersOf(finalReport, 0).typeErrors,
         notConsideredClasses: numbersOf(finalReport, 0, 0, facts?.abcClassCount ?? null).notConsideredClasses ?? 0,
         droppedPlacements: artifact?.stats.placementsDropped ?? 0,
