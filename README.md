@@ -146,6 +146,9 @@ input with Flash's target rules, simple buttons, shapes with solid, gradient and
 strokes, masks, static text, colour transforms, the drawing API (`graphics`) on sprites and
 shapes, `Timer`, `Dictionary`, packages and interfaces, class members resolved without `this`.
 Two small open-source games among the samples (`entity_game`, `spacer`) convert and play.
+A wrapper file (a loader that carries the real movie as embedded binary data) is unwrapped:
+the SWF inside it is converted and the result says so (rule in [docs/outcome.md](docs/outcome.md),
+"Wrapper files").
 
 In part: dynamic text fields (one line, in a browser font, so glyph widths differ from
 Flash), filters (stored, not drawn), and the sound, loading and storage classes (calls are
