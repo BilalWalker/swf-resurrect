@@ -1,0 +1,327 @@
+{
+  "formatVersion": 4,
+  "rootSymbolId": 0,
+  "stage": {
+    "backgroundColor": "#ffffff",
+    "frameRate": 24,
+    "height": 400,
+    "width": 550
+  },
+  "symbols": {
+    "0": {
+      "frameCount": 2,
+      "frames": [
+        [
+          {
+            "colorTransform": [
+              1,
+              1,
+              1,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            "depth": 1,
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              25,
+              25
+            ],
+            "name": "clip",
+            "symbolId": 2
+          }
+        ],
+        [
+          {
+            "colorTransform": [
+              1,
+              1,
+              1,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            "depth": 2,
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              127.95,
+              354
+            ],
+            "name": "button1",
+            "symbolId": 6
+          },
+          {
+            "colorTransform": [
+              1,
+              1,
+              1,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            "depth": 4,
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              24.75,
+              365.75
+            ],
+            "name": "clip",
+            "symbolId": 8
+          },
+          {
+            "colorTransform": [
+              1,
+              1,
+              1,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            "depth": 7,
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              256.5,
+              354
+            ],
+            "name": "button2",
+            "symbolId": 6
+          }
+        ]
+      ],
+      "labels": [],
+      "scenes": [
+        {
+          "firstFrame": 1,
+          "name": "Scene 1"
+        }
+      ],
+      "type": "sprite"
+    },
+    "1": {
+      "file": "1.shape.json",
+      "origin": {
+        "x": 25.5,
+        "y": 25.5
+      },
+      "size": {
+        "height": 51,
+        "width": 51
+      },
+      "type": "shape"
+    },
+    "2": {
+      "frameCount": 1,
+      "frames": [
+        [
+          {
+            "colorTransform": [
+              1,
+              1,
+              1,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            "depth": 1,
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              0,
+              0
+            ],
+            "name": "",
+            "symbolId": 1
+          }
+        ]
+      ],
+      "labels": [],
+      "type": "sprite"
+    },
+    "5": {
+      "file": "5.shape.json",
+      "origin": {
+        "x": 55.5,
+        "y": 29.5
+      },
+      "size": {
+        "height": 59,
+        "width": 111
+      },
+      "type": "shape"
+    },
+    "6": {
+      "states": {
+        "down": [
+          {
+            "colorTransform": [
+              1,
+              1,
+              1,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            "depth": 1,
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              0,
+              0
+            ],
+            "name": "",
+            "symbolId": 5
+          }
+        ],
+        "hit": [
+          {
+            "colorTransform": [
+              1,
+              1,
+              1,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            "depth": 1,
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              0,
+              0
+            ],
+            "name": "",
+            "symbolId": 5
+          }
+        ],
+        "over": [
+          {
+            "colorTransform": [
+              1,
+              1,
+              1,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            "depth": 1,
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              0,
+              0
+            ],
+            "name": "",
+            "symbolId": 5
+          }
+        ],
+        "up": [
+          {
+            "colorTransform": [
+              1,
+              1,
+              1,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            "depth": 1,
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              0,
+              0
+            ],
+            "name": "",
+            "symbolId": 5
+          }
+        ]
+      },
+      "trackAsMenu": false,
+      "type": "button"
+    },
+    "7": {
+      "file": "7.shape.json",
+      "origin": {
+        "x": 8.25,
+        "y": 8.25
+      },
+      "size": {
+        "height": 16.5,
+        "width": 16.5
+      },
+      "type": "shape"
+    },
+    "8": {
+      "frameCount": 1,
+      "frames": [
+        [
+          {
+            "colorTransform": [
+              1,
+              1,
+              1,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            "depth": 1,
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              0,
+              0
+            ],
+            "name": "",
+            "symbolId": 7
+          }
+        ]
+      ],
+      "labels": [],
+      "type": "sprite"
+    }
+  }
+}

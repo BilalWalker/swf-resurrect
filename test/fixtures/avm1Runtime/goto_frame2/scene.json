@@ -1,0 +1,823 @@
+{
+  "formatVersion": 3,
+  "rootSymbolId": 0,
+  "stage": {
+    "backgroundColor": "#ffffff",
+    "frameRate": 24,
+    "height": 400,
+    "width": 550
+  },
+  "symbols": {
+    "0": {
+      "frameCount": 28,
+      "frames": [
+        [
+          {
+            "colorTransform": [
+              1,
+              1,
+              1,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            "depth": 1,
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              21.25,
+              21.25
+            ],
+            "name": "clip",
+            "symbolId": 2
+          }
+        ],
+        [
+          {
+            "colorTransform": [
+              1,
+              1,
+              1,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            "depth": 1,
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              21.25,
+              21.25
+            ],
+            "name": "clip",
+            "symbolId": 2
+          }
+        ],
+        [
+          {
+            "colorTransform": [
+              1,
+              1,
+              1,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            "depth": 1,
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              21.25,
+              21.25
+            ],
+            "name": "clip",
+            "symbolId": 2
+          }
+        ],
+        [
+          {
+            "colorTransform": [
+              1,
+              1,
+              1,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            "depth": 1,
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              21.25,
+              21.25
+            ],
+            "name": "clip",
+            "symbolId": 2
+          }
+        ],
+        [
+          {
+            "colorTransform": [
+              1,
+              1,
+              1,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            "depth": 1,
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              21.25,
+              21.25
+            ],
+            "name": "clip",
+            "symbolId": 2
+          }
+        ],
+        [
+          {
+            "colorTransform": [
+              1,
+              1,
+              1,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            "depth": 1,
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              21.25,
+              21.25
+            ],
+            "name": "clip",
+            "symbolId": 2
+          }
+        ],
+        [
+          {
+            "colorTransform": [
+              1,
+              1,
+              1,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            "depth": 1,
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              21.25,
+              21.25
+            ],
+            "name": "clip",
+            "symbolId": 2
+          }
+        ],
+        [
+          {
+            "colorTransform": [
+              1,
+              1,
+              1,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            "depth": 1,
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              21.25,
+              21.25
+            ],
+            "name": "clip",
+            "symbolId": 2
+          }
+        ],
+        [
+          {
+            "colorTransform": [
+              1,
+              1,
+              1,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            "depth": 1,
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              21.25,
+              21.25
+            ],
+            "name": "clip",
+            "symbolId": 2
+          }
+        ],
+        [
+          {
+            "colorTransform": [
+              1,
+              1,
+              1,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            "depth": 1,
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              21.25,
+              21.25
+            ],
+            "name": "clip",
+            "symbolId": 2
+          }
+        ],
+        [
+          {
+            "colorTransform": [
+              1,
+              1,
+              1,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            "depth": 1,
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              21.25,
+              21.25
+            ],
+            "name": "clip",
+            "symbolId": 2
+          }
+        ],
+        [
+          {
+            "colorTransform": [
+              1,
+              1,
+              1,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            "depth": 1,
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              21.25,
+              21.25
+            ],
+            "name": "clip",
+            "symbolId": 2
+          }
+        ],
+        [
+          {
+            "colorTransform": [
+              1,
+              1,
+              1,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            "depth": 1,
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              21.25,
+              21.25
+            ],
+            "name": "clip",
+            "symbolId": 2
+          }
+        ],
+        [
+          {
+            "colorTransform": [
+              1,
+              1,
+              1,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            "depth": 1,
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              21.25,
+              21.25
+            ],
+            "name": "clip",
+            "symbolId": 2
+          }
+        ],
+        [
+          {
+            "colorTransform": [
+              1,
+              1,
+              1,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            "depth": 1,
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              21.25,
+              21.25
+            ],
+            "name": "clip",
+            "symbolId": 2
+          }
+        ],
+        [
+          {
+            "colorTransform": [
+              1,
+              1,
+              1,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            "depth": 1,
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              21.25,
+              21.25
+            ],
+            "name": "clip",
+            "symbolId": 2
+          }
+        ],
+        [
+          {
+            "colorTransform": [
+              1,
+              1,
+              1,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            "depth": 1,
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              21.25,
+              21.25
+            ],
+            "name": "clip",
+            "symbolId": 2
+          }
+        ],
+        [
+          {
+            "colorTransform": [
+              1,
+              1,
+              1,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            "depth": 1,
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              21.25,
+              21.25
+            ],
+            "name": "clip",
+            "symbolId": 2
+          }
+        ],
+        [
+          {
+            "colorTransform": [
+              1,
+              1,
+              1,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            "depth": 1,
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              21.25,
+              21.25
+            ],
+            "name": "clip",
+            "symbolId": 2
+          }
+        ],
+        [
+          {
+            "colorTransform": [
+              1,
+              1,
+              1,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            "depth": 1,
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              21.25,
+              21.25
+            ],
+            "name": "clip",
+            "symbolId": 2
+          }
+        ],
+        [
+          {
+            "colorTransform": [
+              1,
+              1,
+              1,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            "depth": 1,
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              21.25,
+              21.25
+            ],
+            "name": "clip",
+            "symbolId": 2
+          }
+        ],
+        [
+          {
+            "colorTransform": [
+              1,
+              1,
+              1,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            "depth": 1,
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              21.25,
+              21.25
+            ],
+            "name": "clip",
+            "symbolId": 2
+          }
+        ],
+        [
+          {
+            "colorTransform": [
+              1,
+              1,
+              1,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            "depth": 1,
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              21.25,
+              21.25
+            ],
+            "name": "clip",
+            "symbolId": 2
+          }
+        ],
+        [
+          {
+            "colorTransform": [
+              1,
+              1,
+              1,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            "depth": 1,
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              21.25,
+              21.25
+            ],
+            "name": "clip",
+            "symbolId": 2
+          }
+        ],
+        [
+          {
+            "colorTransform": [
+              1,
+              1,
+              1,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            "depth": 1,
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              21.25,
+              21.25
+            ],
+            "name": "clip",
+            "symbolId": 2
+          }
+        ],
+        [
+          {
+            "colorTransform": [
+              1,
+              1,
+              1,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            "depth": 1,
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              21.25,
+              21.25
+            ],
+            "name": "clip",
+            "symbolId": 2
+          }
+        ],
+        [
+          {
+            "colorTransform": [
+              1,
+              1,
+              1,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            "depth": 1,
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              21.25,
+              21.25
+            ],
+            "name": "clip",
+            "symbolId": 2
+          }
+        ],
+        [
+          {
+            "colorTransform": [
+              1,
+              1,
+              1,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            "depth": 1,
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              0,
+              0
+            ],
+            "name": "",
+            "symbolId": 3
+          }
+        ]
+      ],
+      "labels": [
+        {
+          "frame": 10,
+          "name": "SomeFrame"
+        },
+        {
+          "frame": 11,
+          "name": "SomeFrame2"
+        },
+        {
+          "frame": 12,
+          "name": "undefined"
+        },
+        {
+          "frame": 13,
+          "name": "false"
+        }
+      ],
+      "scenes": [
+        {
+          "firstFrame": 1,
+          "name": "Scene 1"
+        }
+      ],
+      "type": "sprite"
+    },
+    "1": {
+      "file": "1.shape.json",
+      "origin": {
+        "x": 21.75,
+        "y": 21.75
+      },
+      "size": {
+        "height": 43.5,
+        "width": 43.5
+      },
+      "type": "shape"
+    },
+    "2": {
+      "frameCount": 2,
+      "frames": [
+        [
+          {
+            "colorTransform": [
+              1,
+              1,
+              1,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            "depth": 1,
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              0,
+              0
+            ],
+            "name": "",
+            "symbolId": 1
+          }
+        ],
+        [
+          {
+            "colorTransform": [
+              1,
+              1,
+              1,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            "depth": 1,
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              0,
+              0
+            ],
+            "name": "",
+            "symbolId": 1
+          }
+        ]
+      ],
+      "labels": [],
+      "type": "sprite"
+    },
+    "3": {
+      "file": "3.shape.json",
+      "origin": {
+        "x": -20.5,
+        "y": -15.9
+      },
+      "size": {
+        "height": 83.6,
+        "width": 66
+      },
+      "type": "shape"
+    }
+  }
+}

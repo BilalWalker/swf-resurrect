@@ -1,0 +1,126 @@
+{
+  "formatVersion": 3,
+  "rootSymbolId": 0,
+  "stage": {
+    "backgroundColor": "#ffffff",
+    "frameRate": 24,
+    "height": 400,
+    "width": 550
+  },
+  "symbols": {
+    "0": {
+      "frameCount": 1,
+      "frames": [
+        [
+          {
+            "colorTransform": [
+              1,
+              1,
+              1,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            "depth": 1,
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              203.5,
+              193.75
+            ],
+            "name": "",
+            "symbolId": 2
+          }
+        ]
+      ],
+      "labels": [],
+      "scenes": [
+        {
+          "firstFrame": 1,
+          "name": "Scene 1"
+        }
+      ],
+      "type": "sprite"
+    },
+    "10": {
+      "frameCount": 1,
+      "frames": [
+        []
+      ],
+      "labels": [],
+      "type": "sprite"
+    },
+    "2": {
+      "file": "2.shape.json",
+      "origin": {
+        "x": -4.65,
+        "y": -3.25
+      },
+      "size": {
+        "height": 7.5,
+        "width": 6
+      },
+      "type": "shape"
+    },
+    "3": {
+      "frameCount": 1,
+      "frames": [
+        []
+      ],
+      "labels": [],
+      "type": "sprite"
+    },
+    "4": {
+      "frameCount": 1,
+      "frames": [
+        []
+      ],
+      "labels": [],
+      "type": "sprite"
+    },
+    "5": {
+      "frameCount": 1,
+      "frames": [
+        []
+      ],
+      "labels": [],
+      "type": "sprite"
+    },
+    "6": {
+      "frameCount": 1,
+      "frames": [
+        []
+      ],
+      "labels": [],
+      "type": "sprite"
+    },
+    "7": {
+      "frameCount": 1,
+      "frames": [
+        []
+      ],
+      "labels": [],
+      "type": "sprite"
+    },
+    "8": {
+      "frameCount": 1,
+      "frames": [
+        []
+      ],
+      "labels": [],
+      "type": "sprite"
+    },
+    "9": {
+      "frameCount": 1,
+      "frames": [
+        []
+      ],
+      "labels": [],
+      "type": "sprite"
+    }
+  }
+}

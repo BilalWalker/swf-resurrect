@@ -1,0 +1,62 @@
+{
+  "formatVersion": 3,
+  "rootSymbolId": 0,
+  "stage": {
+    "backgroundColor": "#ffffff",
+    "frameRate": 24,
+    "height": 400,
+    "width": 550
+  },
+  "symbols": {
+    "0": {
+      "frameCount": 5,
+      "frames": [
+        [],
+        [],
+        [
+          {
+            "colorTransform": [
+              1,
+              1,
+              1,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            "depth": 1,
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              290,
+              197
+            ],
+            "name": "test",
+            "symbolId": 1
+          }
+        ],
+        [],
+        []
+      ],
+      "labels": [],
+      "scenes": [
+        {
+          "firstFrame": 1,
+          "name": "Scene 1"
+        }
+      ],
+      "type": "sprite"
+    },
+    "1": {
+      "frameCount": 1,
+      "frames": [
+        []
+      ],
+      "labels": [],
+      "type": "sprite"
+    }
+  }
+}
