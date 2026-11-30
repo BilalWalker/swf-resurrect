@@ -31,6 +31,12 @@ export interface DumpInitAction {
   exportName: string | null;
 }
 
+/** One name of an ExportAssets tag (a linkage name), in tag and item order. */
+export interface DumpExport {
+  name: string;
+  characterId: number;
+}
+
 export interface Avm1Dump {
   swfVersion: number;
   /** DoAction tags per timeline and frame: key `${timeline}:${frame}`, value the count. */
@@ -38,6 +44,8 @@ export interface Avm1Dump {
   placements: DumpPlacement[];
   buttons: DumpButton[];
   initActions: DumpInitAction[];
+  /** Every name of every top-level ExportAssets tag, in tag and item order, repeats kept. */
+  exports: DumpExport[];
 }
 
 type PNode = Record<string, unknown>;
@@ -153,16 +161,23 @@ function walkTimeline(tags: PNode[], timeline: TimelineRef, out: Avm1Dump): void
   }
 }
 
-function exportNames(tags: PNode[]): Map<number, string> {
-  const names = new Map<number, string>();
+function exportPairs(tags: PNode[]): DumpExport[] {
+  const out: DumpExport[] = [];
   for (const tag of tags) {
     if (attrs(tag).type !== 'ExportAssetsTag') continue;
     const ids = items(child(tag, 'tags')).map((n) => int(textOf(n)));
     const ns = items(child(tag, 'names')).map(textOf);
     ids.forEach((id, i) => {
-      if (id !== null && ns[i] !== undefined && !names.has(id)) names.set(id, ns[i]);
+      if (id !== null && ns[i] !== undefined) out.push({ name: ns[i], characterId: id });
     });
   }
+  return out;
+}
+
+/** The first name each character id is exported under. */
+function exportNames(pairs: readonly DumpExport[]): Map<number, string> {
+  const names = new Map<number, string>();
+  for (const p of pairs) if (!names.has(p.characterId)) names.set(p.characterId, p.name);
   return names;
 }
 
@@ -181,9 +196,9 @@ export function parseAvm1Dump(xmlText: string): Avm1Dump {
   const swf = doc.find((n) => nameOf(n) === 'swf');
   if (swf === undefined) throw new Error('the structure dump has no swf element');
   const tags = items(child(swf, 'tags'));
-  const out: Avm1Dump = { swfVersion: int(attrs(swf).version) ?? 0, doActions: new Map(), placements: [], buttons: [], initActions: [] };
+  const out: Avm1Dump = { swfVersion: int(attrs(swf).version) ?? 0, doActions: new Map(), placements: [], buttons: [], initActions: [], exports: exportPairs(tags) };
   walkTimeline(tags, 'root', out);
-  const names = exportNames(tags);
+  const names = exportNames(out.exports);
   out.initActions = out.initActions.map((i) => ({ spriteId: i.spriteId, exportName: names.get(i.spriteId) ?? null }));
   return out;
 }

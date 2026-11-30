@@ -1,7 +1,7 @@
 // Child process of the AVM1 scoreboard test (test/e2e/avm1PipelineScoreboard.e2e.test.ts). Run as:
 //   node --import tsx test/support/avm1ScoreRunner.ts <projectDir> <planJson> <resultJson>
 // Runs an Emitted_Project of an ActionScript 1/2 file headless in Node, the way src/main.ts starts it (register the
-// scripts, build the Player, startAvm1), for plan.tickCount frames, replaying the planned pointer and key input, and
+// scripts, build the Player, startAvm1 with the SWF version and the export table of src/avm1/index.ts), for plan.tickCount frames, replaying the planned pointer and key input, and
 // writes the trace lines. Everything is imported from the project, so the Player and the AVM1 runtime (the real one or
 // the test stand-in under avm1/) share one Shim. Modelled on src/verify/edge/replayRunner.ts.
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -78,7 +78,7 @@ async function main(): Promise<void> {
       shapes: loaded.shapes,
       onCaughtError: (c: { site: string; message: string }) => void caughtErrors.push(`${c.site}: ${c.message}`),
     });
-    registryMod.startAvm1(player, { swfVersion: indexMod.avm1SwfVersion });
+    registryMod.startAvm1(player, { swfVersion: indexMod.avm1SwfVersion, exports: indexMod.avm1Exports });
 
     for (let tick = 0; tick < plan.tickCount; tick++) {
       if (tick === 0) internalMod.exitFrame(player.root);

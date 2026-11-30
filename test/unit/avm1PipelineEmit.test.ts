@@ -21,10 +21,10 @@ describe('AVM1 files of the emit plan', () => {
   const u = unit('frame_root_f1', 'frame');
 
   it('adds one file per unit, the index and the started main.ts', () => {
-    const plan = planEmitDetailed({ scene, sceneJson: '{}', templates, translated: [], handwritten: [], avm1: { units: [{ unit: u, code: 's.trace?.(1);' }], swfVersion: 6 } }, []);
+    const plan = planEmitDetailed({ scene, sceneJson: '{}', templates, translated: [], handwritten: [], avm1: { units: [{ unit: u, code: 's.trace?.(1);' }], swfVersion: 6, exports: [['Clip', 2]] } }, []);
     const files = new Map(plan.files.map((f) => [f.path, f.content]));
     expect(files.get('src/avm1/frame_root_f1.ts')).toBe(renderAvm1UnitFile(u, 's.trace?.(1);'));
-    expect(files.get('src/avm1/index.ts')).toBe(renderAvm1Index([u], 6));
+    expect(files.get('src/avm1/index.ts')).toBe(renderAvm1Index([u], 6, [['Clip', 2]]));
     expect(files.get('src/main.ts')).toBe(patchMainForAvm1(main));
     expect(files.get('avm1/registry.ts')).toBe('export const x = 1;\n');
   });
@@ -41,8 +41,27 @@ describe('AVM1 files of the emit plan', () => {
     const at = (text: string): number => patched.findIndex((l) => l.includes(text));
     expect(at("import { startAvm1 } from '../avm1/registry';")).toBeGreaterThan(at(MAIN_ANCHORS.imports));
     expect(at('registerAvm1Scripts();')).toBe(at(MAIN_ANCHORS.beforePlayer) - 1);
-    expect(at('startAvm1(player, { swfVersion: avm1SwfVersion });')).toBe(at(MAIN_ANCHORS.afterPlayer) + 1);
+    expect(at("import { avm1Exports, avm1SwfVersion, registerAvm1Scripts } from './avm1/index';")).toBe(at("import { startAvm1 } from '../avm1/registry';") + 1);
+    expect(at('startAvm1(player, { swfVersion: avm1SwfVersion, exports: avm1Exports });')).toBe(at(MAIN_ANCHORS.afterPlayer) + 1);
     expect(at('startAvm1(player')).toBeLessThan(at('if (play) {'));
+  });
+
+  it('writes the export table into the index as an exported constant, in the order given', () => {
+    const text = renderAvm1Index([u], 8, [['Clip', 2], ['__proto__', 4], ['a"b', 3]]);
+    expect(text).toContain([
+      'export const avm1Exports: Record<string, number> = {',
+      '  "Clip": 2,',
+      '  ["__proto__"]: 4,',
+      '  "a\\"b": 3,',
+      '};',
+    ].join('\n'));
+    expect(renderAvm1Index([u], 8, [])).toContain('export const avm1Exports: Record<string, number> = {};');
+    expect(renderAvm1Index([u], 8, [['Clip', 2]])).toBe(renderAvm1Index([u], 8, [['Clip', 2]]));
+    // The literal gives the names as own properties, __proto__ included.
+    const literal = /avm1Exports: Record<string, number> = (\{[\s\S]*?\});/.exec(text)?.[1] ?? '';
+    const value = new Function(`return ${literal};`)() as Record<string, number>;
+    expect(Object.getPrototypeOf(value)).toBe(Object.prototype);
+    expect(Object.entries(value)).toEqual([['Clip', 2], ['__proto__', 4], ['a"b', 3]]);
   });
 
   it('refuses to patch a main.ts without the anchor lines', () => {

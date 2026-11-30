@@ -3,7 +3,7 @@ import type { SceneJson } from '../../template/runtime/scene';
 import { symbolClassNames } from '../../template/runtime/scene';
 import type { ShapeFile } from '../convert/convertModel';
 import { patchMainForAvm1, renderAvm1Index, renderAvm1UnitFile } from './avm1Files';
-import type { Avm1EmittedUnit } from './avm1Files';
+import type { Avm1EmitInput } from './avm1Files';
 import type { TranslatedClass } from '../translate/planTranslate';
 import { canonicalClassPath, parseQualifiedName, relativeSpecifier, shimSpecifier } from '../convert/qualifiedName';
 import type { QualifiedName } from '../convert/qualifiedName';
@@ -33,7 +33,7 @@ export interface EmitInput {
   /** Override_Directory contents: an override replaces the translated text of the same class. */
   handwritten: HandwrittenClass[];
   /** ActionScript 1/2 (AVM1 contract point 4): the translated units. Absent for an AS3 file, whose plan is unchanged. */
-  avm1?: { units: readonly Avm1EmittedUnit[]; swfVersion: number };
+  avm1?: Avm1EmitInput;
 }
 
 /** A class file in the plan, as the omission decision needs it. */
@@ -184,7 +184,7 @@ export function planEmitDetailed(
   // AVM1: one file per translated unit, the index that registers them, and main.ts started with them.
   if (input.avm1 !== undefined) {
     for (const u of input.avm1.units) files.set(`src/avm1/${u.unit.id}.ts`, renderAvm1UnitFile(u.unit, u.code));
-    files.set('src/avm1/index.ts', renderAvm1Index(input.avm1.units.map((u) => u.unit), input.avm1.swfVersion));
+    files.set('src/avm1/index.ts', renderAvm1Index(input.avm1.units.map((u) => u.unit), input.avm1.swfVersion, input.avm1.exports));
     const main = files.get(MAIN_PATH);
     if (main === undefined) throw new Error(`template has no ${MAIN_PATH}; the AVM1 start cannot be added`);
     files.set(MAIN_PATH, patchMainForAvm1(main));

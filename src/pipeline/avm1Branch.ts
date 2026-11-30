@@ -30,8 +30,8 @@ export function avm1EmittedUnits(t: Avm1Translation): Avm1EmittedUnit[] {
 }
 
 /**
- * One `untranslated-code` gap entry per unit that did not translate (its first problem, and how many more), and one
- * `avm1-limit` Named_Limit entry per limit of a translated unit.
+ * One `untranslated-code` gap entry per unit that did not translate (its first problem, and how many more), one
+ * `avm1-limit` Named_Limit entry per limit of a translated unit, and one per ambiguous group of linkage names.
  */
 export function avm1Unsupported(t: Avm1Translation): UnsupportedFeatureEntry[] {
   const out: UnsupportedFeatureEntry[] = [];
@@ -45,6 +45,15 @@ export function avm1Unsupported(t: Avm1Translation): UnsupportedFeatureEntry[] {
       for (const l of r.limits) out.push({ kind: 'avm1-limit', tag: unit.id, message: `${unit.sourcePath}: ${l.construct} at line ${l.line}: ${l.text}` });
     }
   });
+  for (const c of t.exports.conflicts) {
+    out.push({
+      kind: 'avm1-limit',
+      tag: 'ExportAssets',
+      message: c.names.length === 1
+        ? `linkage name ${JSON.stringify(c.names[0])} is exported for the characters ${c.characterIds.join(', ')}; it is left out of the export table, so attachMovie and Object.registerClass do not find it`
+        : `linkage names ${c.names.map((n) => JSON.stringify(n)).join(', ')} (equal without case) are exported for the characters ${c.characterIds.join(', ')}; they are left out of the export table, so attachMovie and Object.registerClass do not find them`,
+    });
+  }
   return out;
 }
 

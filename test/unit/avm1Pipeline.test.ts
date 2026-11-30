@@ -4,6 +4,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { NO_AVM1_EXPORTS } from '../../src/avm1/model/exports';
 import type { Avm1Translation } from '../../src/avm1/stage';
 import type { Avm1ScriptUnit, Avm1TranslateResult } from '../../src/avm1/types';
 import type { EmitOptions } from '../../src/emit/emit';
@@ -87,6 +88,7 @@ describe('AVM1 branch of runPipeline', () => {
   const translation: Avm1Translation = {
     units: [unit('frame_root_f1', 'frame'), unit('button_b7_1', 'button', { owner: { type: 'button', characterId: 7 }, events: ['press'] }), unit('frame_root_f2', 'frame', { frame: 2 })],
     results: [OK('s.trace?.(1);', [{ construct: 'getURL', line: 3, text: 'getURL(...) is passed to the runtime' }]), OK('s.stop?.();'), FAIL('tellTarget', 4)],
+    exports: { table: [['Clip', 2], ['ball', 5]], conflicts: [{ names: ['Dup', 'dup'], characterIds: [3, 4] }] },
   };
 
   it('counts units as classes, emits the translated ones and names the untranslated construct in the gap', async () => {
@@ -95,7 +97,7 @@ describe('AVM1 branch of runPipeline', () => {
     expect(exit).toBe(0);
     expect(run.unpackInputs[0]).toMatchObject({ acceptAvm1: true });
     expect(run.emitted).toHaveLength(1);
-    expect(run.emitted[0].avm1).toEqual({ swfVersion: 8, units: [{ unit: translation.units[0], code: 's.trace?.(1);' }, { unit: translation.units[1], code: 's.stop?.();' }] });
+    expect(run.emitted[0].avm1).toEqual({ swfVersion: 8, units: [{ unit: translation.units[0], code: 's.trace?.(1);' }, { unit: translation.units[1], code: 's.stop?.();' }], exports: [['Clip', 2], ['ball', 5]] });
     expect(run.emitted[0].translated).toEqual([]);
     const o = await json('outcome.json');
     expect(o.outcome).toBe('converted-with-gaps');
@@ -119,7 +121,15 @@ describe('AVM1 branch of runPipeline', () => {
     const entries = (await json('unsupported-features.json')).entries as Array<{ kind: string; id?: number; tag?: string; message: string }>;
     // Button 7 has a translated script, so Convert's "ignored" entry is gone; button 9 has no unit and keeps it.
     expect(entries.filter((e) => e.kind === 'button-avm1-actions').map((e) => e.id)).toEqual([9]);
-    expect(entries.filter((e) => e.kind === 'avm1-limit')).toEqual([{ kind: 'avm1-limit', tag: 'frame_root_f1', message: 'scripts/frame_root_f1.as: getURL at line 3: getURL(...) is passed to the runtime' }]);
+    expect(entries.filter((e) => e.kind === 'avm1-limit')).toEqual([
+      {
+        kind: 'avm1-limit', tag: 'ExportAssets',
+        message: 'linkage names "Dup", "dup" (equal without case) are exported for the characters 3, 4; they are left out of the export table, so attachMovie and Object.registerClass do not find them',
+      },
+      { kind: 'avm1-limit', tag: 'frame_root_f1', message: 'scripts/frame_root_f1.as: getURL at line 3: getURL(...) is passed to the runtime' },
+    ]);
+    // A Named_Limit, not a gap: the only gap stays the untranslated unit.
+    expect((await json('outcome.json')).gaps.map((g: { kind: string }) => g.kind)).toEqual(['untranslated-code']);
     expect(entries.filter((e) => e.kind === 'untranslated-code').map((e) => e.tag)).toEqual(['frame_root_f2']);
   });
 
@@ -132,7 +142,7 @@ describe('AVM1 branch of runPipeline', () => {
   });
 
   it('refuses nothing-translated when no unit translates', async () => {
-    const t: Avm1Translation = { units: [unit('frame_root_f1', 'frame')], results: [FAIL('tellTarget', 1)] };
+    const t: Avm1Translation = { units: [unit('frame_root_f1', 'frame')], results: [FAIL('tellTarget', 1)], exports: NO_AVM1_EXPORTS };
     const exit = await runPipeline(args(), stages(t, { emitted: [], unpackInputs: [] }), io);
     expect(exit).toBe(3);
     const o = await json('outcome.json');
@@ -140,7 +150,7 @@ describe('AVM1 branch of runPipeline', () => {
   });
 
   it('converts a file with no script as timeline only', async () => {
-    const exit = await runPipeline(args(), stages({ units: [], results: [] }, { emitted: [], unpackInputs: [] }), io);
+    const exit = await runPipeline(args(), stages({ units: [], results: [], exports: NO_AVM1_EXPORTS }, { emitted: [], unpackInputs: [] }), io);
     expect(exit).toBe(0);
     expect(await json('outcome.json')).toMatchObject({ outcome: 'converted', reason: '0 of 0 classes translated', numbers: { candidateClasses: 0 } });
   });
@@ -148,12 +158,17 @@ describe('AVM1 branch of runPipeline', () => {
 
 describe('avm1Unsupported and avm1Report', () => {
   it('give one gap entry per untranslated unit and one Named_Limit per limit, deterministic', () => {
-    const t: Avm1Translation = { units: [unit('a', 'frame'), unit('b', 'frame')], results: [FAIL('eval', 2), OK('', [{ construct: 'fscommand', line: 1, text: 't' }])] };
+    const t: Avm1Translation = { units: [unit('a', 'frame'), unit('b', 'frame')], results: [FAIL('eval', 2), OK('', [{ construct: 'fscommand', line: 1, text: 't' }])], exports: NO_AVM1_EXPORTS };
     expect(avm1Unsupported(t)).toEqual([
       { kind: 'untranslated-code', tag: 'a', message: 'scripts/a.as: eval at line 2 (and 1 more); the script is not run' },
       { kind: 'avm1-limit', tag: 'b', message: 'scripts/b.as: fscommand at line 1: t' },
     ]);
     expect(avm1Report(t, null)).toEqual(avm1Report(t, null));
+    const one: Avm1Translation = { units: [], results: [], exports: { table: [], conflicts: [{ names: ['Clip'], characterIds: [2, 7] }] } };
+    expect(avm1Unsupported(one)).toEqual([{
+      kind: 'avm1-limit', tag: 'ExportAssets',
+      message: 'linkage name "Clip" is exported for the characters 2, 7; it is left out of the export table, so attachMovie and Object.registerClass do not find it',
+    }]);
     expect(avm1Report(t, null).omittedClasses).toEqual([{ className: 'a', reason: { kind: 'emit-failed' }, symbolIds: [] }]);
   });
 });

@@ -85,6 +85,11 @@ ActionScript 1/2 files (the AVM1 path):
   Convert: the script model reads FFDec's exported scripts, each script (a frame script, a button action, a clip
   event, an AS2 class or `#initclip` code) is one unit, each unit is translated to `src/avm1/<id>.ts`, and
   `src/avm1/index.ts` registers them with the runtime from `src/main.ts`. The type-check gate runs as for AS3.
+- The linkage names of the file's `ExportAssets` tags go into `src/avm1/index.ts` as `avm1Exports` (name -> character
+  id, sorted by name), which `src/main.ts` passes to `startAvm1` for `attachMovie` and `Object.registerClass`. The
+  runtime looks a name up without case for A-Z, so names that are equal that way and lead to two or more characters
+  (or one name exported for two characters) are ambiguous: they are left out of the table and listed as one
+  `avm1-limit` entry (tag `ExportAssets`) that names them and the character ids.
 - The class counts of `numbers` count units: `candidateClasses` is the number of units, `translatedClasses` the units
   that translated (clean, or loose when the gate finds errors in their own file). A unit that does not translate is
   not emitted; it is an omitted candidate (`omittedClasses`, `unsupportedClasses`) and one `untranslated-code` gap

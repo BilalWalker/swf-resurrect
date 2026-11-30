@@ -7,7 +7,7 @@ import type { ShapeFile } from '../convert/convertModel';
 import { EmitWriteError, OutputDirNotEmptyError, UnsafeForceTargetError } from './errors';
 import { checkForceTarget } from './forceSafety';
 import type { TranslatedClass } from '../translate/planTranslate';
-import type { Avm1EmittedUnit } from './avm1Files';
+import type { Avm1EmitInput } from './avm1Files';
 import { planEmitDetailed } from './planEmit';
 import type { EmittedFile, HandwrittenClass, PlannedClass, TemplateFile } from './planEmit';
 import { decideClassOmissions, looseClasses } from './classOmissions';
@@ -29,8 +29,8 @@ export interface EmitOptions {
   templateDir: string;
   /** Emitted translated classes; the pipeline passes them from the translate stage (default none). */
   translated?: readonly TranslatedClass[];
-  /** ActionScript 1/2: the translated units and the SWF version (AVM1 contract point 4). Absent for AS3. */
-  avm1?: { units: readonly Avm1EmittedUnit[]; swfVersion: number };
+  /** ActionScript 1/2: the translated units, the SWF version and the linkage names (AVM1 contract point 4). Absent for AS3. */
+  avm1?: Avm1EmitInput;
   /** Override_Directory: its .ts files replace translated classes of the same name. */
   handwrittenDir: string | null;
   /** Injectable file writer (defaults to fs.writeFile, utf8). Used to test write failures. */

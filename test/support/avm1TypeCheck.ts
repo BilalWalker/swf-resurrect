@@ -21,7 +21,7 @@ export function standInRuntimeFiles(): Map<string, string> {
 export function typeCheckUnits(units: ReadonlyArray<{ unit: Avm1ScriptUnit; code: string }>): string[] {
   const files = new Map<string, string>([['tsconfig.json', readFileSync(`${repoRoot}template/tsconfig.json`, 'utf8')], ...standInRuntimeFiles()]);
   for (const u of units) files.set(`src/avm1/${u.unit.id}.ts`, renderAvm1UnitFile(u.unit, u.code));
-  files.set('src/avm1/index.ts', renderAvm1Index(units.map((u) => u.unit), 8));
+  files.set('src/avm1/index.ts', renderAvm1Index(units.map((u) => u.unit), 8, []));
   const gate = typeCheckProject({ files, repoRoot });
   return gate.errors.map((e) => `${e.file}:${e.line}: ${e.message}`);
 }

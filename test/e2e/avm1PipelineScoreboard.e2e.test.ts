@@ -143,6 +143,8 @@ describe.skipIf(reason !== null)(`AVM1 scoreboard${reason === null ? '' : ` (ski
     expect(outcome.numbers.translatedClasses).toBe(outcome.numbers.candidateClasses);
     expect(outcome.numbers.typeErrors).toBe(0);
     expect(outcome.outcome).toBe('converted');
+    // The linkage names reach the runtime through src/avm1/index.ts (attach_movie: character 2 is "Clip").
+    if (name === 'attach_movie') expect(await readFile(join(outDir, 'src/avm1/index.ts'), 'utf8')).toContain('\n  "Clip": 2,\n');
 
     const toml = readFileSync(join(dir, 'test.toml'), 'utf8');
     const ticks = parseTickOptions(toml);

@@ -6,6 +6,7 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { parseAvm1Dump } from '../../src/avm1/model/dump';
+import { asciiFold, buildAvm1Exports } from '../../src/avm1/model/exports';
 import { buildAvm1Units, headerEvents, isClassSource, keyCodeOf, parseScriptPath } from '../../src/avm1/model/readScripts';
 import type { ScriptFile } from '../../src/avm1/model/readScripts';
 import { fcConfig } from '../property/config';
@@ -247,6 +248,54 @@ describe('buildAvm1Units properties', () => {
         const ids = units.map((u) => u.id.toLowerCase());
         expect(new Set(ids).size).toBe(ids.length);
         for (const u of units) expect(u.id).toMatch(/^[A-Za-z][A-Za-z0-9_]*$/);
+      }),
+      fcConfig,
+    );
+  });
+});
+
+describe('linkage names (ExportAssets) for startAvm1', () => {
+  const exportTag = (pairs: Array<[number, string]>): string =>
+    `<item type="ExportAssetsTag"><tags>${pairs.map(([id]) => `<item>${id}</item>`).join('')}</tags><names>${pairs.map(([, n]) => `<item>${n}</item>`).join('')}</names></item>`;
+
+  it('reads every name of every ExportAssets tag in tag order, repeats kept (attach_movie: "Clip" is 2)', () => {
+    const dump = parseAvm1Dump(swf(8, `${exportTag([[2, 'Clip'], [5, 'ball']])}<item type="ShowFrameTag"/>${exportTag([[2, 'Clip'], [7, '__Packages.A']])}`));
+    expect(dump.exports).toEqual([
+      { name: 'Clip', characterId: 2 }, { name: 'ball', characterId: 5 }, { name: 'Clip', characterId: 2 }, { name: '__Packages.A', characterId: 7 },
+    ]);
+    expect(buildAvm1Exports(dump.exports)).toEqual({ table: [['Clip', 2], ['__Packages.A', 7], ['ball', 5]], conflicts: [] });
+  });
+
+  it('keeps names equal without case that lead to one id, and leaves out names that lead to two ids', () => {
+    expect(buildAvm1Exports([
+      { name: 'clip', characterId: 2 }, { name: 'Clip', characterId: 2 },
+      { name: 'Dup', characterId: 4 }, { name: 'dUP', characterId: 3 },
+      { name: 'Same', characterId: 9 }, { name: 'Same', characterId: 8 },
+    ])).toEqual({
+      table: [['Clip', 2], ['clip', 2]],
+      conflicts: [{ names: ['Dup', 'dUP'], characterIds: [3, 4] }, { names: ['Same'], characterIds: [8, 9] }],
+    });
+    // Only A-Z fold, as in the runtime: "É" and "é" are two names.
+    expect(buildAvm1Exports([{ name: 'É', characterId: 1 }, { name: 'é', characterId: 2 }]).conflicts).toEqual([]);
+    expect(asciiFold('AbÉz')).toBe('abÉz');
+  });
+
+  it('for any list: deterministic in any order, no folded name both in the table and in a conflict, every name accounted for', () => {
+    const pair = fc.record({ name: fc.stringMatching(/^[A-Ca-c_]{1,3}$/), characterId: fc.integer({ min: 1, max: 4 }) });
+    fc.assert(
+      fc.property(fc.array(pair, { maxLength: 12 }), fc.integer(), (pairs, seed) => {
+        const r = buildAvm1Exports(pairs);
+        const shuffled = [...pairs].sort((a, b) => ((a.name.length * 31 + a.characterId + seed) % 7) - ((b.name.length * 31 + b.characterId + seed) % 7));
+        expect(buildAvm1Exports(shuffled)).toEqual(r);
+        const tableKeys = new Set(r.table.map(([n]) => asciiFold(n)));
+        for (const c of r.conflicts) {
+          expect(c.characterIds.length).toBeGreaterThan(1);
+          for (const n of c.names) expect(tableKeys.has(asciiFold(n))).toBe(false);
+        }
+        for (const [n, id] of r.table) expect(pairs.filter((p) => asciiFold(p.name) === asciiFold(n)).every((p) => p.characterId === id)).toBe(true);
+        const covered = new Set([...r.table.map(([n]) => n), ...r.conflicts.flatMap((c) => c.names)]);
+        expect(covered).toEqual(new Set(pairs.map((p) => p.name)));
+        expect(r.table.map(([n]) => n)).toEqual([...r.table.map(([n]) => n)].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)));
       }),
       fcConfig,
     );

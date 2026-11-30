@@ -605,7 +605,7 @@ export async function runPipeline(args: PipelineArgs, stages: PipelineStages, io
         templateDir: args.templateDir,
         handwrittenDir: null,
         translated: [],
-        avm1: { units, swfVersion },
+        avm1: { units, swfVersion, exports: t.exports.table },
         onWrite: (p: string) => { journal.push(p); },
         ...(stages.gate === undefined ? {} : { gate: stages.gate }),
       }));

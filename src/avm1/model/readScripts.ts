@@ -15,6 +15,8 @@ import { join } from 'node:path';
 import type { Avm1Owner, Avm1ScriptUnit } from '../types';
 import { parseAvm1Dump } from './dump';
 import type { Avm1Dump } from './dump';
+import { buildAvm1Exports } from './exports';
+import type { Avm1Exports } from './exports';
 
 export interface ScriptFile {
   /** Posix path relative to the `scripts/` directory. */
@@ -307,9 +309,15 @@ async function listScripts(dir: string, prefix = ''): Promise<string[]> {
 
 /** Reads `<workDir>/scripts` and the structure dump (a file path) and returns the units (see buildAvm1Units). */
 export async function readAvm1Scripts(workDir: string, structureDump: string): Promise<Avm1ScriptUnit[]> {
+  return (await readAvm1Model(workDir, structureDump)).units;
+}
+
+/** The units of readAvm1Scripts and the linkage names of the same dump, read once. */
+export async function readAvm1Model(workDir: string, structureDump: string): Promise<{ units: Avm1ScriptUnit[]; exports: Avm1Exports }> {
   const scriptsDir = join(workDir, 'scripts');
   const paths = (await listScripts(scriptsDir)).sort(cmp);
   const files: ScriptFile[] = [];
   for (const p of paths) files.push({ path: p, text: await readFile(join(scriptsDir, ...p.split('/')), 'utf8') });
-  return buildAvm1Units(files, parseAvm1Dump(await readFile(structureDump, 'utf8')));
+  const dump = parseAvm1Dump(await readFile(structureDump, 'utf8'));
+  return { units: buildAvm1Units(files, dump), exports: buildAvm1Exports(dump.exports) };
 }

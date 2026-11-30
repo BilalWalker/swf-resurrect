@@ -45,7 +45,7 @@ interface RootClip {
   prevFrame(): void;
 }
 
-export function startAvm1(player: { root: unknown; update(): void }, opts: { swfVersion: number }): void {
+export function startAvm1(player: { root: unknown; update(): void }, opts: { swfVersion: number; exports?: Record<string, number> }): void {
   void opts;
   const root = player.root as RootClip;
   const rt = makeRt();
