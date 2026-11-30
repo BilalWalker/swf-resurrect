@@ -1,0 +1,99 @@
+// AVM1 conversions and operators (template/avm1/values.ts).
+import { describe, expect, it } from 'vitest';
+import { Avm1Values, numberToString, stringToNumber } from '../../template/avm1/values';
+
+const v7 = new Avm1Values(15);
+const v6 = new Avm1Values(6);
+
+describe('numberToString', () => {
+  it('prints 15 significant digits and switches to exponent form outside 1e-5 .. 1e15', () => {
+    expect(numberToString(0.1 + 0.2)).toBe('0.3');
+    expect(numberToString(1 / 3)).toBe('0.333333333333333');
+    expect(numberToString(123456789012345)).toBe('123456789012345');
+    expect(numberToString(1e15)).toBe('1e+15');
+    expect(numberToString(1e21)).toBe('1e+21');
+    expect(numberToString(1.5e-7)).toBe('1.5e-7');
+    expect(numberToString(0.00001)).toBe('0.00001');
+    expect(numberToString(-2.5)).toBe('-2.5');
+  });
+  it('prints NaN, infinities and -0', () => {
+    expect(numberToString(NaN)).toBe('NaN');
+    expect(numberToString(Infinity)).toBe('Infinity');
+    expect(numberToString(-Infinity)).toBe('-Infinity');
+    expect(numberToString(-0)).toBe('0');
+  });
+});
+
+describe('stringToNumber', () => {
+  it('reads decimals, hexadecimal from SWF 6, and gives NaN for empty or trailing text', () => {
+    expect(stringToNumber('12', 15)).toBe(12);
+    expect(stringToNumber('  12', 15)).toBe(12);
+    expect(stringToNumber('1.5e3', 15)).toBe(1500);
+    expect(stringToNumber('0x1A', 15)).toBe(26);
+    expect(stringToNumber('-0x10', 15)).toBe(-16);
+    expect(stringToNumber('', 15)).toBeNaN();
+    expect(stringToNumber('   ', 15)).toBeNaN();
+    expect(stringToNumber('12px', 15)).toBeNaN();
+  });
+});
+
+describe('Avm1Values by SWF version', () => {
+  it('toNumber: undefined and null are NaN from SWF 7, 0 before', () => {
+    expect(v7.toNumber(undefined)).toBeNaN();
+    expect(v6.toNumber(undefined)).toBe(0);
+    expect(v7.toNumber(null)).toBeNaN();
+    expect(v6.toNumber(null)).toBe(0);
+    expect(v7.toNumber(true)).toBe(1);
+    expect(v7.toNumber({ valueOf: () => 950 })).toBe(950);
+  });
+  it('toString: undefined is "undefined" from SWF 7 and empty before; arrays join AVM1 strings', () => {
+    expect(v7.toString(undefined)).toBe('undefined');
+    expect(v6.toString(undefined)).toBe('');
+    expect(v7.toString([1, undefined, 'a'])).toBe('1,undefined,a');
+    expect(v7.toString(null)).toBe('null');
+    expect(v7.toString({})).toBe('[object Object]');
+    expect(v7.toString(() => 1)).toBe('[type Function]');
+    expect(v7.toString({ toString: () => 'x' })).toBe('x');
+  });
+  it('toBoolean: a string is true when non-empty from SWF 7, by its number before', () => {
+    expect(v7.toBoolean('false')).toBe(true);
+    expect(v7.toBoolean('')).toBe(false);
+    expect(v6.toBoolean('0')).toBe(false);
+    expect(v6.toBoolean('abc')).toBe(false);
+    expect(v6.toBoolean('2')).toBe(true);
+    expect(v7.toBoolean(NaN)).toBe(false);
+    expect(v7.toBoolean({})).toBe(true);
+  });
+  it('typeOf', () => {
+    expect(v7.typeOf(null)).toBe('null');
+    expect(v7.typeOf(undefined)).toBe('undefined');
+    expect(v7.typeOf(() => 1)).toBe('function');
+    expect(v7.typeOf([])).toBe('object');
+    expect(v7.typeOf('a')).toBe('string');
+  });
+  it('add: a string side concatenates through AVM1 toString, otherwise numbers add', () => {
+    expect(v7.add('a', 1)).toBe('a1');
+    expect(v7.add(1, 2)).toBe(3);
+    expect(v7.add(0.1 + 0.2, 'x')).toBe('0.3x');
+    expect(v7.add(undefined, 1)).toBeNaN();
+    expect(v6.add(undefined, 1)).toBe(1);
+    expect(v7.add('a', undefined)).toBe('aundefined');
+    expect(v6.add('a', undefined)).toBe('a');
+  });
+  it('eq', () => {
+    expect(v7.eq(null, undefined)).toBe(true);
+    expect(v7.eq('1', 1)).toBe(true);
+    expect(v7.eq(true, 1)).toBe(true);
+    expect(v7.eq({}, {})).toBe(false);
+    expect(v7.eq({ valueOf: () => 5 }, 5)).toBe(true);
+    expect(v7.eq(NaN, NaN)).toBe(false);
+    expect(v7.eq(undefined, 0)).toBe(false);
+  });
+  it('lt: strings compare by code unit, NaN gives undefined', () => {
+    expect(v7.lt(1, NaN)).toBeUndefined();
+    expect(v7.lt('a', 'b')).toBe(true);
+    expect(v7.lt('10', '9')).toBe(true);
+    expect(v7.lt(10, '9')).toBe(false);
+    expect(v7.lt(undefined, 1)).toBeUndefined();
+  });
+});

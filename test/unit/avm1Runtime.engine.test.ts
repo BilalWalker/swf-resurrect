@@ -1,0 +1,300 @@
+// AVM1 runtime behaviour on synthetic scenes: scope, rt helpers, errors, Named_Limits, input, depths, timers.
+import { afterEach, describe, expect, it } from 'vitest';
+import { MovieClip } from '../../template/shim/MovieClip';
+import { frameUnit, clipEventUnit, buttonUnit, type HandUnit } from '../support/avm1RuntimeHarness';
+import { button, entry, sceneOf, sprite, start, type Started } from '../support/avm1RuntimeScene';
+
+let current: Started | null = null;
+function run(...args: Parameters<typeof start>): Started {
+  current = start(...args);
+  return current;
+}
+afterEach(() => {
+  current?.done();
+  current = null;
+});
+
+describe('scope', () => {
+  it('a free name written by a frame script lives on the clip; a missing one reads undefined', () => {
+    const units: HandUnit[] = [
+      frameUnit('f1', 'root', 1, (self, s) => {
+        s.score = 5;
+        s.trace(s.missing);
+        s.trace(self.score);
+      }),
+      frameUnit('f2', 'root', 2, (self, s) => {
+        s.trace(s.score);
+        s.stop();
+      }),
+    ];
+    const t = run(sceneOf(sprite([[], []])), units);
+    t.step();
+    expect(t.lines).toEqual(['undefined', '5', '5']);
+  });
+  it('_global is read through the scope but a write goes to the clip', () => {
+    const t = run(sceneOf(sprite([[]])), [
+      frameUnit('f1', 'root', 1, (self, s) => {
+        s._global.g = 'global';
+        s.trace(s.g);
+        s.g = 'clip';
+        s.trace(s._global.g);
+        s.trace(self.g);
+      }),
+    ]);
+    expect(t.lines).toEqual(['global', 'global', 'clip']);
+  });
+  it('rt.withScope reads the with object first and writes there only when it holds the name', () => {
+    const t = run(sceneOf(sprite([[]])), [
+      frameUnit('f1', 'root', 1, (self, s, rt) => {
+        s.o = { a: 1 };
+        s.a = 'clip a';
+        const w = rt.withScope(s, s.o);
+        s.trace(w.a);
+        w.a = 2;
+        w.b = 3;
+        s.trace(s.o.a);
+        s.trace(s.o.b);
+        s.trace(s.b);
+      }),
+    ]);
+    expect(t.lines).toEqual(['1', '2', 'undefined', '3']);
+  });
+  it('a function keeps the scope it was defined in (goto_frame), and `this` through the scope is the caller clip', () => {
+    const scene = sceneOf(sprite([[entry(1, 2, 'kid')]]), { '2': sprite([[]]) });
+    const t = run(scene, [
+      frameUnit('f1', 'root', 1, (self, s, rt) => {
+        s.where = 'root';
+        s._global.who = rt.fn(self, s, function (this: any) {
+          s.trace(s.where);
+          s.trace(rt.toString(this));
+        });
+      }),
+      frameUnit('kid1', 2, 1, (self, s) => {
+        s.where = 'kid';
+        s.who();
+      }),
+    ]);
+    expect(t.lines).toEqual(['root', '_level0.kid']);
+  });
+});
+
+describe('rt helpers', () => {
+  it('construct, prototype methods, instanceOf, keys, del and set on undefined', () => {
+    const t = run(sceneOf(sprite([[]])), [
+      frameUnit('f1', 'root', 1, (self, s, rt) => {
+        const P = rt.fn(self, s, function (this: any, n: any) {
+          this.n = n;
+        });
+        P.prototype.twice = rt.fn(self, s, function (this: any) {
+          return this.n * 2;
+        });
+        const o = rt.construct(P, [21]);
+        s.trace(o.twice());
+        s.trace(rt.instanceOf(o, P));
+        s.trace(rt.instanceOf(o, s.Object));
+        s.trace(rt.instanceOf(3, s.Number));
+        s.trace(rt.typeOf(self));
+        s.trace(rt.keys({ b: 1, a: 2 }).join(','));
+        s.trace(rt.del(o, 'n'));
+        s.trace(o.n);
+        rt.set(undefined, 'x', 1);
+        s.trace(rt.del(undefined, 'x'));
+      }),
+    ]);
+    expect(t.lines).toEqual(['42', 'true', 'true', 'false', 'movieclip', 'b,a', 'true', 'undefined', 'false']);
+  });
+  it('rt.keys of a clip lists its variables and its named children', () => {
+    const scene = sceneOf(sprite([[entry(1, 2, 'kid')]]), { '2': sprite([[]]) });
+    const t = run(scene, [
+      frameUnit('f1', 'root', 1, (self, s, rt) => {
+        s.v = 1;
+        s.trace(rt.keys(self).join(','));
+      }),
+    ]);
+    expect(t.lines).toEqual(['v,kid']);
+  });
+});
+
+describe('errors and Named_Limits', () => {
+  it('a throwing frame script is reported by site and the next script still runs', () => {
+    const t = run(sceneOf(sprite([[], []])), [
+      frameUnit('f1', 'root', 1, () => {
+        throw new Error('boom');
+      }),
+      frameUnit('f2', 'root', 2, (self, s) => {
+        s.trace('frame 2');
+        s.stop();
+      }),
+    ]);
+    t.step();
+    expect(t.errors).toEqual([{ site: 'frame script root frame 1', message: 'boom' }]);
+    expect(t.lines).toEqual(['frame 2']);
+  });
+  it('unsupported classes, functions and methods record a Named_Limit by name', () => {
+    const t = run(sceneOf(sprite([[]])), [
+      frameUnit('f1', 'root', 1, (self, s, rt) => {
+        const snd = rt.construct(s.Sound, []);
+        snd.attachSound('x');
+        s.loadMovie('a.swf', 1);
+        self.createTextField('t', 1, 0, 0, 10, 10);
+        s.trace(s._root.attachMovie('x', 'y', 1));
+      }),
+    ]);
+    expect(t.lines).toEqual(['undefined']);
+    expect(t.limits()).toEqual(
+      expect.arrayContaining(['avm1-unsupported:Sound', 'avm1-unsupported:Sound.attachSound', 'avm1-unsupported:MovieClip.loadMovie', 'avm1-unsupported:MovieClip.createTextField', 'avm1-exports-missing']),
+    );
+  });
+  it('an event this runtime never sends is named at start', () => {
+    const t = run(sceneOf(sprite([[entry(1, 2, 'c')]]), { '2': sprite([[]]) }), [clipEventUnit('ce', 'root', 1, 1, ['launch'], () => undefined)]);
+    expect(t.limits()).toContain('avm1-event:launch');
+  });
+});
+
+describe('keyboard', () => {
+  it('Key.isDown, Key.getCode, Key listeners, onClipEvent(keyDown) and button keyPress', () => {
+    const scene = sceneOf(sprite([[entry(1, 2, 'c'), entry(2, 3, 'b')]]), { '2': sprite([[]]), '3': button([entry(1, 1)]) });
+    const t = run(scene, [
+      frameUnit('f1', 'root', 1, (self, s) => {
+        s.l = { onKeyDown: () => s.trace(`listener ${s.Key.getCode()} ${s.Key.isDown(37)}`) };
+        s.Key.addListener(s.l);
+      }),
+      clipEventUnit('ce', 'root', 1, 1, ['keyDown'], (self, s) => s.trace(`clip keyDown ${s._name}`)),
+      buttonUnit('bk', 3, ['keyPress "<Left>"'], (self, s) => s.trace(`keyPress on ${String(self)}`)),
+    ]);
+    // Ours, not compared with Flash or Ruffle: Key listeners first, then clip key events and button keyPress actions
+    // newest object first (the button at depth 2 is newer than the clip at depth 1).
+    t.player.dispatchKey('keyDown', 37);
+    expect(t.lines).toEqual(['listener 37 true', 'keyPress on _level0', 'clip keyDown c']);
+    t.player.dispatchKey('keyUp', 37);
+    t.lines.length = 0;
+    t.player.dispatchKey('keyDown', 65);
+    expect(t.lines).toEqual(['listener 65 false', 'clip keyDown c']);
+  });
+});
+
+describe('mouse', () => {
+  it('a clip with onPress / onRelease is a button: press, release, rollOver, rollOut, releaseOutside', () => {
+    const scene = sceneOf(sprite([[entry(1, 2, 'c', 10, 10)]]), { '2': sprite([[entry(1, 1)]]) });
+    const t = run(scene, [
+      frameUnit('f1', 'root', 1, (self, s, rt) => {
+        for (const name of ['onPress', 'onRelease', 'onReleaseOutside', 'onRollOver', 'onRollOut']) {
+          rt.set(s.c, name, rt.fn(self, s, function (this: any) {
+            s.trace(`${name} ${String(this._name)}`);
+          }));
+        }
+      }),
+    ]);
+    t.player.dispatchMouseMove(20, 20);
+    t.player.dispatchMouseDown(20, 20);
+    t.player.dispatchMouseUp(20, 20);
+    t.player.dispatchMouseDown(20, 20);
+    t.player.dispatchMouseMove(150, 150);
+    t.player.dispatchMouseUp(150, 150);
+    expect(t.lines).toEqual(['onRollOver c', 'onPress c', 'onRelease c', 'onPress c', 'onReleaseOutside c']);
+  });
+  it('a button handler property gets `this` = the button; button actions run on the parent', () => {
+    const scene = sceneOf(sprite([[entry(1, 3, 'b')]]), { '3': button([entry(1, 1)]) });
+    const t = run(scene, [
+      frameUnit('f1', 'root', 1, (self, s, rt) => {
+        rt.set(s.b, 'onRelease', rt.fn(self, s, function (this: any) {
+          s.trace(`handler ${String(this)}`);
+        }));
+      }),
+      buttonUnit('br', 3, ['release'], (self, s) => s.trace(`action ${String(self)}`)),
+    ]);
+    t.player.dispatchClick(5, 5);
+    expect(t.lines).toEqual(['action _level0', 'handler _level0.b']);
+  });
+  it('startDrag follows the pointer and stopDrag ends it', () => {
+    const scene = sceneOf(sprite([[entry(1, 2, 'c')]]), { '2': sprite([[entry(1, 1)]]) });
+    const t = run(scene, [frameUnit('f1', 'root', 1, (self, s) => s.c.startDrag(true))]);
+    t.player.dispatchMouseMove(50, 60);
+    const c = t.player.root._children[0]!;
+    expect([c.x, c.y]).toEqual([50, 60]);
+    t.engine.stopDrag();
+    t.player.dispatchMouseMove(70, 80);
+    expect([c.x, c.y]).toEqual([50, 60]);
+  });
+});
+
+describe('display', () => {
+  const scene = sceneOf(sprite([[entry(1, 2, 'a')]]), { '2': sprite([[entry(1, 1)]]) });
+  it('getDepth, getNextHighestDepth, swapDepths and getInstanceAtDepth keep the child list in depth order', () => {
+    const t = run(scene, [
+      frameUnit('f1', 'root', 1, (self, s) => {
+        s.trace(s.a.getDepth());
+        s.trace(self.getNextHighestDepth());
+        s.a.duplicateMovieClip('b', 5);
+        s.a.duplicateMovieClip('c', 2);
+        s.trace(self.getNextHighestDepth());
+        s.b.swapDepths(1);
+        s.trace(`${s.b.getDepth()} ${s.c.getDepth()}`);
+        s.c.swapDepths(s.b);
+        s.trace(`${s.b.getDepth()} ${s.c.getDepth()}`);
+        s.trace(self.getInstanceAtDepth(2)._name);
+      }),
+    ]);
+    expect(t.lines).toEqual(['-16383', '0', '6', '1 2', '2 1', 'b']);
+    expect(t.player.root._children.map((c) => c.name)).toEqual(['a', 'c', 'b']);
+  });
+  it('the root gets onEnterFrame every frame; _x, _alpha, _xscale and _rotation follow AVM1 units', () => {
+    const t = run(scene, [
+      frameUnit('f1', 'root', 1, (self, s, rt) => {
+        s.n = 0;
+        self.onEnterFrame = rt.fn(self, s, function () {
+          s.n = s.n + 1;
+        });
+        s.a._x = 10.03;
+        s.a._alpha = 50;
+        s.a._xscale = 200;
+        s.a._rotation = 270;
+        s.trace(`${s.a._x} ${s.a._alpha} ${s.a._xscale} ${s.a._rotation}`);
+      }),
+    ]);
+    t.step(3);
+    expect(t.lines).toEqual(['10.05 50 200 -90']);
+    expect(t.engine.root.obj['n']).toBe(3);
+  });
+  it('Color.setRGB sets a colour offset on the clip node', () => {
+    const t = run(scene, [frameUnit('f1', 'root', 1, (self, s, rt) => rt.construct(s.Color, [s.a]).setRGB(0xff0000))]);
+    expect(t.backend.nodes.some((n) => n.colorOffset !== null && n.colorOffset[4] === 255 && n.colorOffset[5] === 0)).toBe(true);
+  });
+  it('hitTest with a point uses the stage bounds of the clip', () => {
+    const t = run(sceneOf(sprite([[entry(1, 2, 'a', 100, 100)]]), { '2': sprite([[entry(1, 1)]]) }), [
+      frameUnit('f1', 'root', 1, (self, s) => s.trace(`${s.a.hitTest(110, 110)} ${s.a.hitTest(10, 10)}`)),
+    ]);
+    expect(t.lines).toEqual(['true false']);
+  });
+  it('a goto from a button handler runs the target frame script after the handler', () => {
+    const t = run(sceneOf(sprite([[entry(1, 3, 'b')], [entry(1, 3, 'b')]]), { '3': button([entry(1, 1)]) }), [
+      frameUnit('f1', 'root', 1, (self, s) => s.stop()),
+      frameUnit('f2', 'root', 2, (self, s) => s.trace('frame 2')),
+      buttonUnit('br', 3, ['release'], (self, s) => {
+        s.gotoAndStop(2);
+        s.trace('after goto');
+      }),
+    ]);
+    t.player.dispatchClick(5, 5);
+    expect(t.lines).toEqual(['after goto', 'frame 2']);
+    expect((t.player.root as MovieClip).currentFrame).toBe(2);
+  });
+});
+
+describe('timers', () => {
+  it('setInterval fires from the Player clock with `this` = the object of the method form; clearInterval stops it', () => {
+    const t = run(sceneOf(sprite([[]]), {}, 10), [
+      frameUnit('f1', 'root', 1, (self, s, rt) => {
+        s.o = { name: 'o', tick: rt.fn(self, s, function (this: any, x: any) {
+          s.trace(`${this.name} ${x}`);
+        }) };
+        s.id = s.setInterval(s.o, 'tick', 150, 'arg');
+      }),
+    ]);
+    t.step(4);
+    expect(t.lines).toEqual(['o arg', 'o arg']);
+    t.engine.global['clearInterval'](t.engine.root.obj['id']);
+    t.step(4);
+    expect(t.lines).toEqual(['o arg', 'o arg']);
+  });
+});

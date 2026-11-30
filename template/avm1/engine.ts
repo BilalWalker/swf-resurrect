@@ -847,7 +847,10 @@ export class Avm1Engine {
     if (t !== null) this.buttonEvent(t, 'rollOver');
   }
 
-  /** Stage key listener: clip key events, Key listeners, button keyPress actions. */
+  /**
+   * Stage key listener: Key listeners run at once; clip key events and button keyPress actions are queued in execution
+   * order (newest first). The order between these three was not compared with Flash or Ruffle (no reference test).
+   */
   key(type: 'keyDown' | 'keyUp', code: number): void {
     this.state.keyEvent(type, code);
     for (const rec of this.execList.slice()) {
