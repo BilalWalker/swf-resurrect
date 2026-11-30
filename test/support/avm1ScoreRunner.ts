@@ -17,6 +17,8 @@ export interface Avm1ScoreResult {
   ticksRun: number;
   error: string | null;
   caughtErrors: string[];
+  /** Named_Limits the runtime recorded during the run (ids), for scripts/avm1-corpus.ts; absent when not read. */
+  namedLimits?: string[];
 }
 
 async function main(): Promise<void> {
@@ -30,6 +32,7 @@ async function main(): Promise<void> {
   let ticksRun = 0;
   let error: string | null = null;
   let setTraceSink: ((fn: ((...args: unknown[]) => void) | null) => void) | null = null;
+  let takeNamedLimits: (() => Array<{ id: string }>) | null = null;
   try {
     const [playerMod, clockMod, loaderMod, traceMod, internalMod, classesMod, eventsMod, indexMod, registryMod] = await Promise.all([
       load('runtime/player.ts'),
@@ -43,6 +46,7 @@ async function main(): Promise<void> {
       load('avm1/registry.ts'),
     ]);
     setTraceSink = traceMod.setTraceSink;
+    takeNamedLimits = (await load('shim/errorSink.ts')).takeNamedLimits;
     const sink = (...args: unknown[]): void => {
       // trace("") is one empty line (splitTraceLines gives none for empty text).
       const text = formatTraceCall(args);
@@ -101,7 +105,8 @@ async function main(): Promise<void> {
   } finally {
     setTraceSink?.(null);
   }
-  const result: Avm1ScoreResult = { lines, ticksRun, error, caughtErrors };
+  const namedLimits = takeNamedLimits === null ? undefined : takeNamedLimits().map((l) => l.id).sort();
+  const result: Avm1ScoreResult = { lines, ticksRun, error, caughtErrors, ...(namedLimits === undefined ? {} : { namedLimits }) };
   writeFileSync(resultPath, JSON.stringify(result), 'utf8');
 }
 
