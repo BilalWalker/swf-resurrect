@@ -183,7 +183,8 @@ describe('keyboard', () => {
         s.Key.addListener(s.l);
       }),
       clipEventUnit('ce', 'root', 1, 1, ['keyDown'], (self, s) => s.trace(`clip keyDown ${s._name}`)),
-      buttonUnit('bk', 3, ['keyPress "<Left>"'], (self, s) => s.trace(`keyPress on ${String(self)}`)),
+      buttonUnit('bk', 3, ['keyPress:1'], (self, s) => s.trace(`keyPress on ${String(self)}`)),
+      buttonUnit('ba', 3, ['keyPress:97'], (self, s) => s.trace('keyPress a')),
     ]);
     // Ours, not compared with Flash or Ruffle: Key listeners first, then clip key events and button keyPress actions
     // newest object first (the button at depth 2 is newer than the clip at depth 1).
@@ -192,7 +193,8 @@ describe('keyboard', () => {
     t.player.dispatchKey('keyUp', 37);
     t.lines.length = 0;
     t.player.dispatchKey('keyDown', 65);
-    expect(t.lines).toEqual(['listener 65 false', 'clip keyDown c']);
+    expect(t.lines).toEqual(['listener 65 false', 'keyPress a', 'clip keyDown c']);
+    expect(t.limits()).toContain('avm1-keyPress-case');
   });
 });
 

@@ -97,23 +97,32 @@ const BUTTON_EVENTS = ['press', 'release', 'releaseOutside', 'rollOver', 'rollOu
 type ButtonEvent = (typeof BUTTON_EVENTS)[number];
 const BUTTON_METHODS = BUTTON_EVENTS.map((e) => EVENT_METHOD[e] as string);
 
-/** True when `event` is an event name this runtime knows (`keyPress "<x>"` included). */
+/** True when `event` is an event name this runtime knows (`keyPress:<SWF key code>` included). */
 export function isKnownEvent(event: string): boolean {
-  return Object.prototype.hasOwnProperty.call(EVENT_METHOD, event) || /^keyPress\s/.test(event);
+  return Object.prototype.hasOwnProperty.call(EVENT_METHOD, event) || keyPressCode(event) !== null;
 }
 
-/** `<Left>`, `<Enter>` ... of `on(keyPress "<...>")` to Flash key codes (documented); a single character by its code. */
-const KEY_PRESS_CODES: Readonly<Record<string, number>> = {
-  '<Left>': 37, '<Right>': 39, '<Up>': 38, '<Down>': 40, '<Home>': 36, '<End>': 35, '<PageUp>': 33, '<PageDown>': 34,
-  '<Insert>': 45, '<Delete>': 46, '<Backspace>': 8, '<Enter>': 13, '<Escape>': 27, '<Tab>': 9, '<Space>': 32,
+/**
+ * SWF key codes of BUTTONCONDACTION CondKeyPress and the clip event keyPress (SWF specification: 1 Left, 2 Right, 3 Home,
+ * 4 End, 5 Insert, 6 Delete, 8 Backspace, 13 Enter, 14 Up, 15 Down, 16 PageUp, 17 PageDown, 18 Tab, 19 Escape, 32 and
+ * above a character) to the Flash key code the Player dispatches.
+ */
+const SWF_KEY_TO_FLASH: Readonly<Record<number, number>> = {
+  1: 37, 2: 39, 3: 36, 4: 35, 5: 45, 6: 46, 8: 8, 13: 13, 14: 38, 15: 40, 16: 33, 17: 34, 18: 9, 19: 27,
 };
 
+/**
+ * The Flash key code of an event `keyPress:<SWF key code>` (the model's form), or null for any other event. A character
+ * key maps to its key: a letter to its upper-case code, so `a` and `A` both fire on key 65 (the Player has no
+ * character or Shift state: Named_Limit avm1-keyPress-case at start).
+ */
 function keyPressCode(event: string): number | null {
-  const m = /^keyPress\s+"(.*)"$/.exec(event);
+  const m = /^keyPress:(\d+)$/.exec(event);
   if (m === null) return null;
-  const k = m[1]!;
-  if (KEY_PRESS_CODES[k] !== undefined) return KEY_PRESS_CODES[k]!;
-  if (k.length === 1) return k.toUpperCase().charCodeAt(0);
+  const code = Number(m[1]);
+  const special = SWF_KEY_TO_FLASH[code];
+  if (special !== undefined) return special;
+  if (code >= 32 && code < 127) return String.fromCharCode(code).toUpperCase().charCodeAt(0);
   return null;
 }
 
@@ -203,6 +212,7 @@ export class Avm1Engine {
     };
     for (const u of units) {
       const m = u.meta;
+      for (const e of m.events) if (/^keyPress:\d+$/.test(e) && /^[A-Za-z]$/.test(String.fromCharCode(Number(e.slice(9))))) namedLimit('avm1-keyPress-case', 'a keyPress letter fires on its key whatever the case or Shift state');
       for (const e of m.events) if (!isKnownEvent(e)) namedLimit(`avm1-event:${e}`, `the AVM1 event "${e}" of ${m.id} is never sent`);
       if (m.kind === 'frame') {
         const key = m.owner.type === 'root' ? 'root' : m.owner.type === 'sprite' ? `sprite:${m.owner.characterId}` : null;
