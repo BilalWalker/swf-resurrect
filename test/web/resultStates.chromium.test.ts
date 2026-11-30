@@ -237,7 +237,7 @@ describe('result page per Outcome (Chromium)', () => {
     );
     expect(await page.textContent('.outcome-reason')).toBe('the file uses ActionScript 1 or 2, which is not supported');
     expect(await page.locator('.job-head.is-compact').count()).toBe(1);
-    expect(await page.textContent('.outcome-hint')).toContain('This tool converts ActionScript 3 files');
+    expect(await page.textContent('.outcome-hint')).toContain('its header does not mark it as an ActionScript 3 movie');
     expect(await page.locator('a[download]').count()).toBe(0);
     expect(await page.locator('iframe[src*="/app/"]').count()).toBe(0);
     // The Ruffle panel is the only player, and says it is the original.

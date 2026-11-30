@@ -33,9 +33,11 @@ The code is in `src/outcome/` (`outcome.ts`, `outcomeFile.ts`, `exitCode.ts`, `r
 
 `encrypted` is defined and tested through `decideOutcome`, but the pipeline does not yet detect an encrypted file in a real run, so no real run ends with it.
 
-`actionscript-1-2` is kept for Outcome_Files written before the AVM1 path existed. The pipeline no longer refuses an
-ActionScript 1 or 2 file (see "ActionScript 1/2 files" below), so no new run ends with it; the `refused` example
-further down still shows it as a record of that format.
+`actionscript-1-2` no longer refuses an ActionScript 1 or 2 file (see "ActionScript 1/2 files" below). A new run
+ends with it only for a mixed file: one with an ActionScript 3 code tag (so `facts.scriptVersion` is `as3`) whose
+header (FileAttributes) does not mark it as ActionScript 3, so FFDec's dump is not ActionScript 3 and the AVM1 path is
+not taken for it either. The sentence is unchanged; the web app's hint says what the file is. The `refused` example
+further down shows it.
 
 ## Exit codes
 

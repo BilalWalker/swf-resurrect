@@ -9,7 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { JobSummary } from '../../web/shared/api';
 import { REPO_ROOT, startServer } from '../../web/server/main';
 import type { RunningServer } from '../../web/server/main';
-import { TAG, buildSwf, tag } from '../support/hostileSwf';
+import { TAG, abcTag, buildSwf } from '../support/hostileSwf';
 import { holdPipelineSlot } from '../support/holdPipelineSlot';
 import { launchChromium, type LaunchedChromium } from '../support/launchChromium';
 import { testServerOptions } from './helpers';
@@ -101,12 +101,15 @@ describe.skipIf(!requested)('real result pages', () => {
     expect(text).toContain('Converted with gaps');
   });
 
-  it('refused: a generated ActionScript 1/2 file', { timeout: 120_000 }, async () => {
-    const j = await settle(server.jobs.submitUpload(Buffer.from(buildSwf({ tags: [tag(TAG.DoAction, [0])] })), 'as2-game.swf', true));
+  // An ActionScript 1/2 file is converted now (the AVM1 path); a file with ActionScript 3 code and no ActionScript 3
+  // flag in its header is still refused `actionscript-1-2` (measured with this file and real FFDec).
+  it('refused: a generated file with ActionScript 3 code but no ActionScript 3 header flag', { timeout: 120_000 }, async () => {
+    const abc = [0x10, 0x00, 0x2e, 0x00, ...new Array<number>(20).fill(0)];
+    const j = await settle(server.jobs.submitUpload(Buffer.from(buildSwf({ version: 9, tags: [abcTag(TAG.DoABC, abc)] })), 'mixed.swf', true));
     expect(j.status).toBe('refused');
     expect(j.stages.some((s) => s.status === 'failed')).toBe(false);
     expect(j.stages.some((s) => s.status === 'refused')).toBe(true);
-    expect(await shoot(j, 'refused')).toContain('This tool converts ActionScript 3 files');
+    expect(await shoot(j, 'refused')).toContain('its header does not mark it as an ActionScript 3 movie');
   });
 
   it('failed: Java gone after start-up', { timeout: 120_000 }, async () => {

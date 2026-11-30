@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { OutcomeNumbers } from '../../web/shared/api';
-import { classLine, consideredLine, fewTranslated, wrapperLine, gapLines, originalPlayable, refusalHint, resultHeadline, stageAspect } from '../../web/client/src/outcomeText';
+import { classLine, consideredLine, fewTranslated, isAvm1Run, wrapperLine, gapLines, originalPlayable, refusalHint, resultHeadline, stageAspect } from '../../web/client/src/outcomeText';
 
 const numbers = (translated: number, candidates: number): OutcomeNumbers => ({
   candidateClasses: candidates,
@@ -26,7 +26,12 @@ describe('outcome words', () => {
       expect(refusalHint(code, 20)).not.toBe('');
       expect(refusalHint(code, 20)).not.toMatch(/\n/);
     }
-    expect(refusalHint('actionscript-1-2', null)).toContain('This tool converts ActionScript 3 files');
+    // Only a mixed file is still refused with this code: ActionScript 1/2 files are converted.
+    expect(refusalHint('actionscript-1-2', null)).toBe(
+      'The file holds ActionScript 3 code, but its header does not mark it as an ActionScript 3 movie. A file mixed like this is not converted; plain ActionScript 1 and 2 files are.',
+    );
+    expect(refusalHint('nothing-translated', null)).toContain('ActionScript 3 classes');
+    expect(refusalHint('nothing-translated', null, true)).toBe('None of its ActionScript 1/2 scripts could be translated yet, so there is nothing to run.');
     expect(refusalHint('too-large', 20)).toContain('20 MiB');
     expect(refusalHint(null, null)).toBe('');
   });
@@ -52,6 +57,23 @@ describe('outcome words', () => {
     expect(fewTranslated(numbers(3, 6))).toBe(false);
     expect(fewTranslated(numbers(2, 6))).toBe(true);
     expect(fewTranslated(null)).toBe(false);
+  });
+
+  it('counts the scripts of an ActionScript 1/2 run where an AS3 run counts classes', () => {
+    const facts = (scriptVersion: 'as3' | 'as1-2' | 'unknown') => ({ facts: { scriptVersion } as never });
+    expect(isAvm1Run(facts('as1-2'))).toBe(true);
+    expect(isAvm1Run(facts('as3'))).toBe(false);
+    expect(isAvm1Run(null)).toBe(false);
+    // A file whose only scripts sit in a button has no script facts; its translated files show the path.
+    expect(isAvm1Run(facts('unknown'), [{ path: 'src/avm1/button_b3_1.ts' }])).toBe(true);
+    expect(isAvm1Run(facts('unknown'), [{ path: 'src/Main.ts' }, { path: null }])).toBe(false);
+    expect(classLine(numbers(2, 3), true)).toBe('2 of 3 scripts translated');
+    expect(classLine(numbers(1, 1), true)).toBe('1 of 1 script translated');
+    expect(classLine(numbers(2, 3))).toBe('2 of 3 classes translated');
+    expect(consideredLine({ consideredClasses: 3, totalClasses: 4 }, true)).toBe('3 of 4 script files of the file were considered');
+    const gaps = [{ kind: 'untranslated-code' as const, count: 2, examples: [] }, { kind: 'type-error' as const, count: 1, examples: [] }];
+    expect(gapLines(gaps, true).map((l) => l.text)).toEqual(['2 scripts were not translated', '1 type error in the TypeScript']);
+    expect(gapLines(gaps).map((l) => l.text)).toEqual(['2 classes keep code that was not translated', '1 type error in the TypeScript']);
   });
 
   it('plays the original unless the engine found it not a SWF or damaged', () => {

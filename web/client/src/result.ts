@@ -20,7 +20,7 @@ function tileIcon(name: 'moon' | 'eye' | 'books' | 'tombstone', dim = false): HT
 }
 import { renderGrimoire } from './grimoire';
 import { reasonText } from './labels';
-import { resultHeadline, stageAspect, unwrapLine } from './outcomeText';
+import { isAvm1Run, resultHeadline, stageAspect, unwrapLine } from './outcomeText';
 import { decorate } from './decor';
 import { gapPanel } from './outcomeView';
 import { playerPair } from './players';
@@ -55,13 +55,15 @@ function gauge(title: string, measures: string, score: ScoreSummary | null, miss
  */
 function classesTile(r: ResultSummary, o: JobOutcome | null): HTMLElement {
   const n = o?.numbers ?? null;
+  // An ActionScript 1/2 run counts its scripts where an AS3 run counts classes.
+  const title = isAvm1Run(o, r.classes) ? 'Scripts translated' : 'Classes translated';
   const plural = (k: number, w: string): string => `${k} ${w}${k === 1 ? '' : 's'}`;
   if (n !== null) {
     return h(
       'div',
       { class: 'tile' },
       tileIcon('books'),
-      h('span', { class: 'tile-title' }, 'Classes translated'),
+      h('span', { class: 'tile-title' }, title),
       h('span', { class: 'tile-value' }, `${n.translatedClasses} of ${n.candidateClasses}`),
       h(
         'span',
@@ -77,7 +79,7 @@ function classesTile(r: ResultSummary, o: JobOutcome | null): HTMLElement {
     'div',
     { class: 'tile' },
     tileIcon('books', c === null),
-    h('span', { class: 'tile-title' }, 'Classes translated'),
+    h('span', { class: 'tile-title' }, title),
     h('span', { class: 'tile-value' }, c === null ? 'none reported' : String(c.total)),
     c === null
       ? h('span', { class: 'tile-sub' }, 'No translation report was written.')
@@ -126,7 +128,7 @@ function autopsy(job: JobSummary): HTMLElement {
   );
 }
 
-function grave(r: ResultSummary): HTMLElement {
+function grave(r: ResultSummary, avm1: boolean): HTMLElement {
   const list = r.unsupported;
   const unsupported =
     list === null
@@ -158,21 +160,21 @@ function grave(r: ResultSummary): HTMLElement {
           );
   const classes =
     r.classes.length === 0
-      ? h('p', { class: 'muted' }, 'No classes were reported.')
+      ? h('p', { class: 'muted' }, avm1 ? 'No scripts were reported.' : 'No classes were reported.')
       : h(
           'div',
           { class: 'table-wrap' },
           h(
             'table',
             {},
-            h('caption', { class: 'sr-only' }, 'Translated classes'),
+            h('caption', { class: 'sr-only' }, avm1 ? 'Translated scripts' : 'Translated classes'),
             h(
               'thead',
               {},
               h(
                 'tr',
                 {},
-                h('th', { scope: 'col' }, 'Class'),
+                h('th', { scope: 'col' }, avm1 ? 'Script' : 'Class'),
                 h('th', { scope: 'col' }, 'Status'),
                 h('th', { scope: 'col' }, 'File'),
                 h('th', { scope: 'col', class: 'num' }, 'Diagnostics'),
@@ -207,7 +209,7 @@ function grave(r: ResultSummary): HTMLElement {
     {},
     h('h4', {}, 'Unsupported features'),
     unsupported,
-    h('h4', {}, 'Classes'),
+    h('h4', {}, avm1 ? 'Scripts' : 'Classes'),
     h(
       'p',
       { class: 'muted small' },
@@ -279,7 +281,7 @@ export function renderResult(container: HTMLElement, job: JobSummary, deps: { re
   const alive = job.status === 'succeeded';
   const defs: TabDef[] = [];
   if (alive || job.artifacts.report) defs.push({ id: 'autopsy', label: 'Autopsy (fidelity report)', icon: 'magnifier', render: (p) => p.replaceChildren(autopsy(job)) });
-  defs.push({ id: 'grave', label: 'What stayed in the grave', icon: 'grave-cross', render: (p) => p.replaceChildren(grave(r)) });
+  defs.push({ id: 'grave', label: 'What stayed in the grave', icon: 'grave-cross', render: (p) => p.replaceChildren(grave(r, isAvm1Run(job.outcome, r.classes))) });
   if (alive && job.artifacts.sourceFiles > 0) defs.push({ id: 'grimoire', label: 'Grimoire (source)', icon: 'grimoire', render: (p) => renderGrimoire(p, job.id, r.classes) });
   const t = tabs(defs, `r-${job.id.slice(0, 6)}`);
 

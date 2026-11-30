@@ -5,7 +5,7 @@ import type { StageKey, StageStatus } from '../../shared/api';
 export const RITES: Record<StageKey, { rite: string; what: string }> = {
   unpack: { rite: 'Exhume', what: 'FFDec takes the SWF apart.' },
   convert: { rite: 'Dissect', what: 'Shapes, sprites and the timeline become SVG and JSON.' },
-  translate: { rite: 'Translate the dead tongue', what: 'ActionScript 3 becomes TypeScript.' },
+  translate: { rite: 'Translate the dead tongue', what: 'ActionScript becomes TypeScript.' },
   emit: { rite: 'Stitch', what: 'The Vite + PixiJS project is written.' },
   typecheck: { rite: 'Check the vitals', what: 'The emitted project is type-checked.' },
   verify: { rite: 'Seance', what: 'The result is compared with the original, frame by frame and trace by trace.' },
@@ -61,7 +61,7 @@ export function reasonText(code: string): string {
  */
 export function uploadLimits(maxMb: number, timeoutSeconds: number): string {
   const limit = timeoutSeconds >= 120 && timeoutSeconds % 60 === 0 ? `${timeoutSeconds / 60} min` : `${timeoutSeconds} s`;
-  return `ActionScript 3 .swf, up to ${maxMb} MB. Usually under a minute, at most ${limit}.`;
+  return `ActionScript 3 .swf (ActionScript 1 and 2 in part), up to ${maxMb} MB. Usually under a minute, at most ${limit}.`;
 }
 
 /** The samples that are whole games; the yard lists them first and marks them. */

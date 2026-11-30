@@ -3,15 +3,25 @@
 // what the counts mean.
 import type { GapKind, JobOutcome, OutcomeNumbers, ReasonCode } from '../../shared/api';
 
+/**
+ * True when the run took the ActionScript 1/2 path: the facts say so, or the translated files are AVM1 scripts
+ * (`src/avm1/`; a file whose only scripts sit in a button has no script facts). Its "classes" are then scripts.
+ */
+export function isAvm1Run(o: Pick<JobOutcome, 'facts'> | null, classes: ReadonlyArray<{ path: string | null }> = []): boolean {
+  return o?.facts?.scriptVersion === 'as1-2' || classes.some((c) => c.path?.startsWith('src/avm1/') === true);
+}
+
 /** One line of what to try after a refusal. Empty when there is nothing useful to say. */
-export function refusalHint(code: ReasonCode | null, maxUploadMiB: number | null): string {
+export function refusalHint(code: ReasonCode | null, maxUploadMiB: number | null, avm1 = false): string {
   switch (code) {
     case 'not-swf':
       return 'Pick a .swf file exported from Flash or Animate.';
     case 'damaged':
       return 'The file may be cut short or corrupted. Download or export it again and retry.';
     case 'actionscript-1-2':
-      return 'This tool converts ActionScript 3 files (Flash Player 9 and later). Older ActionScript 1 and 2 files are not supported.';
+      // Since the ActionScript 1/2 path, only a mixed file ends here: ActionScript 3 code in a movie whose header
+      // does not mark it as ActionScript 3 (docs/outcome.md, Reason_Codes).
+      return 'The file holds ActionScript 3 code, but its header does not mark it as an ActionScript 3 movie. A file mixed like this is not converted; plain ActionScript 1 and 2 files are.';
     case 'encrypted':
       return 'Try the original, unprotected file.';
     case 'too-large':
@@ -19,7 +29,9 @@ export function refusalHint(code: ReasonCode | null, maxUploadMiB: number | null
     case 'time-limit':
       return 'Large games can take longer than this server allows. Run SWF Resurrect on your own machine with a higher --run-limit.';
     case 'nothing-translated':
-      return 'None of its ActionScript 3 classes could be translated yet, so there is nothing to run.';
+      return avm1
+        ? 'None of its ActionScript 1/2 scripts could be translated yet, so there is nothing to run.'
+        : 'None of its ActionScript 3 classes could be translated yet, so there is nothing to run.';
     default:
       return '';
   }
@@ -39,12 +51,18 @@ const GAP_WORDS: Record<GapKind, [string, string]> = {
   'child-swf': ['SWF next to the main file was not converted', 'SWFs next to the main file were not converted'],
 };
 
+/** An ActionScript 1/2 run counts script units where an AS3 run counts classes (docs/outcome.md). */
+const AVM1_GAP_WORDS: Partial<Record<GapKind, [string, string]>> = {
+  'untranslated-code': ['script was not translated', 'scripts were not translated'],
+  'classes-not-considered': ['script file of the file was not considered', 'script files of the file were not considered'],
+};
+
 /** "3 classes were not translated": one line per gap kind with a count above 0. */
-export function gapLines(gaps: JobOutcome['gaps']): Array<{ kind: string; text: string }> {
+export function gapLines(gaps: JobOutcome['gaps'], avm1 = false): Array<{ kind: string; text: string }> {
   return gaps
     .filter((g) => g.count > 0)
     .map((g) => {
-      const words = GAP_WORDS[g.kind as GapKind] as [string, string] | undefined;
+      const words = ((avm1 ? AVM1_GAP_WORDS[g.kind as GapKind] : undefined) ?? GAP_WORDS[g.kind as GapKind]) as [string, string] | undefined;
       const text = words === undefined ? `${g.count} × ${g.kind}` : `${g.count} ${g.count === 1 ? words[0] : words[1]}`;
       return { kind: g.kind, text };
     });
@@ -76,10 +94,11 @@ export function unwrapLine(o: Pick<JobOutcome, 'unwrapped'> | null): string | nu
   return `This file is a wrapper: ${where} (${ids}, ${(last.sizeBytes / (1024 * 1024)).toFixed(1)} MiB) was taken out and converted instead of the wrapper, whose own timeline and code are left out. The original player plays the file as uploaded.`;
 }
 
-/** "N of M classes translated", or null when the engine has no numbers or no candidate classes. */
-export function classLine(n: OutcomeNumbers | null): string | null {
+/** "N of M classes translated" ("scripts" for an ActionScript 1/2 run), or null when the engine has no numbers or no candidates. */
+export function classLine(n: OutcomeNumbers | null, avm1 = false): string | null {
   if (n === null || n.candidateClasses === 0) return null;
-  return `${n.translatedClasses} of ${n.candidateClasses} class${n.candidateClasses === 1 ? '' : 'es'} translated`;
+  const noun = avm1 ? `script${n.candidateClasses === 1 ? '' : 's'}` : `class${n.candidateClasses === 1 ? '' : 'es'}`;
+  return `${n.translatedClasses} of ${n.candidateClasses} ${noun} translated`;
 }
 
 /**
@@ -88,11 +107,11 @@ export function classLine(n: OutcomeNumbers | null): string | null {
  * were considered, when the file holds no total, or for an Outcome_File written before the fields
  * existed (they are then absent).
  */
-export function consideredLine(n: Partial<Pick<OutcomeNumbers, 'consideredClasses' | 'totalClasses'>> | null): string | null {
+export function consideredLine(n: Partial<Pick<OutcomeNumbers, 'consideredClasses' | 'totalClasses'>> | null, avm1 = false): string | null {
   const total = n?.totalClasses;
   const considered = n?.consideredClasses;
   if (typeof total !== 'number' || typeof considered !== 'number' || total <= 0 || considered >= total) return null;
-  return `${considered} of ${total} classes of the file were considered`;
+  return `${considered} of ${total} ${avm1 ? 'script files' : 'classes'} of the file were considered`;
 }
 
 /** True when fewer than half of the candidate classes were translated: say the project will probably not run. */

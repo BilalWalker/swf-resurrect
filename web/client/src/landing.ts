@@ -435,7 +435,7 @@ export async function renderLanding(main: HTMLElement, deps: LandingDeps): Promi
         h(
           'p',
           { class: 'pitch' },
-          'Give it a Flash .swf (ActionScript 3). Get back a readable TypeScript + Vite + PixiJS project, and a fidelity report that measures how closely it matches the original.',
+          'Give it a Flash .swf (ActionScript 3; ActionScript 1 and 2 in part). Get back a readable TypeScript + Vite + PixiJS project, and a fidelity report that measures how closely it matches the original.',
         ),
         actions,
         h('p', { class: 'epitaph-line' }, 'Flash Player reached its end of life on 31 December 2020. Its files did not have to.'),

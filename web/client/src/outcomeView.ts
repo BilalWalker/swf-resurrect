@@ -2,7 +2,7 @@
 // converted-with-gaps run, and the refused and failed states.
 import type { JobSummary } from '../../shared/api';
 import { h } from './dom';
-import { classLine, consideredLine, fewTranslated, wrapperLine, gapLines, originalPlayable, refusalHint, stageAspect, unwrapLine } from './outcomeText';
+import { classLine, consideredLine, fewTranslated, isAvm1Run, wrapperLine, gapLines, originalPlayable, refusalHint, stageAspect, unwrapLine } from './outcomeText';
 import { originalOnly } from './players';
 
 /** The original in Ruffle when the engine found it a readable SWF; null otherwise. */
@@ -12,17 +12,18 @@ function original(job: JobSummary): HTMLElement | null {
 
 /**
  * The gaps of a converted-with-gaps run, in plain words. Null for any other outcome. Says plainly
- * when so few classes were translated that the project will probably not run.
+ * when so few classes (scripts, for ActionScript 1/2) were translated that the project will probably not run.
  */
 export function gapPanel(job: JobSummary): HTMLElement | null {
   const o = job.outcome;
   if (o === null || o.outcome !== 'converted-with-gaps') return null;
   const n = o.numbers;
-  const classes = classLine(n);
-  const considered = consideredLine(n);
+  const avm1 = isAvm1Run(o, job.results?.classes ?? []);
+  const classes = classLine(n, avm1);
+  const considered = consideredLine(n, avm1);
   const wrapper = wrapperLine(o);
   // The considered line already says what the classes-not-considered gap counts.
-  const lines = gapLines(o.gaps);
+  const lines = gapLines(o.gaps, avm1);
   const listed = considered === null ? lines : lines.filter((l) => l.kind !== 'classes-not-considered');
   const few = fewTranslated(n);
   return h(
@@ -31,7 +32,7 @@ export function gapPanel(job: JobSummary): HTMLElement | null {
     h('h3', { id: 'gaps-title' }, 'Converted with gaps'),
     wrapper !== null ? h('p', { class: 'gap-warning gap-wrapper' }, wrapper) : null,
     few
-      ? h('p', { class: 'gap-warning' }, 'Few of its classes were translated, so the converted project will probably not run as the original did.')
+      ? h('p', { class: 'gap-warning' }, `Few of its ${avm1 ? 'scripts' : 'classes'} were translated, so the converted project will probably not run as the original did.`)
       : h('p', { class: 'muted' }, 'A project was written, but parts of the original are missing or need fixing by hand.'),
     h(
       'ul',
@@ -50,7 +51,7 @@ export function gapPanel(job: JobSummary): HTMLElement | null {
 /** A refused run: the engine's sentence large, one line of what to try, no download and no player. */
 export function refusedView(job: JobSummary, deps: { rerun(): void }): HTMLElement {
   const o = job.outcome;
-  const hint = refusalHint(o?.reasonCode ?? null, null);
+  const hint = refusalHint(o?.reasonCode ?? null, null, isAvm1Run(o, job.results?.classes ?? []));
   const unwrap = unwrapLine(o);
   return h(
     'section',

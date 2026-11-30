@@ -70,7 +70,7 @@ export function renderGrimoire(container: HTMLElement, jobId: string, classes: r
         h(
           'p',
           { class: 'muted grimoire-intro' },
-          'The TypeScript in the emitted project’s src/ folder. "Translated" files come from the SWF’s ActionScript classes; the others are the project’s scaffolding (entry point and class registry).',
+          'The TypeScript in the emitted project’s src/ folder. "Translated" files come from the SWF’s ActionScript classes (for ActionScript 1 and 2, its scripts); the others are the project’s scaffolding (entry point and class or script registry).',
         ),
         h('div', { class: 'grimoire' }, h('nav', { 'aria-label': 'Files' }, list), viewer),
       );
