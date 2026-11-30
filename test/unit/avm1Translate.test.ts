@@ -1,0 +1,338 @@
+// AVM1 translator (contract point 2) on script text that FFDec 26.4.0 printed for the Ruffle avm1 tests named
+// in each case. The output is checked as text where the shape matters, and run where the behaviour matters:
+// test/support/avm1StandIn/rt.ts gives the contract's rt helpers with ECMAScript semantics (equal to AVM1's for
+// SWF 7 and later in these cases); it is not the AVM1 runtime.
+import { describe, expect, it } from 'vitest';
+import { translateAvm1Unit } from '../../src/avm1/translate/translate';
+import type { Avm1ScriptUnit, Avm1TranslateResult } from '../../src/avm1/types';
+import { renderAvm1UnitFile } from '../../src/emit/avm1Files';
+import { evalTranslated } from '../support/evalTranslated';
+import { makeRt, makeScope } from '../support/avm1StandIn/rt';
+import type { Avm1Object } from '../support/avm1StandIn/rt';
+import { typeCheckUnits } from '../support/avm1TypeCheck';
+
+function unit(source: string, kind: Avm1ScriptUnit['kind'] = 'frame', extra: Partial<Avm1ScriptUnit> = {}): Avm1ScriptUnit {
+  return {
+    id: 'u', kind, owner: { type: 'root' }, frame: kind === 'frame' ? 1 : null, events: kind === 'button' || kind === 'clipEvent' ? ['press'] : [],
+    className: null, sourcePath: 'scripts/frame_1/DoAction.as', source, ...extra,
+  };
+}
+
+function ok(r: Avm1TranslateResult): string {
+  if (!r.ok) throw new Error(`not translated: ${JSON.stringify(r.problems)}`);
+  return r.code;
+}
+
+function code(source: string, kind: Avm1ScriptUnit['kind'] = 'frame', swfVersion = 8): string {
+  return ok(translateAvm1Unit(unit(source, kind), { swfVersion }));
+}
+
+/** Runs units in order on one clip with the stand-in runtime and returns the trace lines. */
+function run(units: Avm1ScriptUnit[], clip: Avm1Object = {}): string[] {
+  const lines: string[] = [];
+  const global: Avm1Object = { trace: (v: unknown) => lines.push(String(v)), Object, Array, Math, ASSetPropFlags: () => undefined };
+  const rt = makeRt();
+  const s = makeScope(clip, global);
+  for (const u of units) {
+    const body = ok(translateAvm1Unit(u, { swfVersion: 8 }));
+    const mod = evalTranslated(renderAvm1UnitFile(u, body), { '../../avm1/registry': {} });
+    (mod.default as (self: Avm1Object, s: unknown, rt: unknown) => void)(clip, s, rt);
+  }
+  return lines;
+}
+
+describe('frame scripts (scope item a)', () => {
+  it('goto_frame frame 4: free names through s, timeline calls with ?.(), a member write through rt.set', () => {
+    const src = 'trace("// frame 4");\nstop();\ntrace("// clip.run()");\nclip.run = function()\n{\n   trace("   // gotoAndStop(5)");\n   gotoAndStop(5);\n   trace(_currentframe);\n};\nclip.play();\n';
+    expect(code(src)).toBe([
+      's.trace?.("// frame 4");',
+      's.stop?.();',
+      's.trace?.("// clip.run()");',
+      'rt.set(s.clip, "run", rt.fn(self, s, function (this: any) {',
+      '  s.trace?.("   // gotoAndStop(5)");',
+      '  s.gotoAndStop?.(5);',
+      '  s.trace?.(s._currentframe);',
+      '}));',
+      's.clip?.play?.();',
+    ].join('\n'));
+  });
+
+  it('timeline_function_def: a top-level function lives on the clip and is called through the scope', () => {
+    const f1 = 'function global_function()\n{\n   trace("Global function call");\n}\ntrace("timeline frame 1");\n';
+    const f2 = 'function global_trace(str)\n{\n   trace("Global trace called: " + str);\n}\ntrace("timeline frame 2");\n';
+    const f3 = 'trace("timeline frame 3");\nglobal_function();\ntrace("just called global function");\nglobal_trace("traced from frame 3!");\ntrace("just called local function");\nstop();\n';
+    expect(code(f2)).toBe('s.global_trace = rt.fn(self, s, function (this: any, str: any) {\n  s.trace?.(rt.add("Global trace called: ", str));\n});\ns.trace?.("timeline frame 2");');
+    const clip: Avm1Object = { stop: () => undefined };
+    expect(run([unit(f1), unit(f2), unit(f3)], clip)).toEqual([
+      'timeline frame 1', 'timeline frame 2', 'timeline frame 3', 'Global function call', 'just called global function',
+      'Global trace called: traced from frame 3!', 'just called local function',
+    ]);
+    expect(typeof clip.global_function).toBe('function');
+  });
+
+  it('set_interval tick: function locals stay TypeScript locals, != and += go through rt', () => {
+    const src = 'function tick(param1, param2)\n{\n   var _loc1_ = "";\n   if(param1 != undefined)\n   {\n      _loc1_ += ": " + param1;\n   }\n   trace("TICK" + _loc1_);\n}\nvar ids = [];\n';
+    expect(code(src)).toBe([
+      's.tick = rt.fn(self, s, function (this: any, param1: any, param2: any) {',
+      '  let _loc1_: any;',
+      '  _loc1_ = "";',
+      '  if (!rt.eq(param1, undefined)) {',
+      '    _loc1_ = rt.add(_loc1_, rt.add(": ", param1));',
+      '  }',
+      '  s.trace?.(rt.add("TICK", _loc1_));',
+      '});',
+      's.ids = [];',
+    ].join('\n'));
+    const clip: Avm1Object = {};
+    run([unit(src)], clip);
+    clip.tick('A');
+    expect(clip.ids).toEqual([]);
+  });
+
+  it('keeps loops, switch, try and labels with AVM1 conversions', () => {
+    const src = [
+      'var total = 0;',
+      'var i = 0;',
+      'while(i < 5)',
+      '{',
+      '   total += i;',
+      '   i++;',
+      '}',
+      'for(var k in {a:1})',
+      '{',
+      '   trace(k);',
+      '}',
+      'switch(total)',
+      '{',
+      '   case 10:',
+      '      trace("ten");',
+      '      break;',
+      '   default:',
+      '      trace("other");',
+      '}',
+      'try',
+      '{',
+      '   throw "boom";',
+      '}',
+      'catch(e)',
+      '{',
+      '   trace("caught " + e);',
+      '}',
+      'finally',
+      '{',
+      '   trace("finally");',
+      '}',
+      'do',
+      '{',
+      '   i--;',
+      '}',
+      'while(i > 2);',
+      'trace(i >= 2 ? "ge" : "lt");',
+      'trace(typeof total);',
+      'trace(-i * 2 - 1);',
+    ].join('\n');
+    expect(run([unit(src)])).toEqual(['a', 'ten', 'caught boom', 'finally', 'ge', 'number', '-5']);
+  });
+
+  it('evaluates postfix and compound updates with their AVM1 value', () => {
+    const src = 'var a = "5";\nvar b = a++;\ntrace(b);\ntrace(a);\nvar o = {n:1};\no.n += 2;\ntrace(o.n);\ntrace(o.n++ + 10);\ntrace(++o.n);\nvar c = d = 3;\ntrace(c + d);\n';
+    expect(run([unit(src)])).toEqual(['5', '6', '3', '13', '5', '6']);
+  });
+
+  it('gives a function that reads arguments an AVM1 arguments array with callee', () => {
+    const src = 'function f()\n{\n   trace(arguments.length);\n   trace(arguments.join("-"));\n   trace(arguments.callee == f);\n}\nf(1,2,3);\n';
+    expect(run([unit(src)])).toEqual(['3', '1-2-3', 'true']);
+  });
+
+  it('reads with blocks through rt.withScope', () => {
+    const src = 'var o = {x:1};\nwith(o)\n{\n   x = 2;\n   trace(x);\n}\ntrace(o.x);\n';
+    expect(code(src)).toContain('const $w1 = rt.withScope(s, s.o);');
+    expect(run([unit(src)])).toEqual(['2', '2']);
+  });
+
+  it('splits a very long top-level script into parts called in order', () => {
+    const src = Array.from({ length: 250 }, (_, i) => `trace(${i});`).join('\n');
+    const c = code(src);
+    expect(c).toContain('const $part1 = (): void => {');
+    expect(c).toContain('const $part3 = (): void => {');
+    expect(c.endsWith('$part1();\n$part2();\n$part3();')).toBe(true);
+    expect(run([unit(src)])).toEqual(Array.from({ length: 250 }, (_, i) => String(i)));
+  });
+});
+
+describe('button actions and clip events (scope item b)', () => {
+  it('mouse_events: the on(...) header is dropped and this is self', () => {
+    const src = 'on(press){\n   trace("pressed (" + this._xmouse + ", " + this._ymouse + ")");\n}\n';
+    expect(code(src, 'button')).toBe('s.trace?.(rt.add(rt.add(rt.add(rt.add("pressed (", self._xmouse), ", "), self._ymouse), ")"));');
+    expect(run([unit(src, 'button')], { _xmouse: 3, _ymouse: 4 })).toEqual(['pressed (3, 4)']);
+  });
+
+  it('clip_events: an onClipEvent body is translated like a frame script', () => {
+    expect(code('onClipEvent(enterFrame){\n   trace("clip enterFrame");\n}\n', 'clipEvent')).toBe('s.trace?.("clip enterFrame");');
+  });
+
+  it('a DefineButton (version 1) script has no header', () => {
+    expect(code('trace("x");\n', 'button')).toBe('s.trace?.("x");');
+  });
+
+  it('refuses a second event block in one file', () => {
+    const r = translateAvm1Unit(unit('on(press){\n}\non(release){\n}\n', 'button'), { swfVersion: 8 });
+    expect(r).toEqual({ ok: false, problems: [{ construct: 'event-header', line: 3, text: 'more than one event block in one script' }] });
+  });
+});
+
+describe('handler properties, paths and clip properties (scope item c)', () => {
+  it('clip_events frame 2: handler functions are written through rt.set', () => {
+    const src = 'trace("frame 2");\nclip.onEnterFrame = function()\n{\n   trace("clip onEnterFrame");\n};\n';
+    expect(code(src)).toContain('rt.set(s.clip, "onEnterFrame", rt.fn(self, s, function (this: any) {');
+  });
+
+  it('button_children: _parent, _name and an index read with ?.', () => {
+    const src = 'trace(_name);\ntrace(_parent);\nvar n = _name;\ntrace(_parent[n]._name);\n';
+    expect(code(src)).toBe('s.trace?.(s._name);\ns.trace?.(s._parent);\ns.n = s._name;\ns.trace?.(s._parent?.[s.n]?._name);');
+  });
+
+  it('writes this.x at the top level directly on self', () => {
+    expect(code('this._x = 5;\nthis._y += 1;\n')).toBe('self._x = 5;\nself._y = rt.add(self._y, 1);');
+  });
+});
+
+describe('clip functions, timers and built-in objects (scope item d)', () => {
+  it('duplicate_movie_clip: the global duplicateMovieClip acts on the named clip; a target expression is a limit', () => {
+    const r = translateAvm1Unit(unit('duplicateMovieClip("src","clip1",16384);\nduplicateMovieClip("src",target,16384 + depth);\nremoveMovieClip(mc);\n'), { swfVersion: 8 });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.code).toBe([
+      's.src?.duplicateMovieClip?.("clip1", 16384);',
+      's.src?.duplicateMovieClip?.(s.target, rt.add(16384, s.depth));',
+      's.mc?.removeMovieClip?.();',
+    ].join('\n'));
+    expect(r.limits).toEqual([{ construct: 'clip-target-expression', line: 3, text: 'removeMovieClip with a target that is not a string literal: a value that is a path string at run time is not resolved' }]);
+  });
+
+  it('attach_movie: method calls and object literals', () => {
+    expect(code('var mc = _root.attachMovie("Clip","clip",0,{_x:100,_y:50,foo:"foo"});\n')).toBe('s.mc = s._root?.attachMovie?.("Clip", "clip", 0, { _x: 100, _y: 50, foo: "foo" });');
+  });
+
+  it('set_interval: setInterval, getTimer, Math and new go through the scope and rt', () => {
+    expect(code('var id = setInterval(tick,800);\nvar t = getTimer();\nvar a = new Array(3);\nvar r = Math.floor(2.5);\n')).toBe(
+      's.id = s.setInterval?.(s.tick, 800);\ns.t = s.getTimer?.();\ns.a = rt.construct(s.Array, [3]);\ns.r = s.Math?.floor?.(2.5);',
+    );
+  });
+
+  it('lists a call that leaves the movie as a limit, not a problem', () => {
+    const r = translateAvm1Unit(unit('getURL("http://example.com","_blank");\nfscommand("quit");\n'), { swfVersion: 8 });
+    expect(r.ok && r.limits.map((l) => l.construct)).toEqual(['getURL', 'fscommand']);
+  });
+
+  it('reads eval of a literal name or dotted path, and set of a literal name', () => {
+    expect(code('trace(eval("a.b"));\nset("v", 3);\n')).toBe('s.trace?.(s.a?.b);\n(s.v = 3);');
+  });
+});
+
+describe('AS2 classes (scope item e)', () => {
+  const cls = (name: string, src: string): Avm1ScriptUnit => unit(src, 'class', { id: `class_${name}`, className: name, sourcePath: `scripts/__Packages/${name}.as` });
+  const SUPER = 'class Super\n{\n   function Super()\n   {\n      trace("Super constructor");\n   }\n   function work()\n   {\n      trace("Super work");\n   }\n}\n';
+  const CHILD_B = 'class ChildB extends Super implements Blue\n{\n   function ChildB()\n   {\n      super();\n      trace("ChildA constructor");\n   }\n   function work()\n   {\n      super.work();\n      trace("ChildA work");\n   }\n}\n';
+
+  it('extends_chain ChildB: defined on _global, extends and implements through rt, super through the captured superclass', () => {
+    expect(ok(translateAvm1Unit(cls('ChildB', CHILD_B), { swfVersion: 8 }))).toBe([
+      'const $g: any = s._global;',
+      'if (!rt.toBoolean($g.ChildB)) {',
+      '  const $C: any = rt.fn(self, s, function (this: any) {',
+      '    $sup?.call(this);',
+      '    s.trace?.("ChildA constructor");',
+      '  });',
+      '  $g.ChildB = $C;',
+      '  const $sup: any = $g.Super;',
+      '  rt.extends($C, $sup);',
+      '  rt.implements($C, [$g.Blue]);',
+      '  const $p: any = $C.prototype;',
+      '  $p.work = rt.fn(self, s, function (this: any) {',
+      '    $sup?.prototype?.work?.call(this);',
+      '    s.trace?.("ChildA work");',
+      '  });',
+      '  s.ASSetPropFlags?.($p, null, 1);',
+      '}',
+    ].join('\n'));
+  });
+
+  it('extends_chain: constructors, super calls and instanceof with interfaces run as the reference output says', () => {
+    const units = [
+      cls('Red', 'interface Red\n{\n}\n'),
+      cls('Pink', 'interface Pink extends Red\n{\n}\n'),
+      cls('Super', SUPER),
+      cls('Blue', 'interface Blue\n{\n}\n'),
+      cls('ChildB', CHILD_B),
+      cls('GrandchildBB', 'class GrandchildBB extends ChildB implements Pink\n{\n   function GrandchildBB()\n   {\n      super();\n      trace("GrandchildBB constructor");\n   }\n   function work()\n   {\n      super.work();\n      trace("GrandchildBB work");\n   }\n}\n'),
+      unit('var obj = new GrandchildBB();\nobj.work();\ntrace(obj instanceof Super);\ntrace(obj instanceof Red);\ntrace(obj instanceof Blue);\ntrace(obj instanceof Pink);\ntrace(new ChildB() instanceof Pink);\n'),
+    ];
+    expect(run(units)).toEqual([
+      'Super constructor', 'ChildA constructor', 'GrandchildBB constructor',
+      'Super work', 'ChildA work', 'GrandchildBB work',
+      'true', 'true', 'true', 'true',
+      'Super constructor', 'ChildA constructor', 'false',
+    ]);
+  });
+
+  it('array_sort_random Test: statics referenced without the class name, packages and getters', () => {
+    const src = 'class a.b.Test\n{\n   static var rngState = 7;\n   var v = 1;\n   function Test()\n   {\n   }\n   static function rng()\n   {\n      rngState ^= rngState << 13;\n      return rngState;\n   }\n   function get value()\n   {\n      return v;\n   }\n}\n';
+    const c = ok(translateAvm1Unit(cls('a.b.Test', src), { swfVersion: 8 }));
+    expect(c).toContain('if (!rt.toBoolean($g.a)) $g.a = rt.construct(s.Object, []);');
+    expect(c).toContain('if (!rt.toBoolean($g.a.b)) $g.a.b = rt.construct(s.Object, []);');
+    expect(c).toContain('$C.rngState = 7;');
+    expect(c).toContain('$C.rngState = (rt.toNumber($C.rngState) ^ (rt.toNumber($C.rngState) << 13));');
+    expect(c).toContain('$p.v = 1;');
+    expect(c).toContain('$p.__get__value = rt.fn(self, s, function (this: any) {\n    return this?.v;\n  });');
+    expect(c).toContain('$p.addProperty?.("value", $p.__get__value, null);');
+  });
+
+  it('refuses a class file whose class is not the exported one', () => {
+    expect(translateAvm1Unit(cls('Other', SUPER), { swfVersion: 8 })).toEqual({
+      ok: false, problems: [{ construct: 'class-name', line: 1, text: 'the file defines Super, expected Other' }],
+    });
+  });
+});
+
+describe('named problems: nothing is dropped silently', () => {
+  const problems = (src: string, kind: Avm1ScriptUnit['kind'] = 'frame'): Array<[string, number]> => {
+    const r = translateAvm1Unit(unit(src, kind), { swfVersion: 8 });
+    return r.ok ? [] : r.problems.map((p) => [p.construct, p.line]);
+  };
+  it('names each construct with its line', () => {
+    expect(problems('trace(1);\ntellTarget("/clip")\n{\n   play();\n}\n')).toEqual([['tellTarget', 2]]);
+    expect(problems('ifFrameLoaded(5)\n{\n   play();\n}\n')).toEqual([['ifFrameLoaded', 1]]);
+    expect(problems('var x = eval("/clip:" + n);\n')).toEqual([['eval', 1]]);
+    expect(problems('§§push(1);\n')).toEqual([['ffdec-stack-op', 1]]);
+    expect(problems('call(5);\n')).toEqual([['call', 1]]);
+    expect(problems('trace(1)\ntrace(2) trace(3);\n')).toEqual([['syntax', 2]]);
+    expect(problems('"/:foo"();\n')).toEqual([['call-path', 1]]);
+    expect(problems('set(name + "x", 1);\n')).toEqual([['set', 1]]);
+    expect(problems('duplicateMovieClip("/a/b","c",1);\n')).toEqual([['target-path', 1]]);
+  });
+  it('names super reads that are not calls', () => {
+    const r = translateAvm1Unit(unit('class A extends B\n{\n   function f()\n   {\n      var tp = super.p;\n   }\n}\n', 'class', { className: 'A' }), { swfVersion: 8 });
+    expect(r).toEqual({ ok: false, problems: [{ construct: 'super-property', line: 5, text: 'super.p read without a call' }] });
+  });
+  it('lists the SWF version limit for SWF 6 and earlier', () => {
+    const r = translateAvm1Unit(unit('trace(1);\n'), { swfVersion: 6 });
+    expect(r.ok && r.limits.map((l) => l.construct)).toEqual(['swf-version']);
+    const r8 = translateAvm1Unit(unit('trace(1);\n'), { swfVersion: 7 });
+    expect(r8.ok && r8.limits).toEqual([]);
+  });
+});
+
+describe('type check under the template tsconfig', () => {
+  it('every translated unit of these cases type-checks against the contract types', () => {
+    const sources: Array<[Avm1ScriptUnit['kind'], string]> = [
+      ['frame', 'var a = 1;\nif(a === "1") trace(1 === 2);\nswitch(3)\n{\n   case "x":\n      break;\n}\ntrace((5).toString());\ntrace("ab".length + "ab".foo);\nfor(k in this) trace(k);\ndelete a;\ndelete " b";\nvar n = -a / 2 % 3 | 1 & ~a ^ 2 >>> 1;\nvar f = function(x){ return arguments.length > x ? x : arguments; };\n'],
+      ['frame', 'function f(a, b){ var c = a; for(var i = 0; i < b; i++){ c += i; } return c; }\nvar o = new Object();\no.p = f(1, 2);\no["q"] = o.p--;\ntrace(o instanceof Object);\n'],
+      ['class', 'class C extends D implements E\n{\n   static var s1;\n   var i1 = [1,2];\n   function C(x)\n   {\n      super(x);\n   }\n   static function sm()\n   {\n      return s1;\n   }\n   function set q(v)\n   {\n      i1 = v;\n   }\n}\n'],
+    ];
+    const units = sources.map(([kind, src], i) => {
+      const u = unit(src, kind, { id: `u${i}`, className: kind === 'class' ? 'C' : null });
+      return { unit: u, code: ok(translateAvm1Unit(u, { swfVersion: 8 })) };
+    });
+    expect(typeCheckUnits(units)).toEqual([]);
+  });
+});
