@@ -21,6 +21,8 @@ import { units as buttonChildren } from '../fixtures/avm1Runtime/button_children
 import { units as mouseEvents } from '../fixtures/avm1Runtime/mouse_events/units';
 import { units as unloadClipEvent } from '../fixtures/avm1Runtime/unload_clip_event/units';
 import { units as extendsChain } from '../fixtures/avm1Runtime/extends_chain/units';
+import { units as clipEventPropagationOrder } from '../fixtures/avm1Runtime/clip_event_propagation_order/units';
+import { units as mouseListeners } from '../fixtures/avm1Runtime/mouse_listeners/units';
 
 interface Case {
   name: string;
@@ -50,6 +52,13 @@ const CASES: Case[] = [
   { name: 'mouse_events', units: mouseEvents, swfVersion: 8 },
   { name: 'unload_clip_event', units: unloadClipEvent, swfVersion: 15 },
   { name: 'extends_chain', units: extendsChain, swfVersion: 7 },
+  {
+    name: 'clip_event_propagation_order',
+    units: clipEventPropagationOrder,
+    swfVersion: 8,
+    exports: { '__Packages.Main': 2, '__Packages.Child': 3, main: 4, '__Packages.swfmill.registerClass.main': 5, child: 6, '__Packages.swfmill.registerClass.child': 7 },
+  },
+  { name: 'mouse_listeners', units: mouseListeners, swfVersion: 6 },
 ];
 
 describe('AVM1 runtime on Ruffle reference tests (hand-written units)', () => {

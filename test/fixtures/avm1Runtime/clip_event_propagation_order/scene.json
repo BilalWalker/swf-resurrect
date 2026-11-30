@@ -1,0 +1,106 @@
+{
+  "formatVersion": 3,
+  "rootSymbolId": 0,
+  "stage": {
+    "backgroundColor": "#ffffff",
+    "frameRate": 30,
+    "height": 100,
+    "width": 100
+  },
+  "symbols": {
+    "0": {
+      "frameCount": 1,
+      "frames": [
+        [
+          {
+            "colorTransform": [
+              1,
+              1,
+              1,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            "depth": 0,
+            "matrix": [
+              1,
+              0,
+              0,
+              1,
+              0,
+              0
+            ],
+            "name": "main_mc",
+            "symbolId": 4
+          }
+        ]
+      ],
+      "labels": [],
+      "scenes": [
+        {
+          "firstFrame": 1,
+          "name": "Scene 1"
+        }
+      ],
+      "type": "sprite"
+    },
+    "1": {
+      "frameCount": 1,
+      "frames": [
+        []
+      ],
+      "labels": [],
+      "type": "sprite"
+    },
+    "2": {
+      "frameCount": 1,
+      "frames": [
+        []
+      ],
+      "labels": [],
+      "type": "sprite"
+    },
+    "3": {
+      "frameCount": 1,
+      "frames": [
+        []
+      ],
+      "labels": [],
+      "type": "sprite"
+    },
+    "4": {
+      "frameCount": 1,
+      "frames": [
+        []
+      ],
+      "labels": [],
+      "type": "sprite"
+    },
+    "5": {
+      "frameCount": 1,
+      "frames": [
+        []
+      ],
+      "labels": [],
+      "type": "sprite"
+    },
+    "6": {
+      "frameCount": 1,
+      "frames": [
+        []
+      ],
+      "labels": [],
+      "type": "sprite"
+    },
+    "7": {
+      "frameCount": 1,
+      "frames": [
+        []
+      ],
+      "labels": [],
+      "type": "sprite"
+    }
+  }
+}
