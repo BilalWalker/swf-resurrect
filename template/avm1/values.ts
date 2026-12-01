@@ -59,12 +59,20 @@ export function stringToNumber(s: string, swfVersion: number): number {
     const m = /^[\s\u0000]*([-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?)/i.exec(s);
     return m === null ? 0 : Number(m[1]);
   }
-  const t =s.replace(/^[\s\u0000]+/, '');
+  const t = s.replace(/^[\s\u0000]+/, '');
   if (t === '') return NaN;
-  if (swfVersion >= 6 && /^[-+]?0x[0-9a-f]+$/i.test(t)) {
-    const neg = t.startsWith('-');
-    const v = parseInt(t.replace(/^[-+]/, ''), 16);
-    return neg ? -v : v;
+  if (swfVersion >= 6) {
+    // SWF 6 and later read 0x hexadecimal, and a leading 0 with octal digits as octal when nothing comes before it;
+    // both keep the low 32 bits as a signed integer, then take the sign (swf6_global_funcs, swf7_global_funcs:
+    // "0x1999999981ffffff" is -2113929217, "037777777777" is -1, "-037777777777" is 1, "+010" is 8, " 010" is 10).
+    const int32 = (digits: string, sign: string): number => {
+      const n = Number(BigInt.asIntN(32, BigInt(digits)));
+      return sign === '-' ? -n : n;
+    };
+    const hex = /^([-+]?)0x([0-9a-f]+)$/i.exec(t);
+    if (hex !== null) return int32(`0x${hex[2]}`, hex[1] as string);
+    const oct = /^([-+]?)0([0-7]+)$/.exec(s);
+    if (oct !== null) return int32(`0o${oct[2]}`, oct[1] as string);
   }
   // Trailing whitespace is not skipped (is_finite: isFinite("  5  ") is false).
   if (!/^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(t)) return NaN;

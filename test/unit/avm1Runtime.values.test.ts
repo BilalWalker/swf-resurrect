@@ -155,3 +155,17 @@ describe('arrays as strings (global_array, array_prototyping)', () => {
     expect(v7.toString(holed)).toBe('undefined');
   });
 });
+
+describe('hexadecimal and octal strings from SWF 6 (swf6_global_funcs, swf7_global_funcs)', () => {
+  it('keep the low 32 bits as a signed integer, then the sign; octal only with nothing before the 0', () => {
+    expect(stringToNumber('0x1999999981ffffff', 7)).toBe(-2113929217);
+    expect(stringToNumber('0x10', 7)).toBe(16);
+    expect(stringToNumber('037777777777', 7)).toBe(-1);
+    expect(stringToNumber('-037777777777', 7)).toBe(1);
+    expect(stringToNumber('+010', 7)).toBe(8);
+    expect(stringToNumber('-010', 6)).toBe(-8);
+    expect(stringToNumber(' 010', 7)).toBe(10);
+    expect(stringToNumber('010', 5)).toBe(10);
+    expect(stringToNumber('0x10', 5)).toBeNaN();
+  });
+});
