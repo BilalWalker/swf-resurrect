@@ -1,6 +1,6 @@
-// flash.geom.Point and ColorTransform (template/avm1/geom.ts), from Ruffle's `point` and `color_transform` tests.
+// flash.geom.Point, Rectangle and ColorTransform (template/avm1/geom.ts), from Ruffle's point, rectangle and color_transform tests.
 import { describe, expect, it } from 'vitest';
-import { buildColorTransform, buildPoint } from '../../template/avm1/geom';
+import { buildColorTransform, buildPoint, buildRectangle } from '../../template/avm1/geom';
 import { Avm1Values } from '../../template/avm1/values';
 import type { Avm1Object } from '../../template/avm1/types';
 
@@ -61,5 +61,28 @@ describe('flash.geom.ColorTransform (color_transform)', () => {
     const keys: string[] = [];
     for (const k in CT['prototype'] as object) keys.push(k);
     expect(keys.reverse()).toEqual(['toString', 'concat', 'rgb', 'blueOffset', 'greenOffset', 'redOffset', 'alphaOffset', 'blueMultiplier', 'greenMultiplier', 'redMultiplier', 'alphaMultiplier']);
+  });
+});
+
+describe('flash.geom.Rectangle (rectangle)', () => {
+  const Rect = buildRectangle(v, Point, () => Math);
+  const R = (...a: unknown[]): Avm1Object => Reflect.construct(Rect as unknown as new (...x: unknown[]) => Avm1Object, a);
+  it('computes edges with the AVM1 +, compares the AVM1 way, and builds results', () => {
+    expect(str(R())).toBe('(x=0, y=0, w=0, h=0)');
+    const s = R('1', '2', '3', '4');
+    expect(s['right']).toBe('13');
+    expect(call(R(1, 2, NaN, 4), 'isEmpty')).toBe(true);
+    expect(call(R(1, 3, 5, 7), 'contains', 4, NaN)).toBeUndefined();
+    expect(call(R(1, 3, 5, 7), 'contains', '3', '5')).toBe(true);
+    expect(str(call(R(1, 3, 5, 7), 'intersection', R(3, 5, 7, 9)))).toBe('(x=3, y=5, w=3, h=5)');
+    expect(str(call(R(1, 3, 5, 7), 'union', R('3', '5', '7', '9')))).toBe('(x=1, y=3, w=36, h=56)');
+    expect(call(R(), 'union', { x: 3, y: 5, width: 7, height: 1 })).toBeUndefined();
+    expect(call(R(1, 3, 5, 7), 'equals', { x: 1, y: 3, width: 5, height: 7 })).toBe(false);
+    expect(str(R(1, 3, 5, 7)['bottomRight'])).toBe('(x=6, y=10)');
+  });
+  it('setEmpty sets height first, and an empty Rectangle lists its fields as x y width height', () => {
+    const keys: string[] = [];
+    for (const k of Object.keys(R())) keys.push(k);
+    expect(keys.reverse()).toEqual(['x', 'y', 'width', 'height']);
   });
 });

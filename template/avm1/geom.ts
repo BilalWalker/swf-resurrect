@@ -199,3 +199,301 @@ export function buildColorTransform(v: Avm1Values): Avm1Object {
   });
   return Ctor;
 }
+
+/**
+ * flash.geom.Rectangle (rectangle). Flash's own Rectangle is ActionScript, and this follows what that code does,
+ * read for read: the AVM1 + (so string fields join), AVM1 comparisons (a NaN comparison is undefined, and `a <= b`
+ * is the negation of `b < a`), && that gives an operand, arguments of a call read last to first, and methods
+ * (isEmpty, setEmpty, clone) and Math looked up when used. The prototype's members are enumerable.
+ */
+export function buildRectangle(v: Avm1Values, Point: Avm1Object, mathOf: () => unknown): Avm1Object {
+  const num = (x: unknown): number => v.toNumber(x);
+  const truthy = (x: unknown): boolean => v.toBoolean(x);
+  const ge = (a: unknown, b: unknown): boolean => !truthy(v.lt(a, b));
+  const le = (a: unknown, b: unknown): boolean => !truthy(v.lt(b, a));
+  const gt = (a: unknown, b: unknown): unknown => v.lt(b, a);
+  /** AVM1 a && b && ...: the first operand that is false, else the last. */
+  const and = (...parts: Array<() => unknown>): unknown => {
+    let r: unknown;
+    for (const p of parts) {
+      r = p();
+      if (!truthy(r)) return r;
+    }
+    return r;
+  };
+  const method = (o: unknown, name: string, ...args: unknown[]): unknown => {
+    const f = get(o, name);
+    return typeof f === 'function' ? (f as (...a: unknown[]) => unknown).apply(o, args) : undefined;
+  };
+  const math = (name: string, a: unknown, b: unknown): unknown => method(mathOf(), name, a, b);
+  const set = (o: unknown, key: string, value: unknown): void => {
+    if ((typeof o === 'object' || typeof o === 'function') && o !== null) Reflect.set(o as object, key, value);
+  };
+  const proto: Avm1Object = {};
+  const Rect = function (this: Avm1Object, ...args: unknown[]): void {
+    if (args.length === 0) {
+      method(this, 'setEmpty');
+      return;
+    }
+    this['x'] = args[0];
+    this['y'] = args[1];
+    this['width'] = args[2];
+    this['height'] = args[3];
+  } as unknown as Avm1Object;
+  Rect['prototype'] = proto;
+  Object.defineProperty(proto, 'constructor', { value: Rect, writable: true, configurable: true, enumerable: false });
+  const make = (...args: unknown[]): Avm1Object => Reflect.construct(Rect as unknown as new (...a: unknown[]) => Avm1Object, args);
+  const makePoint = (x: unknown, y: unknown): Avm1Object => Reflect.construct(Point as unknown as new (...a: unknown[]) => Avm1Object, [x, y]);
+  const isRect = (o: unknown): boolean => {
+    if (typeof o !== 'object' || o === null) return false;
+    const p = Rect['prototype'];
+    for (let q = Object.getPrototypeOf(o) as unknown; q !== null && q !== undefined; q = Object.getPrototypeOf(q)) if (q === p) return true;
+    return false;
+  };
+  const fn = (name: string, f: (this: unknown, ...a: unknown[]) => unknown): void => {
+    Object.defineProperty(proto, name, { value: f, writable: true, configurable: true, enumerable: true });
+  };
+  const accessor = (name: string, getter: (this: unknown) => unknown, setter: (this: unknown, x: unknown) => void): void => {
+    Object.defineProperty(proto, name, { get: getter, set: setter, configurable: true, enumerable: true });
+  };
+
+  // Made in this order, so for..in (newest first) lists toString, equals, union ... setEmpty, clone.
+  fn('clone', function () {
+    const h = get(this, 'height');
+    const w = get(this, 'width');
+    const y = get(this, 'y');
+    return make(get(this, 'x'), y, w, h);
+  });
+  // setEmpty: x = y = width = height = 0, which sets height first.
+  fn('setEmpty', function () {
+    set(this, 'height', 0);
+    set(this, 'width', 0);
+    set(this, 'y', 0);
+    set(this, 'x', 0);
+    return undefined;
+  });
+  fn('isEmpty', function () {
+    const a = le(get(this, 'width'), 0);
+    return a || le(get(this, 'height'), 0);
+  });
+  accessor('left', function () {
+    return get(this, 'x');
+  }, function (x) {
+    const w = get(this, 'width');
+    set(this, 'width', v.add(w, num(get(this, 'x')) - num(x)));
+    set(this, 'x', x);
+  });
+  accessor('right', function () {
+    const x = get(this, 'x');
+    return v.add(x, get(this, 'width'));
+  }, function (r) {
+    set(this, 'width', num(r) - num(get(this, 'x')));
+  });
+  accessor('top', function () {
+    return get(this, 'y');
+  }, function (y) {
+    const h = get(this, 'height');
+    set(this, 'height', v.add(h, num(get(this, 'y')) - num(y)));
+    set(this, 'y', y);
+  });
+  accessor('bottom', function () {
+    const y = get(this, 'y');
+    return v.add(y, get(this, 'height'));
+  }, function (b) {
+    set(this, 'height', num(b) - num(get(this, 'y')));
+  });
+  accessor('topLeft', function () {
+    const y = get(this, 'y');
+    return makePoint(get(this, 'x'), y);
+  }, function (p) {
+    const w = get(this, 'width');
+    set(this, 'width', v.add(w, num(get(this, 'x')) - num(get(p, 'x'))));
+    const h = get(this, 'height');
+    set(this, 'height', v.add(h, num(get(this, 'y')) - num(get(p, 'y'))));
+    set(this, 'x', get(p, 'x'));
+    set(this, 'y', get(p, 'y'));
+  });
+  accessor('bottomRight', function () {
+    const y = get(this, 'y');
+    const b = v.add(y, get(this, 'height'));
+    const x = get(this, 'x');
+    return makePoint(v.add(x, get(this, 'width')), b);
+  }, function (p) {
+    const px = get(p, 'x');
+    set(this, 'width', num(px) - num(get(this, 'x')));
+    const py = get(p, 'y');
+    set(this, 'height', num(py) - num(get(this, 'y')));
+  });
+  accessor('size', function () {
+    const h = get(this, 'height');
+    return makePoint(get(this, 'width'), h);
+  }, function (p) {
+    set(this, 'width', get(p, 'x'));
+    set(this, 'height', get(p, 'y'));
+  });
+  // inflate and inflatePoint: x -= d; width += 2 * d; then y and height (rectangle: "self.inflate(dx, dy) with valueOf").
+  const inflate = (t: unknown, dx: () => unknown, dy: () => unknown): void => {
+    const x = get(t, 'x');
+    set(t, 'x', num(x) - num(dx()));
+    const w = get(t, 'width');
+    set(t, 'width', v.add(w, 2 * num(dx())));
+    const y = get(t, 'y');
+    set(t, 'y', num(y) - num(dy()));
+    const h = get(t, 'height');
+    set(t, 'height', v.add(h, 2 * num(dy())));
+  };
+  fn('inflate', function (dx, dy) {
+    inflate(this, () => dx, () => dy);
+    return undefined;
+  });
+  fn('inflatePoint', function (p) {
+    inflate(this, () => get(p, 'x'), () => get(p, 'y'));
+    return undefined;
+  });
+  // offset and offsetPoint: x += d with the AVM1 + (rectangle: offset with two strings joins them).
+  fn('offset', function (dx, dy) {
+    set(this, 'x', v.add(get(this, 'x'), dx));
+    set(this, 'y', v.add(get(this, 'y'), dy));
+    return undefined;
+  });
+  fn('offsetPoint', function (p) {
+    const x = get(this, 'x');
+    set(this, 'x', v.add(x, get(p, 'x')));
+    const y = get(this, 'y');
+    set(this, 'y', v.add(y, get(p, 'y')));
+    return undefined;
+  });
+  fn('contains', function (x, y) {
+    return and(
+      () => ge(x, get(this, 'x')),
+      () => {
+        const l = get(this, 'x');
+        return v.lt(x, v.add(l, get(this, 'width')));
+      },
+      () => ge(y, get(this, 'y')),
+      () => {
+        const t = get(this, 'y');
+        return v.lt(y, v.add(t, get(this, 'height')));
+      },
+    );
+  });
+  fn('containsPoint', function (p) {
+    return and(
+      () => {
+        const px = get(p, 'x');
+        return ge(px, get(this, 'x'));
+      },
+      () => {
+        const px = get(p, 'x');
+        const l = get(this, 'x');
+        return v.lt(px, v.add(l, get(this, 'width')));
+      },
+      () => {
+        const py = get(p, 'y');
+        return ge(py, get(this, 'y'));
+      },
+      () => {
+        const py = get(p, 'y');
+        const t = get(this, 'y');
+        return v.lt(py, v.add(t, get(this, 'height')));
+      },
+    );
+  });
+  fn('containsRectangle', function (r) {
+    const rx = get(r, 'x');
+    const r1 = v.add(rx, get(r, 'width'));
+    const ry = get(r, 'y');
+    const b1 = v.add(ry, get(r, 'height'));
+    const tx = get(this, 'x');
+    const r2 = v.add(tx, get(this, 'width'));
+    const ty = get(this, 'y');
+    const b2 = v.add(ty, get(this, 'height'));
+    return and(
+      () => {
+        const a = get(r, 'x');
+        return ge(a, get(this, 'x'));
+      },
+      () => v.lt(get(r, 'x'), r2),
+      () => {
+        const a = get(r, 'y');
+        return ge(a, get(this, 'y'));
+      },
+      () => v.lt(get(r, 'y'), b2),
+      () => gt(r1, get(this, 'x')),
+      () => le(r1, r2),
+      () => gt(b1, get(this, 'y')),
+      () => le(b1, b2),
+    );
+  });
+  // intersection: a new Rectangle (setEmpty), empty when either is empty, else the overlap, emptied when it has no
+  // area (rectangle: "intersection: property access order", "setEmpty dispatch").
+  fn('intersection', function (r) {
+    const result = make();
+    if (truthy(method(this, 'isEmpty')) || truthy(method(r, 'isEmpty'))) {
+      method(result, 'setEmpty');
+      return result;
+    }
+    let a = get(r, 'x');
+    set(result, 'x', math('max', get(this, 'x'), a));
+    a = get(r, 'y');
+    set(result, 'y', math('max', get(this, 'y'), a));
+    const rr = v.add(get(r, 'x'), get(r, 'width'));
+    const tr = v.add(get(this, 'x'), get(this, 'width'));
+    set(result, 'width', num(math('min', tr, rr)) - num(get(result, 'x')));
+    const rb = v.add(get(r, 'y'), get(r, 'height'));
+    const tb = v.add(get(this, 'y'), get(this, 'height'));
+    set(result, 'height', num(math('min', tb, rb)) - num(get(result, 'y')));
+    if (le(get(result, 'width'), 0) || le(get(result, 'height'), 0)) method(result, 'setEmpty');
+    return result;
+  });
+  fn('intersects', function (r) {
+    return !truthy(method(method(this, 'intersection', r), 'isEmpty'));
+  });
+  // union: the other's clone when this is empty, this clone when the other is empty, else the bounding rectangle.
+  fn('union', function (r) {
+    if (truthy(method(this, 'isEmpty'))) return method(r, 'clone');
+    if (truthy(method(r, 'isEmpty'))) return method(this, 'clone');
+    const result = make();
+    let a = get(r, 'x');
+    set(result, 'x', math('min', get(this, 'x'), a));
+    a = get(r, 'y');
+    set(result, 'y', math('min', get(this, 'y'), a));
+    const rr = v.add(get(r, 'x'), get(r, 'width'));
+    const tr = v.add(get(this, 'x'), get(this, 'width'));
+    set(result, 'width', num(math('max', tr, rr)) - num(get(result, 'x')));
+    const rb = v.add(get(r, 'y'), get(r, 'height'));
+    const tb = v.add(get(this, 'y'), get(this, 'height'));
+    set(result, 'height', num(math('max', tb, rb)) - num(get(result, 'y')));
+    return result;
+  });
+  // equals: only a Rectangle; other.x == this.x, then y, width, height (rectangle: "equals: property access order").
+  fn('equals', function (o) {
+    if (!isRect(o)) return false;
+    return and(
+      () => {
+        const a = get(o, 'x');
+        return v.eq(a, get(this, 'x'));
+      },
+      () => {
+        const a = get(o, 'y');
+        return v.eq(a, get(this, 'y'));
+      },
+      () => {
+        const a = get(o, 'width');
+        return v.eq(a, get(this, 'width'));
+      },
+      () => {
+        const a = get(o, 'height');
+        return v.eq(a, get(this, 'height'));
+      },
+    );
+  });
+  fn('toString', function () {
+    const x = get(this, 'x');
+    const y = get(this, 'y');
+    const w = get(this, 'width');
+    const h = get(this, 'height');
+    return `(x=${v.toString(x)}, y=${v.toString(y)}, w=${v.toString(w)}, h=${v.toString(h)})`;
+  });
+  return Rect;
+}
