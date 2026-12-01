@@ -439,7 +439,34 @@ export function buildGlobals(e: Avm1Engine): { global: Avm1Object; state: Global
   FunctionCtor['prototype'] = Function.prototype;
   def('Function', FunctionCtor);
 
-  def('Math', Math);
+  // Math: the AVM1 number conversion of the arguments (null and undefined follow the SWF version: math_swf6,
+  // math_swf7), a missing argument is NaN (math_min_max: Math.min(1) is NaN), and the first two arguments are always
+  // converted, in order, even for a function of one (math_swf7: Math.round({ v: 2 }, { v: 1 }) calls both valueOf).
+  const Avm1Math: Avm1Object = {};
+  for (const k of ['E', 'LN10', 'LN2', 'LOG10E', 'LOG2E', 'PI', 'SQRT1_2', 'SQRT2'] as const) hidden(Avm1Math, k, Math[k]);
+  const mathArgs = (args: unknown[]): [number, number] => {
+    const a = args.length > 0 ? v.toNumber(args[0]) : NaN;
+    const b = args.length > 1 ? v.toNumber(args[1]) : NaN;
+    return [a, b];
+  };
+  for (const k of ['abs', 'acos', 'asin', 'atan', 'ceil', 'cos', 'exp', 'floor', 'log', 'round', 'sin', 'sqrt', 'tan'] as const) {
+    hidden(Avm1Math, k, (...args: unknown[]) => Math[k](mathArgs(args)[0]));
+  }
+  hidden(Avm1Math, 'atan2', (...args: unknown[]) => Math.atan2(...mathArgs(args)));
+  // min() and max() with nothing are Infinity and -Infinity (math_swf7).
+  hidden(Avm1Math, 'min', (...args: unknown[]) => (args.length === 0 ? Infinity : Math.min(...mathArgs(args))));
+  hidden(Avm1Math, 'max', (...args: unknown[]) => (args.length === 0 ? -Infinity : Math.max(...mathArgs(args))));
+  // pow follows C: 1 to any power, and -1 to an infinite power, is 1 (math_swf7: Math.pow(true) is 1).
+  hidden(Avm1Math, 'pow', (...args: unknown[]) => {
+    const [a, b] = mathArgs(args);
+    if (a === 1 || (a === -1 && (b === Infinity || b === -Infinity))) return 1;
+    return Math.pow(a, b);
+  });
+  hidden(Avm1Math, 'random', (...args: unknown[]) => {
+    mathArgs(args);
+    return Math.random();
+  });
+  def('Math', Avm1Math);
   def('Date', Date);
   def('MovieClip', e.protos.MovieClip);
   def('Button', e.protos.Button);

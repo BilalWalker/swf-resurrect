@@ -491,3 +491,19 @@ describe('rt.tellTarget (tell_target, tell_target_invalid, tell_target_invalid_s
     expect(t.lines).toEqual(['kid', 'kid', 'root', 'kid', '1']);
   });
 });
+
+describe('Math (math_min_max, math_swf6, math_swf7)', () => {
+  it('converts arguments the AVM1 way, a missing one is NaN, and min/max/pow have their edge values', () => {
+    const t = run(sceneOf(sprite([[]])), [
+      frameUnit('f1', 'root', 1, (_self, s) => {
+        const M = s.Math;
+        s.trace([M.abs(null), M.abs(), M.min(1), M.min(), M.max(), M.pow(true), M.round(-12.5), M.floor('12.5')].join(','));
+        const order: string[] = [];
+        const o = (n: number): object => ({ valueOf: () => (order.push(String(n)), n) });
+        M.round(o(3), o(2), o(1));
+        s.trace(order.join(','));
+      }),
+    ]);
+    expect(t.lines).toEqual(['NaN,NaN,NaN,Infinity,-Infinity,1,-12,12', '3,2']);
+  });
+});
