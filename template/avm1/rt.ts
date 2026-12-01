@@ -85,13 +85,21 @@ export function makeRuntime(e: Avm1Engine): Avm1Runtime {
     keys(x) {
       if (typeof x !== 'object' && typeof x !== 'function') return [];
       if (x === null) return [];
-      const out: string[] = [];
-      // enumerate: insertion order ("abc", "def"); inherited enumerable names follow the own ones.
-      for (const k in x as object) out.push(k);
+      // AVM1 visits the newest property first (new_object_enumerate: x then y set, "y" is visited first), and the
+      // inherited names before the own ones, leaving out the names the object has itself (prototype_enumerate:
+      // "d a b e c"). The translator makes literal properties last to first, so a literal reads in written order.
+      const enumerate = (o: object, depth: number): string[] => {
+        const own = Object.keys(o).reverse();
+        const proto = depth < 64 ? (Object.getPrototypeOf(o) as object | null) : null;
+        if (proto === null) return own;
+        const ownSet = new Set(own);
+        return [...enumerate(proto, depth + 1).filter((k) => !ownSet.has(k)), ...own];
+      };
+      const out = enumerate(x as object, 0);
       const rec = e.recordOfObject(x);
       if (rec !== undefined) {
-        // A clip enumerates its named children too (documented).
-        for (const c of e.avmChildren(rec.display)) {
+        // A clip enumerates its named children too, the last placed first (stage_object_enumerate: foo clip3 clip2 clip1).
+        for (const c of e.avmChildren(rec.display).slice().reverse()) {
           const r = e.recordOf(c);
           if (r !== undefined && !r.removed && !out.includes(r.name)) out.push(r.name);
         }

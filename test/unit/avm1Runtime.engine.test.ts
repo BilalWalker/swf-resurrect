@@ -153,6 +153,7 @@ describe('rt helpers', () => {
         s.trace(rt.instanceOf(o, s.Object));
         s.trace(rt.instanceOf(3, s.Number));
         s.trace(rt.typeOf(self));
+        // The newest property first (new_object_enumerate); this object is made directly, b before a.
         s.trace(rt.keys({ b: 1, a: 2 }).join(','));
         s.trace(rt.del(o, 'n'));
         s.trace(o.n);
@@ -160,7 +161,7 @@ describe('rt helpers', () => {
         s.trace(rt.del(undefined, 'x'));
       }),
     ]);
-    expect(t.lines).toEqual(['42', 'true', 'true', 'false', 'movieclip', 'b,a', 'true', 'undefined', 'false']);
+    expect(t.lines).toEqual(['42', 'true', 'true', 'false', 'movieclip', 'a,b', 'true', 'undefined', 'false']);
   });
   it('rt.keys of a clip lists its variables and its named children', () => {
     const scene = sceneOf(sprite([[entry(1, 2, 'kid')]]), { '2': sprite([[]]) });
@@ -357,5 +358,21 @@ describe('timers', () => {
     t.engine.global['clearInterval'](t.engine.root.obj['id']);
     t.step(4);
     expect(t.lines).toEqual(['o arg', 'o arg']);
+  });
+});
+
+describe('for..in order (rt.keys)', () => {
+  it('visits the newest own name first and the inherited names before the own ones (prototype_enumerate)', () => {
+    const t = run(sceneOf(sprite([[]])), [
+      frameUnit('f1', 'root', 1, (self, s, rt) => {
+        const a: any = { c: 33, b: 22, a: 11 };
+        a.addProperty('d', rt.fn(self, s, () => 44), null);
+        const b: any = Object.create(a);
+        b.c = 55;
+        b.e = 66;
+        s.trace(rt.keys(b).join(' '));
+      }),
+    ]);
+    expect(t.lines).toEqual(['d a b e c']);
   });
 });

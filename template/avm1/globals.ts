@@ -196,7 +196,10 @@ function installArrayExtras(): void {
 
 let objectExtrasInstalled = false;
 
-/** Object.prototype.addProperty (getter/setter pair, documented); watch and unwatch are stubs. Installed once. */
+/**
+ * Object.prototype.addProperty (getter/setter pair, documented; enumerable: prototype_enumerate lists "d"); watch and
+ * unwatch are stubs. Installed once.
+ */
 function installObjectExtras(): void {
   if (objectExtrasInstalled) return;
   objectExtrasInstalled = true;
@@ -206,7 +209,7 @@ function installObjectExtras(): void {
     if (key === '') return false;
     Object.defineProperty(this, key, {
       configurable: true,
-      enumerable: false,
+      enumerable: true,
       get: getter as () => unknown,
       set: typeof setter === 'function' ? (setter as (v: unknown) => void) : () => undefined,
     });

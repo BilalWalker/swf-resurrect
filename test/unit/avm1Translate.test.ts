@@ -222,7 +222,8 @@ describe('clip functions, timers and built-in objects (scope item d)', () => {
   });
 
   it('attach_movie: method calls and object literals', () => {
-    expect(code('var mc = _root.attachMovie("Clip","clip",0,{_x:100,_y:50,foo:"foo"});\n')).toBe('s.mc = s._root?.attachMovie?.("Clip", "clip", 0, { _x: 100, _y: 50, foo: "foo" });');
+    // The literal's properties are made last to first, as InitObject makes them (enumerate, prototype_enumerate).
+    expect(code('var mc = _root.attachMovie("Clip","clip",0,{_x:100,_y:50,foo:"foo"});\n')).toBe('s.mc = s._root?.attachMovie?.("Clip", "clip", 0, { foo: "foo", _y: 50, _x: 100 });');
   });
 
   it('set_interval: setInterval, getTimer, Math and new go through the scope and rt', () => {
@@ -368,5 +369,14 @@ describe('string actions and the And / Or actions (swf4_actions_bool, logical_op
     expect(code('a = x and y;')).toBe('s.a = [s.x, s.y].every(($x: any) => rt.toBoolean($x));');
     expect(code('a = x or y;')).toBe('s.a = [s.x, s.y].some(($x: any) => rt.toBoolean($x));');
     expect(code('a = x && y;')).not.toContain('every');
+  });
+});
+
+describe('object literals are made last to first (enumerate, prototype_enumerate)', () => {
+  it('writes the properties in reverse when computing the values has no effect', () => {
+    expect(code('o = {a: 1, b: x, c: function () {}};')).toMatch(/^s\.o = \{ c: rt\.fn\(.*\), b: s\.x, a: 1 \};$/s);
+  });
+  it('still computes the values in written order when they have effects', () => {
+    expect(code('o = {a: f(), b: g()};')).toBe('s.o = ((...$v: any[]) => ({ b: $v[1], a: $v[0] }))(s.f?.(), s.g?.());');
   });
 });

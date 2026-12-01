@@ -161,6 +161,22 @@ export class Emitter {
     }
   }
 
+  /** Computing it has no effect, so its place in an evaluation order does not matter. */
+  orderFree(e: Expr): boolean {
+    switch (e.type) {
+      case 'Num': case 'Str': case 'Bool': case 'Null': case 'Undefined': case 'This': case 'Func': case 'Ident':
+        return true;
+      case 'Array':
+        return e.elements.every((x) => this.orderFree(x));
+      case 'Object':
+        return e.props.every((p) => this.orderFree(p.value));
+      case 'Unary':
+        return (e.op === '-' || e.op === '!') && (e.arg.type === 'Num' || e.arg.type === 'Bool');
+      default:
+        return false;
+    }
+  }
+
   isLiteral(e: Expr): boolean {
     return ['Num', 'Str', 'Bool', 'Null', 'Undefined', 'Array', 'Object', 'Func'].includes(e.type);
   }
@@ -221,12 +237,22 @@ export class Emitter {
       case 'Object': {
         const keys = new Set<string>();
         const parts: string[] = [];
+        const values: string[] = [];
         for (const p of e.props) {
           if (keys.has(p.key)) this.problem('duplicate-object-key', e.line, `the key ${JSON.stringify(p.key)} appears twice`);
           keys.add(p.key);
-          parts.push(`${JS_IDENT.test(p.key) ? p.key : JSON.stringify(p.key)}: ${this.expr(ctx, p.value)}`);
+          values.push(this.expr(ctx, p.value));
         }
-        return parts.length === 0 ? '{}' : `{ ${parts.join(', ')} }`;
+        // InitObject makes the properties from the last to the first, and for..in visits the newest first, so a
+        // literal enumerates in its written order (enumerate: "abc", "def"; prototype_enumerate). The values are still
+        // computed in written order: directly when computing them has no effect, else through an arrow.
+        const key = (k: string): string => (JS_IDENT.test(k) ? k : JSON.stringify(k));
+        if (e.props.length <= 1 || e.props.every((p) => this.orderFree(p.value))) {
+          for (let i = e.props.length - 1; i >= 0; i--) parts.push(`${key(e.props[i].key)}: ${values[i]}`);
+          return parts.length === 0 ? '{}' : `{ ${parts.join(', ')} }`;
+        }
+        for (let i = e.props.length - 1; i >= 0; i--) parts.push(`${key(e.props[i].key)}: $v[${i}]`);
+        return `((...$v: any[]) => ({ ${parts.join(', ')} }))(${values.join(', ')})`;
       }
       case 'Func':
         return this.func(ctx, e.params, e.body, e.line, false, false);

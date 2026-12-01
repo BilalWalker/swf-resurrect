@@ -289,7 +289,8 @@ export function buildXml(v: Avm1Values): XmlClasses {
     const inner = d.children.map(serialise).join('');
     if (d.name === null) return inner;
     let attrs = '';
-    for (const k of Object.keys(d.attributes)) attrs += ` ${k}="${escapeXml(v.toString(d.attributes[k]))}"`;
+    // Attributes are made last to first (see build), so the newest-first order of for..in is the written order.
+    for (const k of Object.keys(d.attributes).reverse()) attrs += ` ${k}="${escapeXml(v.toString(d.attributes[k]))}"`;
     return d.children.length === 0 ? `<${d.name}${attrs} />` : `<${d.name}${attrs}>${inner}</${d.name}>`;
   };
 
@@ -301,7 +302,8 @@ export function buildXml(v: Avm1Values): XmlClasses {
       d.parent = parent;
       p.children.push(o);
       if (item.kind === 'element') {
-        for (const [k, val] of item.attributes) {
+        // Made last to first: for..in visits the newest first, so it reads them in written order (xml_attributes_read).
+        for (const [k, val] of item.attributes.slice().reverse()) {
           d.attributes[k] = val;
           // idMap: elements with an id attribute, by id (xml_idmap).
           if (k === 'id') idMap[val] = o;
