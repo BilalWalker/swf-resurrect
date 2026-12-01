@@ -421,3 +421,10 @@ describe('with on undefined or null (with)', () => {
     expect(code('with(o)\n{\n   trace(1);\n}\n')).toBe('{\n  const $w1 = rt.withScope(s, s.o);\n  if ($w1 !== s) {\n    $w1.trace?.(1);\n  }\n}');
   });
 });
+
+describe('top-level var without a value (define_local)', () => {
+  it('defines the name on the clip as undefined unless a scope has it', () => {
+    expect(code('var a;\nvar b = 1;\n')).toBe('if (!("a" in s)) s.a = undefined;\ns.b = 1;');
+    expect(code('function f()\n{\n   var c;\n}\n')).not.toContain('in s');
+  });
+});

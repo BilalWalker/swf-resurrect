@@ -669,7 +669,15 @@ export class Emitter {
       case 'Var': {
         const parts: string[] = [];
         for (const d of s.decls) {
-          if (d.init === null) continue;
+          if (d.init === null) {
+            // A top-level `var x;` defines x on the clip as undefined when no scope has it (define_local:
+            // hasOwnProperty('prop6') is true after `var prop6;`); one that exists keeps its value.
+            if (!ctx.inFunction) {
+              const where = ctx.tellTarget === true ? ctx.scope : 's';
+              parts.push(`if (!(${JSON.stringify(d.name)} in ${where})) ${this.prop(where, d.name, false)} = undefined;`);
+            }
+            continue;
+          }
           const local = ctx.inFunction ? this.localName(ctx, d.name) : null;
           // A top-level var lives on the clip: the timeline scope `s`, also inside a with; inside a tellTarget, on the
           // target (tell_target_invalid: `var n = 2; gotoAndPlay(n);` in a tellTarget sends the target to frame 2).
