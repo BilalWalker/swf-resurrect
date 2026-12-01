@@ -100,11 +100,12 @@ export const EXAMPLES: Record<"converted" | "converted-with-gaps" | "refused" | 
     obfuscated: null,
     outcome: "refused",
     reasonCode: "actionscript-1-2",
-    reason: "the file uses ActionScript 1 or 2, which is not supported",
-    facts: { ...facts, scriptVersion: "as1-2", abcClassCount: null },
+    reason: "the file holds ActionScript 3 code but its header does not mark it as an ActionScript 3 movie, which is not supported",
+    // A mixed file (the only case left for this code): ActionScript 3 code, refused at Unpack.
+    facts: { ...facts, scriptVersion: "as3", abcClassCount: null },
     numbers: null,
     gaps: [],
-    stages: [],
+    stages: stages(["unpack"], "unpack"),
     referenceId: null,
   },
   failed: {

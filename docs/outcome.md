@@ -24,7 +24,7 @@ The code is in `src/outcome/` (`outcome.ts`, `outcomeFile.ts`, `exitCode.ts`, `r
 |---|---|
 | `not-swf` | The file is not a SWF. |
 | `damaged` | The file could not be read. |
-| `actionscript-1-2` | The file uses ActionScript 1 or 2, which is not supported. |
+| `actionscript-1-2` | The file holds ActionScript 3 code but its header does not mark it as an ActionScript 3 movie, which is not supported. |
 | `encrypted` | The file is encrypted. |
 | `too-large` | The file is larger than the size limit. |
 | `time-limit` | A stage or the whole run reached its time limit. |
@@ -36,8 +36,8 @@ The code is in `src/outcome/` (`outcome.ts`, `outcomeFile.ts`, `exitCode.ts`, `r
 `actionscript-1-2` no longer refuses an ActionScript 1 or 2 file (see "ActionScript 1/2 files" below). A new run
 ends with it only for a mixed file: one with an ActionScript 3 code tag (so `facts.scriptVersion` is `as3`) whose
 header (FileAttributes) does not mark it as ActionScript 3, so FFDec's dump is not ActionScript 3 and the AVM1 path is
-not taken for it either. The sentence is unchanged; the web app's hint says what the file is. The `refused` example
-further down shows it.
+not taken for it either. Its sentence says that (Outcome_Files written before the AVM1 path keep the old one, "the
+file uses ActionScript 1 or 2, which is not supported"). The `refused` example further down shows such a file.
 
 ## Exit codes
 
@@ -384,7 +384,7 @@ writer's output.
     "declaredFrames": 1,
     "declaredLength": 90112,
     "frameRate": 24,
-    "scriptVersion": "as1-2",
+    "scriptVersion": "as3",
     "signature": "CWS",
     "sizeBytes": 48213,
     "source": {
@@ -416,11 +416,17 @@ writer's output.
   "numbers": null,
   "obfuscated": null,
   "outcome": "refused",
-  "reason": "the file uses ActionScript 1 or 2, which is not supported",
+  "reason": "the file holds ActionScript 3 code but its header does not mark it as an ActionScript 3 movie, which is not supported",
   "reasonCode": "actionscript-1-2",
   "recovery": null,
   "referenceId": null,
-  "stages": []
+  "stages": [
+    {
+      "durationMs": 120,
+      "name": "unpack",
+      "result": "error"
+    }
+  ]
 }
 ```
 

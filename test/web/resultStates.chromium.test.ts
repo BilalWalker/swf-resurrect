@@ -296,11 +296,11 @@ describe('result page per Outcome (Chromium)', () => {
         status: 'refused',
         stages: stages(['skipped']),
         artifacts: { app: false, report: false, project: false, sourceFiles: 0 },
-        outcome: outcome({ outcome: 'refused', reasonCode: 'actionscript-1-2', reason: 'the file uses ActionScript 1 or 2, which is not supported', numbers: null, facts: null }),
+        outcome: outcome({ outcome: 'refused', reasonCode: 'actionscript-1-2', reason: 'the file holds ActionScript 3 code but its header does not mark it as an ActionScript 3 movie, which is not supported', numbers: null, facts: null }),
       }),
       'refused',
     );
-    expect(await page.textContent('.outcome-reason')).toBe('the file uses ActionScript 1 or 2, which is not supported');
+    expect(await page.textContent('.outcome-reason')).toBe('the file holds ActionScript 3 code but its header does not mark it as an ActionScript 3 movie, which is not supported');
     expect(await page.locator('.job-head.is-compact').count()).toBe(1);
     expect(await page.textContent('.outcome-hint')).toContain('its header does not mark it as an ActionScript 3 movie');
     expect(await page.locator('a[download]').count()).toBe(0);

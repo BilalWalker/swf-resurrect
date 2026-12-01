@@ -34,7 +34,7 @@ describe('Outcome_File view', () => {
     const r = parseOutcomeText(JSON.stringify({ ...refused, facts: null }));
     if (!r.ok) throw new Error(r.message);
     expect(r.outcome).toMatchObject({ outcome: 'refused', reasonCode: 'actionscript-1-2', numbers: null, facts: null, obfuscation: null, referenceId: null });
-    expect(r.outcome.reason).toBe('the file uses ActionScript 1 or 2, which is not supported');
+    expect(r.outcome.reason).toBe('the file holds ActionScript 3 code but its header does not mark it as an ActionScript 3 movie, which is not supported');
   });
 
   it('passes gaps and the reference id through', () => {

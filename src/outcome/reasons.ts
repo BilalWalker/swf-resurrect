@@ -58,7 +58,7 @@ export function reasonSentence(code: ReasonCode, params: ReasonParams = {}): str
     case "damaged":
       return "the file could not be read";
     case "actionscript-1-2":
-      return "the file uses ActionScript 1 or 2, which is not supported";
+      return "the file holds ActionScript 3 code but its header does not mark it as an ActionScript 3 movie, which is not supported";
     case "encrypted":
       return "the file is encrypted";
     case "too-large":

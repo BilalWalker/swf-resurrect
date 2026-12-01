@@ -48,7 +48,7 @@ export class FfdecTimeoutError extends UnpackError {
 export class NotAs3Error extends UnpackError {
   readonly code = 'NOT_AS3';
   constructor() {
-    super('This SWF does not use ActionScript 3; only AS3 is supported');
+    super('This SWF holds ActionScript 3 code, but FFDec does not read it as ActionScript 3 (its header does not mark it as an ActionScript 3 movie); a file mixed like this is not converted');
   }
 }
 
