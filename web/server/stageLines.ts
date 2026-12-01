@@ -15,6 +15,7 @@ export type ParsedLine =
   | { type: 'verify'; overallMatch: number | null; traceScore: number | null }
   | { type: 'verify-trace'; missing: number; extra: number }
   | { type: 'verify-note'; text: string }
+  | { type: 'side-files'; copied: number; childSwfs: number }
   | { type: 'warn'; stage: string; message: string }
   | { type: 'error'; stage: string; message: string }
   | { type: 'done' }
@@ -67,6 +68,9 @@ export function parseLine(raw: string): ParsedLine {
     return { type: 'verify-trace', missing: int(m[1]), extra: int(m[2]) };
   }
   if ((m = line.match(/^ {2}input note: (.*)$/))) return { type: 'verify-note', text: m[1] };
+  if ((m = line.match(/^\[side-files\] ok \((\d+) copied, (\d+) child SWFs not converted\)$/))) {
+    return { type: 'side-files', copied: int(m[1]), childSwfs: int(m[2]) };
+  }
   if ((m = line.match(/^warn \[([a-z-]+)\]: (.*)$/))) return { type: 'warn', stage: m[1], message: m[2] };
   if ((m = line.match(/^error \[([a-z-]+)\]: (.*)$/))) return { type: 'error', stage: m[1], message: m[2] };
   if (/^Done: /.test(line)) return { type: 'done' };

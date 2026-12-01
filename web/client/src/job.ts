@@ -4,7 +4,7 @@ import type { JobSummary, LogLine, ResetEvent } from '../../shared/api';
 import { api, ApiFailure, jobUrl } from './api';
 import { announce, fill, h } from './dom';
 import { decorate } from './decor';
-import { resultHeadline, wasMeasured } from './outcomeText';
+import { resultHeadline, wasMeasured, zipSourceText } from './outcomeText';
 import { failedView, refusedView } from './outcomeView';
 import { Ritual } from './ritual';
 
@@ -99,7 +99,7 @@ export function renderJob(main: HTMLElement, id: string, deps: JobDeps): () => v
   };
 
   const renderMeta = (j: JobSummary): void => {
-    const source = j.source === 'sample' ? `sample ${j.sample ?? ''}` : 'uploaded file';
+    const source = j.source === 'sample' ? `sample ${j.sample ?? ''}` : zipSourceText(j.zip ?? null) ?? 'uploaded file';
     fill(
       meta,
       h('span', {}, source),

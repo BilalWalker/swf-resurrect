@@ -101,6 +101,13 @@ describe('job state machine', () => {
     expect(s.verifyNotes).toEqual(['one']);
   });
 
+  it('keeps the side-file counts of the pipeline, and has none for a run without the line', () => {
+    expect(feed(start(initialState()), SUCCESS).sideFiles ?? null).toBeNull();
+    const s = feed(start(initialState()), [...SUCCESS.slice(0, 4), '[side-files] ok (2 copied, 1 child SWFs not converted)', ...SUCCESS.slice(4)]);
+    expect(s.sideFiles).toEqual({ copied: 2, childSwfs: 1 });
+    expect(s.stages.map((x) => x.status)).toEqual(feed(start(initialState()), SUCCESS).stages.map((x) => x.status));
+  });
+
   it('fails on an error line, naming the stage, and skips the rest', () => {
     let s = feed(start(initialState()), ['[unpack] ok', 'error [convert]: bad shape 7']);
     expect(s.status).toBe('failed');

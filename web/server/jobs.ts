@@ -563,6 +563,7 @@ export class JobManager {
       error: job.state.error,
       outcome: job.state.outcome,
       verifyNotes: job.state.verifyNotes,
+      zip: job.zipMain === null ? null : { main: job.zipMain, copied: job.state.sideFiles?.copied ?? null, childSwfs: job.state.sideFiles?.childSwfs ?? null },
       createdAt: job.createdAt.toISOString(),
       startedAt: job.startedAt?.toISOString() ?? null,
       finishedAt: job.finishedAt?.toISOString() ?? null,

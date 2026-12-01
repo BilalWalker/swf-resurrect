@@ -39,6 +39,8 @@ export interface JobState {
   warnings: JobWarning[];
   error: JobError | null;
   verifyNotes: string[];
+  /** A zip upload's other files as the pipeline reported them; null for a run without side files (or before the line). */
+  sideFiles?: { copied: number; childSwfs: number } | null;
   /** The Outcome_File read after the pipeline ended; null before that, or when there was none. */
   outcome: JobOutcome | null;
 }
@@ -122,6 +124,8 @@ export function applyLine(state: JobState, line: ParsedLine): JobState {
     }
     case 'verify-note':
       return { ...state, verifyNotes: [...state.verifyNotes, line.text] };
+    case 'side-files':
+      return { ...state, sideFiles: { copied: line.copied, childSwfs: line.childSwfs } };
     case 'warn':
       return { ...state, warnings: [...state.warnings, { stage: line.stage, message: line.message }] };
     case 'error':

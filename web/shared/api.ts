@@ -33,6 +33,11 @@ export interface JobSummary {
   /** The engine's Outcome_File, once the pipeline has ended and the file was read. */
   outcome: JobOutcome | null;
   verifyNotes: string[];
+  /**
+   * For a zip upload: the path of its main SWF inside the zip, and how many of its other files the pipeline copied
+   * into the project (null until the pipeline said so). Absent or null for a single SWF and for a sample.
+   */
+  zip?: { main: string; copied: number | null; childSwfs: number | null } | null;
   createdAt: string;
   startedAt: string | null;
   finishedAt: string | null;

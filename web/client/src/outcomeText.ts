@@ -183,3 +183,26 @@ export function resultHeadline(name: string, o: JobOutcome | null, measured = tr
   }
   return { title: 'It lives.', sub: `${name} is now a TypeScript + Vite + PixiJS project.`, tone: 'alive' };
 }
+
+/**
+ * The source line of a zip upload: which file of the zip was converted and what came along with it. A zip job is
+ * named after its main SWF, so without this line two different zips look the same. Null when the job is no zip.
+ */
+export function zipSourceText(zip: { main: string; copied: number | null; childSwfs: number | null } | null): string | null {
+  if (zip === null) return null;
+  const head = `uploaded zip, main file ${zip.main}`;
+  if (zip.copied === null) return head;
+  const files = zip.copied === 0 ? 'no other file copied' : `${zip.copied} other file${zip.copied === 1 ? '' : 's'} copied into the project`;
+  const swfs = zip.childSwfs === null || zip.childSwfs === 0 ? '' : `, ${zip.childSwfs} other SWF${zip.childSwfs === 1 ? '' : 's'} left out`;
+  return `${head}, ${files}${swfs}`;
+}
+
+/**
+ * The line under the count of the "stayed in the grave" tile. The list holds more than features (a SWF next to the
+ * main file is one entry), so it counts entries; with 0 entries there is nothing to open and no link is offered.
+ */
+export function graveTileText(n: number | null): string {
+  if (n === null) return 'No list of what was left out was written.';
+  if (n === 0) return 'Nothing was listed as left out.';
+  return `${n === 1 ? 'entry' : 'entries'} in the list of what was left out. `;
+}

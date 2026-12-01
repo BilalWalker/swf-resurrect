@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { OutcomeNumbers } from '../../web/shared/api';
-import { classLine, consideredLine, fewTranslated, isAvm1Run, wrapperLine, gapLines, originalPlayable, refusalHint, resultHeadline, stageAspect } from '../../web/client/src/outcomeText';
+import { graveTileText, zipSourceText, classLine, consideredLine, fewTranslated, isAvm1Run, wrapperLine, gapLines, originalPlayable, refusalHint, resultHeadline, stageAspect } from '../../web/client/src/outcomeText';
 
 const numbers = (translated: number, candidates: number): OutcomeNumbers => ({
   candidateClasses: candidates,
@@ -134,5 +134,26 @@ describe('outcome words', () => {
     // The gap alone (no embeddedSwfs field) is enough.
     expect(resultHeadline('w.swf', { ...base, gaps: [{ kind: 'embedded-swf', count: 1, examples: [] }], embeddedSwfs: null }).title).toBe('Only the wrapper rose.');
     expect(resultHeadline('w.swf', { ...base, gaps: [], embeddedSwfs: null }).title).toBe('It lives, with gaps.');
+  });
+});
+
+describe('zipSourceText', () => {
+  it('is null for a job that is no zip, so the page keeps "uploaded file"', () => {
+    expect(zipSourceText(null)).toBeNull();
+  });
+  it('names the main file, then what the pipeline copied and left out once it has said so', () => {
+    expect(zipSourceText({ main: 'game/main.swf', copied: null, childSwfs: null })).toBe('uploaded zip, main file game/main.swf');
+    expect(zipSourceText({ main: 'main.swf', copied: 0, childSwfs: 0 })).toBe('uploaded zip, main file main.swf, no other file copied');
+    expect(zipSourceText({ main: 'main.swf', copied: 1, childSwfs: 1 })).toBe('uploaded zip, main file main.swf, 1 other file copied into the project, 1 other SWF left out');
+    expect(zipSourceText({ main: 'main.swf', copied: 4, childSwfs: 2 })).toBe('uploaded zip, main file main.swf, 4 other files copied into the project, 2 other SWFs left out');
+  });
+});
+
+describe('graveTileText', () => {
+  it('counts entries, not features, and says plainly when there is no list or an empty one', () => {
+    expect(graveTileText(null)).toBe('No list of what was left out was written.');
+    expect(graveTileText(0)).toBe('Nothing was listed as left out.');
+    expect(graveTileText(1)).toBe('entry in the list of what was left out. ');
+    expect(graveTileText(5)).toBe('entries in the list of what was left out. ');
   });
 });

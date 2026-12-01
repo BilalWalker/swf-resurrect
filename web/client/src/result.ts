@@ -20,7 +20,7 @@ function tileIcon(name: 'moon' | 'eye' | 'books' | 'tombstone', dim = false): HT
 }
 import { renderGrimoire } from './grimoire';
 import { reasonText } from './labels';
-import { isAvm1Run, resultHeadline, stageAspect, stageNotRun, unwrapLine, wasMeasured } from './outcomeText';
+import { graveTileText, isAvm1Run, resultHeadline, stageAspect, stageNotRun, unwrapLine, wasMeasured } from './outcomeText';
 import { decorate } from './decor';
 import { gapPanel } from './outcomeView';
 import { playerPair } from './players';
@@ -104,8 +104,8 @@ function graveTile(r: ResultSummary, show: () => void): HTMLElement {
     h(
       'span',
       { class: 'tile-sub' },
-      n === null ? 'No unsupported-features list was written.' : `unsupported feature${n === 1 ? '' : 's'} listed. `,
-      n !== null ? h('button', { type: 'button', class: 'linkish', onclick: show }, 'See the list') : null,
+      graveTileText(n),
+      n !== null && n > 0 ? h('button', { type: 'button', class: 'linkish', onclick: show }, 'See the list') : null,
     ),
   );
 }

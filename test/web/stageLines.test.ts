@@ -46,6 +46,12 @@ describe('parseLine', () => {
     });
   });
 
+  it('parses the side-files line, and reads no other line as one', () => {
+    expect(parseLine('[side-files] ok (3 copied, 1 child SWFs not converted)')).toEqual({ type: 'side-files', copied: 3, childSwfs: 1 });
+    expect(parseLine('[side-files] ok (0 copied, 0 child SWFs not converted)')).toEqual({ type: 'side-files', copied: 0, childSwfs: 0 });
+    expect(parseLine('[side-files] ok')).toEqual({ type: 'log' });
+  });
+
   it('parses type errors, warnings and errors', () => {
     expect(parseLine('[typecheck] 3 errors: src/A.ts (2), src/B.ts (1)')).toEqual({
       type: 'typecheck-errors',
