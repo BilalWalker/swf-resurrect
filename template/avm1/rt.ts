@@ -62,6 +62,12 @@ export function makeRuntime(e: Avm1Engine): Avm1Runtime {
     set(target, key, value) {
       if (target === undefined || target === null) return value;
       if (typeof target !== 'object' && typeof target !== 'function') return value;
+      // __proto__ set to undefined or null leaves the object with no prototype (equals2_swf7: such a bare object
+      // equals undefined); JavaScript would ignore the write. Clips and scopes keep theirs.
+      if (String(key) === '__proto__' && (value === undefined || value === null) && e.recordOfObject(target) === undefined && scopeInfo(target) === undefined) {
+        Object.setPrototypeOf(target, null);
+        return value;
+      }
       // A read-only property (ASSetPropFlags 4) keeps its value without an error.
       Reflect.set(target as object, String(key), value);
       return value;

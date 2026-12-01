@@ -507,3 +507,17 @@ describe('Math (math_min_max, math_swf6, math_swf7)', () => {
     expect(t.lines).toEqual(['NaN,NaN,NaN,Infinity,-Infinity,1,-12,12', '3,2']);
   });
 });
+
+describe('__proto__ set to undefined (equals2_swf7)', () => {
+  it('leaves a plain object with no prototype; it then equals undefined', () => {
+    const t = run(sceneOf(sprite([[]])), [
+      frameUnit('f1', 'root', 1, (_self, s, rt) => {
+        const a: any = {};
+        rt.set(a, '__proto__', undefined);
+        s.trace(String(rt.eq(a, undefined)));
+        s.trace(String(Object.getPrototypeOf(a)));
+      }),
+    ]);
+    expect(t.lines).toEqual(['true', 'null']);
+  });
+});
