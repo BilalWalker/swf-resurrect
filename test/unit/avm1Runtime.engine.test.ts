@@ -403,3 +403,20 @@ describe('Array constructor', () => {
     expect(t.lines).toEqual(['3', '0', '0', '2']);
   });
 });
+
+describe('uncaught exceptions (uncaught_exception, uncaught_exception_bubbled)', () => {
+  it('an AVM1 throw nobody catches is written to the trace; a JavaScript Error is only reported', () => {
+    const t = run(sceneOf(sprite([[]])), [
+      frameUnit('f1', 'root', 1, () => {
+        throw 'Oh no!';
+      }),
+    ]);
+    expect(t.lines).toEqual(['Warning: Uncaught exception, Oh no!']);
+    const u = run(sceneOf(sprite([[]])), [
+      frameUnit('f1', 'root', 1, () => {
+        throw new TypeError('internal');
+      }),
+    ]);
+    expect(u.lines).toEqual([]);
+  });
+});

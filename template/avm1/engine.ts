@@ -16,6 +16,7 @@ import type { DisplayObject } from '../shim/DisplayObject';
 import { attachChild, detachChild, globalToLocal, namedLimit, reportCaughtError } from '../shim/internal';
 import { MovieClip } from '../shim/MovieClip';
 import { SimpleButton } from '../shim/SimpleButton';
+import { trace as shimTrace } from '../shim/trace';
 import { DisplayObjectContainer, Sprite } from '../shim/Sprite';
 import { isStage } from '../shim/Stage';
 import type { Player, PointerTarget } from '../runtime/player';
@@ -239,6 +240,7 @@ export class Avm1Engine {
       const site = u.meta.kind === 'frame' && u.meta.frame !== null
         ? frameScriptSite(rec === this.root ? 'root' : `symbol ${rec.symbolId ?? '?'}`, u.meta.frame)
         : `AVM1 ${u.meta.kind} ${u.meta.id}`;
+      this.uncaught(thrown);
       reportCaughtError({ site, message: messageOf(thrown), className: null });
     }
   }
@@ -249,9 +251,20 @@ export class Avm1Engine {
     try {
       return (f as (...a: unknown[]) => unknown).apply(thisObj, args);
     } catch (thrown) {
+      this.uncaught(thrown);
       reportCaughtError({ site, message: messageOf(thrown), className: null });
       return undefined;
     }
+  }
+
+  /**
+   * A value thrown by the script's own `throw` and caught by nobody is written to the trace as the player does
+   * (uncaught_exception, uncaught_exception_bubbled: "Warning: Uncaught exception, Oh no!"). A JavaScript Error is a
+   * failure of the runtime or of a translation, not an AVM1 throw, and is only reported.
+   */
+  private uncaught(thrown: unknown): void {
+    if (thrown instanceof Error) return;
+    shimTrace(`Warning: Uncaught exception, ${this.values.toString(thrown)}`);
   }
 
   /** Runs a class or init-clip unit at start with the root as `this`. Returns the error, or null. */
