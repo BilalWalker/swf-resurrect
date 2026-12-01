@@ -746,7 +746,10 @@ export class Emitter {
         const w = this.fresh('w');
         const inner: Ctx = { ...ctx, scope: w };
         const body = this.stmtsOf(inner, s.body);
-        return `{\n${[`const ${w} = rt.withScope(${ctx.scope}, ${this.expr(ctx, s.object)});`, ...body].map((l) => indentLines(l, '  ')).join('\n')}\n}`;
+        // with(undefined) and with(null) skip their body (with: "// with(undefined)" traces nothing); rt.withScope
+        // then gives back the scope it was given.
+        const guarded = `if (${w} !== ${ctx.scope}) {\n${body.map((l) => indentLines(l, '  ')).join('\n')}\n}`;
+        return `{\n${[`const ${w} = rt.withScope(${ctx.scope}, ${this.expr(ctx, s.object)});`, guarded].map((l) => indentLines(l, '  ')).join('\n')}\n}`;
       }
       case 'Labeled':
         return `${s.label}: ${this.stmt(ctx, s.body)}`;

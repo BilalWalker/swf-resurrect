@@ -415,3 +415,9 @@ describe('strict equality (strictly_equals)', () => {
     expect(code('a = x === y;\nb = x !== 1;\n')).toBe('s.a = rt.strictEq(s.x, s.y);\ns.b = !rt.strictEq(s.x, 1);');
   });
 });
+
+describe('with on undefined or null (with)', () => {
+  it('skips the body when rt.withScope gives back the scope it was given', () => {
+    expect(code('with(o)\n{\n   trace(1);\n}\n')).toBe('{\n  const $w1 = rt.withScope(s, s.o);\n  if ($w1 !== s) {\n    $w1.trace?.(1);\n  }\n}');
+  });
+});

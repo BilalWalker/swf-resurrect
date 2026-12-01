@@ -61,7 +61,7 @@ export interface Avm1Runtime {
   construct(ctor: unknown, args: unknown[]): any;
   /** The names a `for..in` visits, in AVM1 order. */
   keys(v: unknown): string[];
-  /** A scope with `obj` in front of `s` (`with (obj)`). */
+  /** A scope with `obj` in front of `s` (`with (obj)`); `s` itself when `obj` is undefined or null, whose body is skipped. */
   withScope(s: Avm1Scope, obj: unknown): Avm1Scope;
   /**
    * `tellTarget(target)`: a scope like `s` whose base clip is the target, given as a clip or a path from the current
