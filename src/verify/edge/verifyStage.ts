@@ -275,17 +275,31 @@ export async function verifyStage(req: VerifyRequest): Promise<VerifySummary> {
  * so Overall_Match cannot see them: a score of 100 is not evidence that the drawing is right. Found by scanning the translated sources.
  */
 async function codeDrawnLimits(projectDir: string): Promise<VisualLimit[]> {
-  const found = await anySourceMatches(join(resolve(projectDir), 'src'), /\.graphics\b/);
-  return found
-    ? [
-        {
-          kind: 'code-drawn-shapes',
-          message:
-            'Shapes drawn by script (graphics.*) are not in the FFDec Reference_Frame, so Overall_Match does not compare them; a score of 100 here says nothing about the drawing.',
-        },
-      ]
-    : [];
+  const src = join(resolve(projectDir), 'src');
+  if (await anySourceMatches(src, /\.graphics\b/)) {
+    return [
+      {
+        kind: 'code-drawn-shapes',
+        message:
+          'Shapes drawn by script (graphics.*) are not in the FFDec Reference_Frame, so Overall_Match does not compare them; a score of 100 here says nothing about the drawing.',
+      },
+    ];
+  }
+  // ActionScript 1/2 draws with the MovieClip drawing methods; its translated scripts are only under src/avm1/.
+  if (await anySourceMatches(join(src, 'avm1'), AVM1_DRAWING)) {
+    return [
+      {
+        kind: 'code-drawn-shapes',
+        message:
+          'Shapes drawn by script (the MovieClip drawing methods such as beginFill and lineTo) are not in the FFDec Reference_Frame, so Overall_Match does not compare them; a score of 100 here says nothing about the drawing.',
+      },
+    ];
+  }
+  return [];
 }
+
+/** A call of an ActionScript 1/2 MovieClip drawing method that puts something on screen (moveTo alone draws nothing). */
+const AVM1_DRAWING = /\b(?:beginFill|beginGradientFill|beginBitmapFill|lineStyle|lineTo|curveTo)\b/;
 
 async function anySourceMatches(dir: string, re: RegExp): Promise<boolean> {
   let entries;
