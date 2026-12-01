@@ -498,10 +498,9 @@ export class Emitter {
       if (name === 'eval') return this.evalCall(ctx, args, line);
       if (name === 'set') return this.setCall(ctx, args, line);
       if (name === 'getProperty' || name === 'setProperty') return this.propertyCall(ctx, name, args, line);
-      if (name === 'call') {
-        this.problem('call', line, 'call(frame) is not translated');
-        return 'undefined';
-      }
+      // call(frame) runs a frame's script at once; the runtime resolves the frame ("path:frame", a label or a
+      // number) from the scope's clip.
+      if (name === 'call') return `${ctx.scope}.call?.(${this.args(ctx, args)})`;
       // The global functions duplicateMovieClip(target, name, depth), removeMovieClip(target) and startDrag(target, ...)
       // stay global calls through the scope, like any free call: the runtime tells the global form from the method form
       // by `this` being the scope, resolves the target (a clip or a path string) at run time and takes off the 16384 the

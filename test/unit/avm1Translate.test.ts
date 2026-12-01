@@ -316,7 +316,7 @@ describe('named problems: nothing is dropped silently', () => {
     expect(problems('ifFrameLoaded(5)\n{\n   play();\n}\n')).toEqual([['ifFrameLoaded', 1]]);
     expect(problems('var x = eval("/clip:" + n);\n')).toEqual([['eval', 1]]);
     expect(problems('§§push(1);\n')).toEqual([['ffdec-stack-op', 1]]);
-    expect(problems('call(5);\n')).toEqual([['call', 1]]);
+    // call(frame) is translated now (see 'call(frame)' below).
     expect(problems('trace(1)\ntrace(2) trace(3);\n')).toEqual([['syntax', 2]]);
     expect(problems('"/:foo"();\n')).toEqual([['call-path', 1]]);
     expect(problems('set(name + "x", 1);\n')).toEqual([['set', 1]]);
@@ -401,5 +401,11 @@ describe('tellTarget (tell_target, tell_target_invalid)', () => {
   it('records no with-timeline limit for timeline calls in the body', () => {
     const r = translateAvm1Unit(unit('tellTarget(a) { stop(); }\n'), { swfVersion: 8 });
     expect(r.ok && r.limits.map((l) => l.construct)).toEqual([]);
+  });
+});
+
+describe('call(frame) (call)', () => {
+  it('is a call of the runtime function through the scope', () => {
+    expect(code('call(5);\ncall("clip:label");\n')).toBe('s.call?.(5);\ns.call?.("clip:label");');
   });
 });
