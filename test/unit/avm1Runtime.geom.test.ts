@@ -1,6 +1,6 @@
-// flash.geom.Point (template/avm1/geom.ts), from Ruffle's `point` test.
+// flash.geom.Point and ColorTransform (template/avm1/geom.ts), from Ruffle's `point` and `color_transform` tests.
 import { describe, expect, it } from 'vitest';
-import { buildPoint } from '../../template/avm1/geom';
+import { buildColorTransform, buildPoint } from '../../template/avm1/geom';
 import { Avm1Values } from '../../template/avm1/values';
 import type { Avm1Object } from '../../template/avm1/types';
 
@@ -43,5 +43,23 @@ describe('flash.geom.Point', () => {
     call(big, 'normalize', 1);
     expect(str(big)).toBe('(x=0, y=0)');
     expect(str((Point['polar'] as (...a: unknown[]) => unknown)(5, Math.atan(3 / 4)))).toBe('(x=4, y=3)');
+  });
+});
+
+describe('flash.geom.ColorTransform (color_transform)', () => {
+  const CT = buildColorTransform(v);
+  const C = (...a: unknown[]): Avm1Object => Reflect.construct(CT as unknown as new (...x: unknown[]) => Avm1Object, a);
+  it('defaults, rgb get and set, concat, and the enumerable prototype', () => {
+    expect(str(C())).toBe('(redMultiplier=1, greenMultiplier=1, blueMultiplier=1, alphaMultiplier=1, redOffset=0, greenOffset=0, blueOffset=0, alphaOffset=0)');
+    const ct = C(1, 1, 1, 1, 255, 25, 0, 0);
+    expect(ct['rgb']).toBe(16718080);
+    ct['rgb'] = 0xff0000;
+    expect(str(ct)).toBe('(redMultiplier=0, greenMultiplier=0, blueMultiplier=0, alphaMultiplier=1, redOffset=255, greenOffset=0, blueOffset=0, alphaOffset=0)');
+    const a = C(0.5, 0.5, 0.5, 0.5, 10, 20, 30, 40);
+    call(a, 'concat', C(0.5, 0.5, 0.5, 0.5, 50, 60, 70, 80));
+    expect(str(a)).toBe('(redMultiplier=0.25, greenMultiplier=0.25, blueMultiplier=0.25, alphaMultiplier=0.25, redOffset=35, greenOffset=50, blueOffset=65, alphaOffset=80)');
+    const keys: string[] = [];
+    for (const k in CT['prototype'] as object) keys.push(k);
+    expect(keys.reverse()).toEqual(['toString', 'concat', 'rgb', 'blueOffset', 'greenOffset', 'redOffset', 'alphaOffset', 'blueMultiplier', 'greenMultiplier', 'redMultiplier', 'alphaMultiplier']);
   });
 });

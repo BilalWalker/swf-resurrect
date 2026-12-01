@@ -124,3 +124,78 @@ export function buildPoint(v: Avm1Values, mathOf: () => unknown): Avm1Object {
   });
   return PointCtor;
 }
+
+const CT_FIELDS = ['redMultiplier', 'greenMultiplier', 'blueMultiplier', 'alphaMultiplier', 'redOffset', 'greenOffset', 'blueOffset', 'alphaOffset'] as const;
+const CT_DEFAULTS = [1, 1, 1, 1, 0, 0, 0, 0];
+
+/**
+ * flash.geom.ColorTransform (color_transform): eight numbers, defaults 1, 1, 1, 1, 0, 0, 0, 0; the fields, rgb,
+ * concat and toString are enumerable accessors and methods of the prototype; a field set to a non-number reads NaN.
+ */
+export function buildColorTransform(v: Avm1Values): Avm1Object {
+  const data = new WeakMap<object, number[]>();
+  const of = (o: unknown): number[] | undefined => (typeof o === 'object' && o !== null ? data.get(o) : undefined);
+  const proto: Avm1Object = {};
+  const Ctor = function (this: Avm1Object, ...args: unknown[]): void {
+    data.set(this, CT_DEFAULTS.map((d, i) => (args.length === 0 || args[i] === undefined ? d : v.toNumber(args[i]))));
+  } as unknown as Avm1Object;
+  Ctor['prototype'] = proto;
+  Object.defineProperty(proto, 'constructor', { value: Ctor, writable: true, configurable: true, enumerable: false });
+  const visible = (name: string, d: PropertyDescriptor): void => {
+    Object.defineProperty(proto, name, { ...d, configurable: true, enumerable: true });
+  };
+  // Made in this order, so for..in (newest first) lists toString, concat, rgb, blueOffset ... alphaMultiplier.
+  for (const name of ['alphaMultiplier', 'redMultiplier', 'greenMultiplier', 'blueMultiplier', 'alphaOffset', 'redOffset', 'greenOffset', 'blueOffset'] as const) {
+    const i = CT_FIELDS.indexOf(name);
+    visible(name, {
+      get(this: unknown): unknown {
+        return of(this)?.[i];
+      },
+      set(this: unknown, x: unknown) {
+        const d = of(this);
+        if (d !== undefined) d[i] = v.toNumber(x);
+      },
+    });
+  }
+  // rgb: the three colour offsets as 0xRRGGBB; setting it sets those offsets from a 32-bit integer and the three
+  // colour multipliers to 0 (color_transform: "RGB", "RGB set", and 2^65 gives 0).
+  visible('rgb', {
+    get(this: unknown): unknown {
+      const d = of(this);
+      if (d === undefined) return undefined;
+      return (((d[4]! | 0) & 255) << 16) | (((d[5]! | 0) & 255) << 8) | ((d[6]! | 0) & 255);
+    },
+    set(this: unknown, x: unknown) {
+      const d = of(this);
+      if (d === undefined) return;
+      const n = v.toNumber(x) | 0;
+      d[0] = d[1] = d[2] = 0;
+      d[4] = (n >> 16) & 255;
+      d[5] = (n >> 8) & 255;
+      d[6] = n & 255;
+    },
+  });
+  // concat(second): this then second: each multiplier multiplies, each offset adds this multiplier times the second's
+  // offset (color_transform: "combine"); anything else leaves it as it is ("Bad concat").
+  visible('concat', {
+    value: function (this: unknown, second: unknown): void {
+      const d = of(this);
+      const s = of(second);
+      if (d === undefined || s === undefined) return;
+      for (let i = 0; i < 4; i++) {
+        d[i + 4] = d[i + 4]! + d[i]! * s[i + 4]!;
+        d[i] = d[i]! * s[i]!;
+      }
+    },
+    writable: true,
+  });
+  visible('toString', {
+    value: function (this: unknown): string {
+      const d = of(this);
+      if (d === undefined) return '[object Object]';
+      return `(${CT_FIELDS.map((f, i) => `${f}=${v.toString(d[i])}`).join(', ')})`;
+    },
+    writable: true,
+  });
+  return Ctor;
+}
