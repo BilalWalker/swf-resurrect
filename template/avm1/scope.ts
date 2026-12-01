@@ -49,6 +49,9 @@ export function makeScope(target: Avm1Object, global: Avm1Object, withs: readonl
     get(_t, name) {
       if (typeof name === 'symbol') return undefined;
       if (isGlobal(name)) return global;
+      // SWF 6 and earlier: the variable "this" in any case is the timeline clip, also inside a function or a with
+      // (this_swf5, this_swf6: tHiS is _level0, also in `new f()`); SWF 7 has no such variable (this_swf7).
+      if (fold && name.toLowerCase() === 'this') return target;
       for (const o of chain) {
         const k = keyIn(o, name, fold);
         if (k !== undefined) return (o as Avm1Object)[k];
