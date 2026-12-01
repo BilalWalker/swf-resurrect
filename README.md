@@ -148,32 +148,34 @@ input with Flash's target rules, simple buttons, shapes with solid, gradient and
 strokes, masks, static text, colour transforms, the drawing API (`graphics`) on sprites and
 shapes, `Timer`, `Dictionary`, packages and interfaces, class members resolved without `this`.
 Two small open-source games among the samples (`entity_game`, `spacer`) convert and play.
-A wrapper file (a loader that carries the real movie as embedded binary data) is unwrapped:
-the SWF inside it is converted and the result says so (rule in [docs/outcome.md](docs/outcome.md),
-"Wrapper files").
 
 In part: dynamic text fields (one line, in a browser font, so glyph widths differ from
 Flash), filters (stored, not drawn), and the sound and storage classes (calls are accepted and
-reported, nothing is played or stored). Loading works for the game's own files only:
-`URLLoader` (text, variables, bytes) and `Loader` (PNG, JPEG, GIF) read the side files given
-with `--side-files` or in a zip upload; a request to another host is refused and reported, and a
-child SWF loaded with `Loader` is reported by name as a gap, not converted.
+reported, nothing is played or stored).
 
 Not yet: morph shapes, blend modes, `BitmapData` drawing, and some language constructs. Each
 of these is reported by name when a SWF uses it.
 
-ActionScript 1 and 2, in part: each frame script, button action, clip event and AS2 class becomes
-a TypeScript function, run by a small AVM1 runtime in the project (`template/avm1/`) over the
-same display list. Thirteen Ruffle tests are checked on every test run (frame scripts and
-`goto`, buttons, clip events, mouse events, `setInterval`, `attachMovie`, `duplicateMovieClip`,
-AS2 classes with `extends`). Measured on all 727 Ruffle avm1 tests that have a recorded trace
-(`scripts/avm1-corpus.ts`): 108 give the recorded trace exactly (14.9 %), 524 run and differ,
-56 are refused (47 with no script translated), 36 need input the runner cannot send, and 3 do
-not run (two are ActionScript 3 files, one times out). Not yet: `tellTarget`, `eval` of a
-computed path, text fields (`createTextField`, `TextFormat`), sound, `loadMovie` and
-`MovieClipLoader`, `XML`, `NetConnection`, `BitmapData` and the `flash.*` classes, and the
-property flags of `ASSetPropFlags`; each is reported by name. `--verify` compares the frames
-as for ActionScript 3 (drawn without scripts, as FFDec draws them).
+### Newer: ActionScript 1/2, wrappers, several files
+
+- **ActionScript 1 and 2, a first stage.** Each frame script, button action, clip event and
+  AS2 class becomes a TypeScript function, run by a small AVM1 runtime in the project
+  (`template/avm1/`) over the same display list. Of the 727 Ruffle avm1 tests that have a
+  recorded trace, 108 give that trace exactly (`scripts/avm1-corpus.ts` measures it and prints
+  the rest of the count); the thirteen in `test/fixtures/avm1/` are checked on every test run,
+  and `--verify` compares the frames as for ActionScript 3. Limit: most of those tests still
+  run and differ somewhere; `tellTarget`, `eval` of a computed path, text fields, sound, `loadMovie`,
+  `XML` and the `flash.*` classes are not carried over yet, and each is reported by name.
+- **Wrapper files.** A loader that carries the real movie as embedded binary data is unwrapped:
+  the SWF inside it is converted, and the result says so (rule in
+  [docs/outcome.md](docs/outcome.md), "Wrapper files"). Limit: only when the wrapper holds
+  exactly one plain SWF that is at least half of the file; otherwise the wrapper alone is converted and
+  the result names the SWF inside as a gap.
+- **Several files.** A zip upload, or `--side-files <dir>` on the command line, brings the
+  game's own files along, and `URLLoader` (text, variables, bytes) and `Loader` (PNG, JPEG,
+  GIF) read them for real. Limit: the game's own files only; a request to another host is
+  refused and reported, a child SWF loaded with `Loader` is reported by name as a gap, not
+  converted, and an ActionScript 1/2 file does not use the side files yet.
 
 The samples under `samples/` each have a `PROVENANCE.md` with their source, licence and
 checksum.
