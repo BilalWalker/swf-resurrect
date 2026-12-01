@@ -8,6 +8,7 @@ import { scheduleInterval, timerNow, timerQueue, type ScheduledTimer } from '../
 import type { Avm1Engine, Avm1Record } from './engine';
 import { scopeInfo } from './scope';
 import type { Avm1Object } from './types';
+import { buildXml } from './xml';
 
 export interface GlobalState {
   /** Calls `method` on every Mouse listener (`onMouseDown`, `onMouseUp`, `onMouseMove`). */
@@ -563,9 +564,14 @@ export function buildGlobals(e: Avm1Engine): { global: Avm1Object; state: Global
   hidden(colorProto, 'constructor', ColorCtor);
   def('Color', ColorCtor);
 
+  // ---- XML, XMLNode (xml.ts) ----
+  const xml = buildXml(v);
+  def('XMLNode', xml.XMLNode);
+  def('XML', xml.XML);
+
   // ---- not implemented: every use is reported by name ----
   for (const name of [
-    'Sound', 'XML', 'XMLNode', 'XMLSocket', 'LoadVars', 'SharedObject', 'LocalConnection', 'NetConnection', 'NetStream',
+    'Sound', 'XMLSocket', 'LoadVars', 'SharedObject', 'LocalConnection', 'NetConnection', 'NetStream',
     'Video', 'Camera', 'Microphone', 'TextField', 'TextFormat', 'TextSnapshot', 'ContextMenu', 'ContextMenuItem', 'PrintJob',
     'MovieClipLoader', 'CustomActions', 'ExternalInterface',
   ]) def(name, stubClass(name));

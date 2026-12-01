@@ -33,3 +33,6 @@ expected `trace` output), `test.toml` (the frame count, `num_frames`) and, where
 | `mouse_events` | `13515bae802bef659778e37372de7f17fc9bda5f7865dbe03a62688b2d9fe333` |
 | `set_interval` | `4f8622e7c7a72468a3d14d6cf906aaf8d67fda669e18ea93c7c871cf5681d5d0` |
 | `timeline_function_def` | `5dbf50b6aed265527255f66bb2af0481b39fdaa251f2290a717d05540ae7f771` |
+| `xml_to_string` | `fb5497fa52f56c4663e194c1f69f7f32c3e21fef5dbd1ef372f565e4732df77a` |
+| `xml_ignore_white` | `d8b52c6c91655fb93c2c5040de66e5911bd4558b7c46fa45d5a51198a4d69479` |
+| `xml_reparenting` | `d392aecdcc021fb7fc2753583a9cfd4eb3c094a3bb4d5d6117929a42ad42fd16` |

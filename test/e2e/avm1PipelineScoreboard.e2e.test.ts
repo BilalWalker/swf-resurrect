@@ -34,6 +34,8 @@ const templateDir = resolve(repoRoot, 'template');
 const ALL = [
   'goto_frame', 'goto_frame2', 'goto_frame_number', 'goto_label', 'goto_methods', 'timeline_function_def', 'button_children',
   'clip_events', 'set_interval', 'attach_movie', 'duplicate_movie_clip', 'extends_chain', 'mouse_events',
+  // XML and XMLNode (template/avm1/xml.ts): writing, ignoreWhite parsing, moving nodes.
+  'xml_to_string', 'xml_ignore_white', 'xml_reparenting',
 ];
 
 function skipReason(): string | null {
