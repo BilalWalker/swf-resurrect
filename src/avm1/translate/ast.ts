@@ -54,6 +54,8 @@ export type Stmt =
   | { type: 'Try'; line: number; block: Stmt[]; param: string | null; handler: Stmt[] | null; finalizer: Stmt[] | null }
   | { type: 'Switch'; line: number; disc: Expr; cases: SwitchCase[] }
   | { type: 'With'; line: number; object: Expr; body: Stmt }
+  /** `tellTarget(target) { ... }`: the body runs with the target clip as the base of its names and timeline calls. */
+  | { type: 'TellTarget'; line: number; target: Expr; body: Stmt }
   | { type: 'Labeled'; line: number; label: string; body: Stmt }
   | { type: 'Empty'; line: number }
   /** A statement form the translator does not carry over (tellTarget, ifFrameLoaded, an event header inside a body...). */

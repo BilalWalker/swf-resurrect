@@ -312,7 +312,7 @@ describe('named problems: nothing is dropped silently', () => {
     return r.ok ? [] : r.problems.map((p) => [p.construct, p.line]);
   };
   it('names each construct with its line', () => {
-    expect(problems('trace(1);\ntellTarget("/clip")\n{\n   play();\n}\n')).toEqual([['tellTarget', 2]]);
+    // tellTarget is translated now (see 'tellTarget' below); ifFrameLoaded still is not.
     expect(problems('ifFrameLoaded(5)\n{\n   play();\n}\n')).toEqual([['ifFrameLoaded', 1]]);
     expect(problems('var x = eval("/clip:" + n);\n')).toEqual([['eval', 1]]);
     expect(problems('§§push(1);\n')).toEqual([['ffdec-stack-op', 1]]);
@@ -389,5 +389,17 @@ describe("FFDec's placeholder for a script it could not decompile (getproperty, 
       expect(!r.ok && r.problems[0]?.construct).toBe('ffdec-not-decompiled');
     }
     expect(translateAvm1Unit(unit('throw new Error("Not decompiled");\n'), { swfVersion: 8 }).ok).toBe(true);
+  });
+});
+
+describe('tellTarget (tell_target, tell_target_invalid)', () => {
+  it('runs the body in a scope whose base is the target; a top-level var goes to the target', () => {
+    expect(code('tellTarget("clip2")\n{\n   var n = 2;\n   gotoAndPlay(n);\n}\n')).toBe(
+      '{\n  const $t1 = rt.tellTarget(s, "clip2");\n  $t1.n = 2;\n  $t1.gotoAndPlay?.($t1.n);\n}',
+    );
+  });
+  it('records no with-timeline limit for timeline calls in the body', () => {
+    const r = translateAvm1Unit(unit('tellTarget(a) { stop(); }\n'), { swfVersion: 8 });
+    expect(r.ok && r.limits.map((l) => l.construct)).toEqual([]);
   });
 });

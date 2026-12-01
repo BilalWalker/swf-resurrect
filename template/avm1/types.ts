@@ -63,6 +63,11 @@ export interface Avm1Runtime {
   keys(v: unknown): string[];
   /** A scope with `obj` in front of `s` (`with (obj)`). */
   withScope(s: Avm1Scope, obj: unknown): Avm1Scope;
+  /**
+   * `tellTarget(target)`: a scope like `s` whose base clip is the target, given as a clip or a path from the current
+   * base; "" is the current base, and a target that is not found is the root.
+   */
+  tellTarget(s: Avm1Scope, target: unknown): Avm1Scope;
   /** AVM1 `+` (Add2). */
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   add(a: unknown, b: unknown): any;

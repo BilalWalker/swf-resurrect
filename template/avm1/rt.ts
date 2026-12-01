@@ -119,6 +119,20 @@ export function makeRuntime(e: Avm1Engine): Avm1Runtime {
       const o = typeof obj === 'object' || typeof obj === 'function' ? (obj as object) : Object(obj);
       return makeScope(info.target, info.global, [o, ...info.withs], info.fold);
     },
+    tellTarget(s, target) {
+      const info = scopeInfo(s);
+      if (info === undefined) throw new Error('rt.tellTarget: not a scope');
+      const base = e.recordOfObject(info.target);
+      let rec = e.recordOfObject(target);
+      if (rec === undefined && base !== undefined) {
+        // tell_target_invalid(_swf6): undefined is "" in SWF 6 (the clip itself) and "undefined" in SWF 7 (not found).
+        const path = v.toString(target);
+        rec = path === '' ? base : e.resolvePath(base, path);
+      }
+      // tell_target: a target that is not found ("INVALID", 123) is the root.
+      const t = rec !== undefined && !rec.removed ? rec : e.root;
+      return makeScope(t.obj, info.global, info.withs, info.fold);
+    },
     add: (a, b) => v.add(a, b),
     eq: (a, b) => v.eq(a, b),
     lt: (a, b) => v.lt(a, b),

@@ -471,3 +471,23 @@ describe('global functions called with no argument (swf5_global_funcs, is_finite
     expect(t.lines).toEqual(['true,false,,true,true']);
   });
 });
+
+describe('rt.tellTarget (tell_target, tell_target_invalid, tell_target_invalid_swf6)', () => {
+  it('resolves a clip, a path, "" (the clip itself) and a target not found (the root)', () => {
+    const scene = sceneOf(sprite([[entry(1, 2, 'kid')]]), { '2': sprite([[]]) });
+    const t = run(scene, [
+      frameUnit('f1', 'root', 1, (self, s, rt) => {
+        self.kid.v = 'kid';
+        s.v = 'root';
+        const k = rt.tellTarget(s, 'kid');
+        s.trace(k.v);
+        s.trace(rt.tellTarget(k, '').v);
+        s.trace(rt.tellTarget(s, 'nothing').v);
+        s.trace(rt.tellTarget(s, self.kid).v);
+        k.w = 1;
+        s.trace(self.kid.w);
+      }),
+    ]);
+    expect(t.lines).toEqual(['kid', 'kid', 'root', 'kid', '1']);
+  });
+});

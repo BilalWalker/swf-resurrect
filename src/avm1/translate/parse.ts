@@ -326,6 +326,14 @@ class Parser {
           return { type: 'With', line, object, body: this.statement() };
         }
         case 'tellTarget':
+          if (this.isPunct('(', 1)) {
+            this.pos++;
+            this.expect('(');
+            const target = this.expression();
+            this.expect(')');
+            return { type: 'TellTarget', line, target, body: this.statement() };
+          }
+          break;
         case 'ifFrameLoaded':
           if (this.isPunct('(', 1)) return this.unsupportedBlock(t.text);
           break;

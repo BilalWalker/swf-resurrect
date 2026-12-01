@@ -56,6 +56,8 @@ interface Ctx {
   memberThis: boolean;
   /** Name of the AVM1 `arguments` array of the innermost function, when it uses one. */
   argsName: string | null;
+  /** The scope is a tellTarget's: timeline calls in it act on the target, as AVM1 does. */
+  tellTarget?: true;
   shared: Shared;
 }
 
@@ -505,7 +507,7 @@ export class Emitter {
       // by `this` being the scope, resolves the target (a clip or a path string) at run time and takes off the 16384 the
       // compiler adds to the depth of the global duplicateMovieClip only.
       if (OUTSIDE_FUNCTIONS.has(name)) this.limit(name, line, `${name}(...) is passed to the runtime; what it does there is not checked`);
-      if (TIMELINE_FUNCTIONS.has(name) && ctx.scope !== 's') {
+      if (TIMELINE_FUNCTIONS.has(name) && ctx.scope !== 's' && ctx.tellTarget !== true) {
         this.limit('with-timeline-function', line, `${name}() inside with: looked up on the with object first, AVM1 acts on the current target`);
       }
     }
@@ -583,7 +585,7 @@ export class Emitter {
           walk(s.cons);
           walk(s.alt);
           break;
-        case 'While': case 'DoWhile': case 'With': case 'Labeled':
+        case 'While': case 'DoWhile': case 'With': case 'TellTarget': case 'Labeled':
           walk(s.body);
           break;
         case 'For':
@@ -667,8 +669,9 @@ export class Emitter {
         for (const d of s.decls) {
           if (d.init === null) continue;
           const local = ctx.inFunction ? this.localName(ctx, d.name) : null;
-          // A top-level var lives on the clip: the timeline scope `s`, also inside a with.
-          const target = local ?? this.prop('s', d.name, false);
+          // A top-level var lives on the clip: the timeline scope `s`, also inside a with; inside a tellTarget, on the
+          // target (tell_target_invalid: `var n = 2; gotoAndPlay(n);` in a tellTarget sends the target to frame 2).
+          const target = local ?? this.prop(ctx.tellTarget === true ? ctx.scope : 's', d.name, false);
           parts.push(`${target} = ${this.expr(ctx, d.init)};`);
         }
         return parts.join('\n');
@@ -729,6 +732,13 @@ export class Emitter {
           for (const b of this.stmts(ctx, c.body)) lines.push(indentLines(b, '  '));
         }
         return `switch (${this.loose(ctx, s.disc)}) {\n${lines.map((l) => indentLines(l, '  ')).join('\n')}\n}`;
+      }
+      case 'TellTarget': {
+        // The body's free names and timeline calls go to the target clip (rt.tellTarget resolves it at run time).
+        const w = this.fresh('t');
+        const inner: Ctx = { ...ctx, scope: w, tellTarget: true };
+        const body = this.stmtsOf(inner, s.body);
+        return `{\n${[`const ${w} = rt.tellTarget(${ctx.scope}, ${this.expr(ctx, s.target)});`, ...body].map((l) => indentLines(l, '  ')).join('\n')}\n}`;
       }
       case 'With': {
         const w = this.fresh('w');
@@ -913,6 +923,7 @@ export function walkStmts(body: readonly Stmt[], visit: (e: Expr) => void): void
       case 'Try': s.block.forEach(st); s.handler?.forEach(st); s.finalizer?.forEach(st); break;
       case 'Switch': ex(s.disc); s.cases.forEach((c) => { ex(c.test); c.body.forEach(st); }); break;
       case 'With': ex(s.object); st(s.body); break;
+      case 'TellTarget': ex(s.target); st(s.body); break;
       case 'Labeled': st(s.body); break;
       default: break;
     }
