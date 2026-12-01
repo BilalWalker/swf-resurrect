@@ -1,6 +1,7 @@
-// flash.geom.Point, Rectangle and ColorTransform (template/avm1/geom.ts), from Ruffle's point, rectangle and color_transform tests.
+// flash.geom.Point, Rectangle, Matrix and ColorTransform (template/avm1/geom.ts), from Ruffle's point, rectangle, matrix
+// and color_transform tests.
 import { describe, expect, it } from 'vitest';
-import { buildColorTransform, buildPoint, buildRectangle } from '../../template/avm1/geom';
+import { buildColorTransform, buildMatrix, buildPoint, buildRectangle } from '../../template/avm1/geom';
 import { Avm1Values } from '../../template/avm1/values';
 import type { Avm1Object } from '../../template/avm1/types';
 
@@ -84,5 +85,30 @@ describe('flash.geom.Rectangle (rectangle)', () => {
     const keys: string[] = [];
     for (const k of Object.keys(R())) keys.push(k);
     expect(keys.reverse()).toEqual(['x', 'y', 'width', 'height']);
+  });
+});
+
+describe('flash.geom.Matrix (matrix)', () => {
+  const M = buildMatrix(v, Point, () => Math);
+  const mk = (...a: unknown[]): Avm1Object => Reflect.construct(M as unknown as new (...x: unknown[]) => Avm1Object, a);
+  it('constructs, concats with and without skew, inverts, and transforms points', () => {
+    expect(str(mk())).toBe('(a=1, b=0, c=0, d=1, tx=0, ty=0)');
+    expect(str(mk(1))).toBe('(a=1, b=undefined, c=undefined, d=undefined, tx=undefined, ty=undefined)');
+    const m = mk(11, 13, 17, 19, 23, 29);
+    call(m, 'concat', mk(3, 5, 0, 5, 0, 5));
+    expect(str(m)).toBe('(a=33, b=120, c=51, d=180, tx=69, ty=265)');
+    const n = mk(2, 0, 0, 3, 5, 7);
+    call(n, 'concat', mk(11, 0, 0, 13, '17', '19'));
+    expect(str(n)).toBe('(a=22, b=0, c=0, d=39, tx=5517, ty=9119)');
+    const i = mk(2, 3, 5, 7, 9, 11);
+    call(i, 'invert');
+    expect(str(i)).toBe('(a=-7, b=3, c=5, d=-2, tx=8, ty=-5)');
+    const singular = mk(1, 2, 2, 4, 8, 16);
+    call(singular, 'invert');
+    expect(str(singular)).toBe('(a=1, b=0, c=0, d=1, tx=0, ty=0)');
+    expect(str(call(mk(2, 3, 5, 7, '11', '13'), 'transformPoint', P(1, 1)))).toBe('(x=711, y=1013)');
+    const g = mk();
+    call(g, 'createGradientBox', 200, 300);
+    expect(str(g)).toBe('(a=0.1220703125, b=0, c=0, d=0.18310546875, tx=100, ty=150)');
   });
 });

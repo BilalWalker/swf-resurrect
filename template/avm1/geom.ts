@@ -497,3 +497,175 @@ export function buildRectangle(v: Avm1Values, Point: Avm1Object, mathOf: () => u
   });
   return Rect;
 }
+
+/**
+ * flash.geom.Matrix (matrix). Flash's Matrix is ActionScript too; this follows that code read for read, as Ruffle's
+ * matrix test shows: the AVM1 + where the code adds (so string fields join), AVM1 == against 0 for the skew tests,
+ * arguments of an inner call read last to first, and identity, concat, rotate, scale, createBox, deltaTransformPoint
+ * and Math looked up when used. The prototype's methods are enumerable.
+ */
+export function buildMatrix(v: Avm1Values, Point: Avm1Object, mathOf: () => unknown): Avm1Object {
+  const num = (x: unknown): number => v.toNumber(x);
+  const nonZero = (x: unknown): boolean => !v.eq(x, 0);
+  const method = (o: unknown, name: string, ...args: unknown[]): unknown => {
+    const f = get(o, name);
+    return typeof f === 'function' ? (f as (...a: unknown[]) => unknown).apply(o, args) : undefined;
+  };
+  const set = (o: unknown, key: string, value: unknown): void => {
+    if ((typeof o === 'object' || typeof o === 'function') && o !== null) Reflect.set(o as object, key, value);
+  };
+  const proto: Avm1Object = {};
+  const Matrix = function (this: Avm1Object, ...args: unknown[]): void {
+    if (args.length === 0) {
+      method(this, 'identity');
+      return;
+    }
+    this['a'] = args[0];
+    this['b'] = args[1];
+    this['c'] = args[2];
+    this['d'] = args[3];
+    this['tx'] = args[4];
+    this['ty'] = args[5];
+  } as unknown as Avm1Object;
+  Matrix['prototype'] = proto;
+  Object.defineProperty(proto, 'constructor', { value: Matrix, writable: true, configurable: true, enumerable: false });
+  const make = (...args: unknown[]): Avm1Object => Reflect.construct(Matrix as unknown as new (...a: unknown[]) => Avm1Object, args);
+  const makePoint = (x: unknown, y: unknown): Avm1Object => Reflect.construct(Point as unknown as new (...a: unknown[]) => Avm1Object, [x, y]);
+  const fn = (name: string, f: (this: unknown, ...a: unknown[]) => unknown): void => {
+    Object.defineProperty(proto, name, { value: f, writable: true, configurable: true, enumerable: true });
+  };
+  const mul = (a: unknown, b: unknown): number => num(a) * num(b);
+
+  // Made in this order, so for..in (newest first) lists toString, transformPoint ... invert, concat.
+  // concat(m): this then m; the skew terms only when this.b, this.c, m.b or m.c is not 0 (matrix: "concat").
+  fn('concat', function (m) {
+    let a: unknown = mul(get(this, 'a'), get(m, 'a'));
+    let d: unknown = mul(get(this, 'd'), get(m, 'd'));
+    let b: unknown = 0;
+    let c: unknown = 0;
+    let tx: unknown = v.add(mul(get(this, 'tx'), get(m, 'a')), get(m, 'tx'));
+    let ty: unknown = v.add(mul(get(this, 'ty'), get(m, 'd')), get(m, 'ty'));
+    if (nonZero(get(this, 'b')) || nonZero(get(this, 'c')) || nonZero(get(m, 'b')) || nonZero(get(m, 'c'))) {
+      a = v.add(a, mul(get(this, 'b'), get(m, 'c')));
+      d = v.add(d, mul(get(this, 'c'), get(m, 'b')));
+      const b1 = mul(get(this, 'a'), get(m, 'b'));
+      b = v.add(b, b1 + mul(get(this, 'b'), get(m, 'd')));
+      const c1 = mul(get(this, 'c'), get(m, 'a'));
+      c = v.add(c, c1 + mul(get(this, 'd'), get(m, 'c')));
+      tx = v.add(tx, mul(get(this, 'ty'), get(m, 'c')));
+      ty = v.add(ty, mul(get(this, 'tx'), get(m, 'b')));
+    }
+    set(this, 'a', a);
+    set(this, 'b', b);
+    set(this, 'c', c);
+    set(this, 'd', d);
+    set(this, 'tx', tx);
+    set(this, 'ty', ty);
+    return undefined;
+  });
+  // invert: without skew 1/a and 1/d; with skew through the determinant (0 gives identity()) and the translation
+  // through deltaTransformPoint (matrix: "invert").
+  fn('invert', function () {
+    if (!nonZero(get(this, 'b')) && !nonZero(get(this, 'c'))) {
+      set(this, 'a', 1 / num(get(this, 'a')));
+      set(this, 'd', 1 / num(get(this, 'd')));
+      set(this, 'c', 0);
+      set(this, 'b', 0);
+      set(this, 'tx', -num(get(this, 'a')) * num(get(this, 'tx')));
+      set(this, 'ty', -num(get(this, 'd')) * num(get(this, 'ty')));
+      return undefined;
+    }
+    const a = get(this, 'a');
+    const b = get(this, 'b');
+    const c = get(this, 'c');
+    const d = get(this, 'd');
+    let det = mul(a, d) - mul(b, c);
+    if (v.eq(det, 0)) {
+      method(this, 'identity');
+      return undefined;
+    }
+    det = 1 / det;
+    set(this, 'a', num(d) * det);
+    set(this, 'b', -num(b) * det);
+    set(this, 'c', -num(c) * det);
+    set(this, 'd', num(a) * det);
+    const ty = get(this, 'ty');
+    const p = method(this, 'deltaTransformPoint', makePoint(get(this, 'tx'), ty));
+    set(this, 'tx', -num(get(p, 'x')));
+    set(this, 'ty', -num(get(p, 'y')));
+    return undefined;
+  });
+  // createBox(sx, sy, rotation, tx, ty): identity, rotate, scale, then tx and ty (0 when not given).
+  fn('createBox', function (...args) {
+    method(this, 'identity');
+    method(this, 'rotate', args[2]);
+    method(this, 'scale', args[0], args[1]);
+    set(this, 'tx', args.length > 3 ? args[3] : 0);
+    set(this, 'ty', args.length > 4 ? args[4] : 0);
+    return undefined;
+  });
+  // createGradientBox(w, h, rotation, tx, ty) is createBox(w / 1638.4, h / 1638.4, rotation, tx + w / 2, ty + h / 2),
+  // rotation, tx and ty 0 when not given (matrix: "createGradientBox ... with valueOf" shows the reading order).
+  fn('createGradientBox', function (...args) {
+    const [w, h] = args;
+    const rot = args.length > 2 ? args[2] : 0;
+    const tx = args.length > 3 ? args[3] : 0;
+    const ty = args.length > 4 ? args[4] : 0;
+    const ny = v.add(ty, num(h) / 2);
+    const nx = v.add(tx, num(w) / 2);
+    const sy = num(h) / 1638.4;
+    const sx = num(w) / 1638.4;
+    method(this, 'createBox', sx, sy, rot, nx, ny);
+    return undefined;
+  });
+  fn('clone', function () {
+    const ty = get(this, 'ty');
+    const tx = get(this, 'tx');
+    const d = get(this, 'd');
+    const c = get(this, 'c');
+    const b = get(this, 'b');
+    return make(get(this, 'a'), b, c, d, tx, ty);
+  });
+  // identity: a = d = 1, b = c = 0, tx = ty = 0, which sets d, a, c, b, ty, tx in that order.
+  fn('identity', function () {
+    set(this, 'd', 1);
+    set(this, 'a', 1);
+    set(this, 'c', 0);
+    set(this, 'b', 0);
+    set(this, 'ty', 0);
+    set(this, 'tx', 0);
+    return undefined;
+  });
+  fn('rotate', function (angle) {
+    const M = mathOf();
+    const cos = method(M, 'cos', angle);
+    const sin = method(M, 'sin', angle);
+    method(this, 'concat', make(cos, sin, -num(sin), cos, 0, 0));
+    return undefined;
+  });
+  // translate: tx += dx, ty += dy with the AVM1 + (matrix: string arguments join).
+  fn('translate', function (dx, dy) {
+    set(this, 'tx', v.add(get(this, 'tx'), dx));
+    set(this, 'ty', v.add(get(this, 'ty'), dy));
+    return undefined;
+  });
+  fn('scale', function (sx, sy) {
+    method(this, 'concat', make(sx, 0, 0, sy, 0, 0));
+    return undefined;
+  });
+  fn('deltaTransformPoint', function (p) {
+    const y = v.add(mul(get(this, 'd'), get(p, 'y')), mul(get(this, 'b'), get(p, 'x')));
+    const x = v.add(mul(get(this, 'a'), get(p, 'x')), mul(get(this, 'c'), get(p, 'y')));
+    return makePoint(x, y);
+  });
+  fn('transformPoint', function (p) {
+    const y = v.add(v.add(mul(get(this, 'd'), get(p, 'y')), mul(get(this, 'b'), get(p, 'x'))), get(this, 'ty'));
+    const x = v.add(v.add(mul(get(this, 'a'), get(p, 'x')), mul(get(this, 'c'), get(p, 'y'))), get(this, 'tx'));
+    return makePoint(x, y);
+  });
+  fn('toString', function () {
+    const parts = ['a', 'b', 'c', 'd', 'tx', 'ty'].map((k) => `${k}=${v.toString(get(this, k))}`);
+    return `(${parts.join(', ')})`;
+  });
+  return Matrix;
+}

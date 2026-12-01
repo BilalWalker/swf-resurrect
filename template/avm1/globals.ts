@@ -8,7 +8,7 @@ import { scheduleInterval, timerNow, timerQueue, type ScheduledTimer } from '../
 import type { Avm1Engine, Avm1Record } from './engine';
 import { scopeInfo } from './scope';
 import type { Avm1Object } from './types';
-import { buildColorTransform, buildPoint, buildRectangle } from './geom';
+import { buildColorTransform, buildMatrix, buildPoint, buildRectangle } from './geom';
 import { setPropFlags } from './propFlags';
 import { unwatchProperty, watchProperty } from './watch';
 import { buildXml } from './xml';
@@ -668,9 +668,14 @@ export function buildGlobals(e: Avm1Engine): { global: Avm1Object; state: Global
   ErrorCtor['prototype'] = errorProto;
   def('Error', ErrorCtor);
   for (const name of ['System', 'Selection', 'Accessibility']) def(name, stubObject(name));
-  // flash.geom.Point, Rectangle and ColorTransform are real (geom.ts); the rest of the flash packages are stubs that report their names.
+  // flash.geom.Point, Rectangle, Matrix and ColorTransform are real (geom.ts); the rest of the flash packages are stubs that report their names.
   const PointCtor = buildPoint(v, () => g['Math']);
-  const geom = { Point: PointCtor, Rectangle: buildRectangle(v, PointCtor, () => g['Math']), ColorTransform: buildColorTransform(v) };
+  const geom = {
+    Point: PointCtor,
+    Rectangle: buildRectangle(v, PointCtor, () => g['Math']),
+    Matrix: buildMatrix(v, PointCtor, () => g['Math']),
+    ColorTransform: buildColorTransform(v),
+  };
   def('flash', packageObject('flash', { geom: packageObject('flash.geom', geom) }));
 
   const state: GlobalState = {
