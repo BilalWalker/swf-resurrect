@@ -434,3 +434,16 @@ describe('createEmptyMovieClip depth (create_empty_movie_clip)', () => {
     expect(t.lines).toEqual(['0', 'false']);
   });
 });
+
+
+describe('root load event (root_onload)', () => {
+  it('an onLoad that frame 1 sets on the root runs after that frame', () => {
+    const t = run(sceneOf(sprite([[]])), [
+      frameUnit('f1', 'root', 1, (self, s, rt) => {
+        self.onLoad = rt.fn(self, s, () => s.trace('root onLoad'));
+        s.trace('frame 1');
+      }),
+    ]);
+    expect(t.lines).toEqual(['frame 1', 'root onLoad']);
+  });
+});

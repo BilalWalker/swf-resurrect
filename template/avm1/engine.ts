@@ -461,6 +461,9 @@ export class Avm1Engine {
     this.queueFrame(this.root, this.root.lastFrame);
     for (const c of this.avmChildren(this.root.display)) this.instantiate(c, {});
     this.root.known = this.avmChildren(this.root.display);
+    // The root gets its load event too, after its first frame's script and the tree that frame built, so an onLoad
+    // set by frame 1 runs (root_onload).
+    this.queueClipEvent(this.root, 'load');
   }
 
   /**
