@@ -2,13 +2,15 @@
 //   node --import tsx src/verify/edge/replayRunner.ts <projectDir> <planJson> <resultJson>
 // Everything the Player needs is imported from the Emitted_Project so Player and
 // translated classes share one Shim instance. The result goes to a file, never stdout.
+// An ActionScript 1/2 project (one with src/avm1/index.ts) is started the way its src/main.ts starts it: the scripts
+// are registered before the Player is built and startAvm1 runs after; its trace lines are split as AVM1 writes them.
 
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { ShapeBounds } from '../../../template/runtime/backend';
 import type { ReplayPlan } from '../core/replayPlan';
-import { formatTraceCall, splitTraceLines } from '../core/traceFormat';
+import { formatTraceCall, splitTraceLines, traceCallLines } from '../core/traceFormat';
 import { FakeBackend } from './fakeBackend';
 
 /** A release over another target than the press: explains a missing `click` (Requirement 14.20). */
@@ -66,6 +68,10 @@ async function main(): Promise<void> {
       load('shim/events.ts'),
     ]);
     setTraceSink = traceMod.setTraceSink;
+    // ActionScript 1/2: the generated registration module and the runtime registry, both from the project.
+    const avm1 = existsSync(resolve(projectDir, 'src/avm1/index.ts'))
+      ? { index: await load('src/avm1/index.ts'), registry: await load('avm1/registry.ts') }
+      : null;
     // One child process per Replay, but clear the sink anyway so nothing raised while importing is attributed to this run.
     const take = internalMod.takeNamedLimits as () => NonNullable<ReplayRunnerResult['namedLimits']>;
     takeLimits = take;
@@ -89,9 +95,12 @@ async function main(): Promise<void> {
 
     // The sink is installed before the Player: its constructor runs the frame-1 scripts.
     traceMod.setTraceSink((...args: unknown[]) => {
-      for (const t of splitTraceLines(formatTraceCall(args))) lines.push({ tick, text: t });
+      const split = avm1 === null ? splitTraceLines(formatTraceCall(args)) : traceCallLines(args);
+      for (const t of split) lines.push({ tick, text: t });
     });
 
+    // The order of an ActionScript 1/2 project's src/main.ts: register the scripts, build the Player, start AVM1.
+    avm1?.index.registerAvm1Scripts();
     const clock = new clockMod.ManualClock();
     const player = new playerMod.Player({
       scene: loaded.scene,
@@ -105,6 +114,7 @@ async function main(): Promise<void> {
         caughtErrors.push({ tick, site: c.site, message: c.message });
       },
     });
+    avm1?.registry.startAvm1(player, { swfVersion: avm1.index.avm1SwfVersion, exports: avm1.index.avm1Exports });
 
     for (tick = 0; tick < plan.tickCount; tick++) {
       if (tick === 0) internalMod.exitFrame(player.root);

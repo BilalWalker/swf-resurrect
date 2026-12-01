@@ -103,7 +103,10 @@ ActionScript 1/2 files (the AVM1 path):
 - A known difference of a translated script (a call that leaves the movie such as `getURL` or `fscommand`, a clip
   target given as an expression, SWF version 6 or earlier) is an `avm1-limit` entry in `unsupported-features.json`, a
   Named_Limit, not a gap. In `translation-report.json` the classes are the units (`className` is the unit id).
-- `--verify` is not run for an ActionScript 1/2 file yet; the run warns and goes on.
+- `--verify` runs as for ActionScript 3: the Timeline_Only frames of the project (drawn with no script run, as FFDec
+  draws the original) give Overall_Match, and with a reference folder the Replay starts the project as its
+  `src/main.ts` does (scripts registered, then `startAvm1`) and compares the trace, each `trace` call giving its
+  text and a newline. An upload has no reference folder, so its trace is `not-compared` (`no-reference-trace`).
 
 Recovered runs:
 

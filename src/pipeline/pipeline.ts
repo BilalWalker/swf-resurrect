@@ -157,7 +157,7 @@ async function invalidNamesOf(path: string): Promise<number | null> {
   }
 }
 
-/** Qualified names of the exported classes whose source still holds a `§§push` or `§§pop` token. */
+/** Qualified names of the exported classes whose source still holds a `Â§Â§push` or `Â§Â§pop` token. */
 async function classesWithSourceSignals(scriptsDir: unknown): Promise<string[]> {
   if (typeof scriptsDir !== 'string') return [];
   try {
@@ -429,6 +429,38 @@ export function verifyLines(summary: VerifySummary): string[] {
   return lines;
 }
 
+/**
+ * The Verify request of a run, the same for both script paths: the file FFDec renders the reference frames from, the
+ * emitted project, its scene, the unsupported list and the Translation_Report, and the sample's reference folder
+ * (`<sample>/reference` when it exists, or the one named by --reference-dir).
+ */
+function verifyRequestOf(
+  args: PipelineArgs,
+  convertPath: string,
+  projectDir: string,
+  scene: ConvertedArtifact['scene'],
+  unsupported: readonly UnsupportedFeatureEntry[],
+  translationReport: VerifyRequest['translationReport'],
+  verify: { frames?: number },
+): VerifyRequest {
+  const swfDir = dirname(resolve(args.swfPath));
+  const defaultReferenceDir = join(swfDir, 'reference');
+  const referenceDir = args.referenceDir == null ? defaultReferenceDir : resolve(args.referenceDir);
+  const req: VerifyRequest = {
+    swfPath: convertPath,
+    jarPath: args.ffdecJarPath,
+    outputDir: projectDir,
+    projectDir,
+    scene,
+    unsupported,
+    translationReport,
+    sampleName: basename(swfDir),
+    referenceDir: args.referenceDir == null && !existsSync(referenceDir) ? null : referenceDir,
+  };
+  if (verify.frames !== undefined) req.frames = verify.frames;
+  return req;
+}
+
 /** Runs the three stages. Exit codes: 0 success, 1 stage failure, 2 usage or path error. */
 export async function runPipeline(args: PipelineArgs, stages: PipelineStages, io: PipelineIo): Promise<number> {
   const runLimits = args.limits ?? defaultLimits();
@@ -565,7 +597,7 @@ export async function runPipeline(args: PipelineArgs, stages: PipelineStages, io
       if (facts.abcClassCount !== null) facts.source.ffdec = ['abcClassCount'];
     }
     io.out('[unpack] ok\n');
-    // D-B7: after Unpack of the recovered copy, a class whose source still holds §§push or §§pop is unrecoverable.
+    // D-B7: after Unpack of the recovered copy, a class whose source still holds Â§Â§push or Â§Â§pop is unrecoverable.
     if (recovery !== null && recoveredPath !== null && obfuscated !== null) {
       const names = await classesWithSourceSignals((unpacked as Partial<UnpackResult>).scriptsDir);
       unrecoverable = unrecoverableEntries(names);
@@ -617,7 +649,14 @@ export async function runPipeline(args: PipelineArgs, stages: PipelineStages, io
       gate = await guard.runStage('gate', async () => emitted.gate ?? (await stages.typeCheck(emitted.outputDir, emitted.files)));
       if (gate.errors.length === 0) io.out('[typecheck] ok (0 errors)\n');
       else io.err(`[typecheck] ${gate.errors.length} errors: ${errorsPerFile(gate)}\n`);
-      if (args.verify !== undefined) io.err('warn [verify]: --verify is not run for an ActionScript 1/2 file yet\n');
+      if (args.verify !== undefined && stages.verify !== undefined) {
+        // Verify as for ActionScript 3: Timeline_Only frames against FFDec's, and a Replay when a reference trace exists.
+        stage = 'verify';
+        const req = verifyRequestOf(args, convertPath, result.outputDir, convertedArtifact.scene, unsupported, avm1Report(t, gate), args.verify);
+        const verifyStage = stages.verify;
+        const summary = await guard.runStage('verify', () => verifyStage(req));
+        for (const line of verifyLines(summary)) io.out(`${line}\n`);
+      }
     } else {
     // ActionScript 3 path, unchanged (left at its old indent so the AVM1 branch does not show as a change to it).
     translated = await guard.runStage('translate', () => stages.translate(unpacked, convertedArtifact, childNamesByClass(convertedArtifact.scene)));
@@ -693,21 +732,8 @@ export async function runPipeline(args: PipelineArgs, stages: PipelineStages, io
 
     if (args.verify !== undefined && stages.verify !== undefined) {
       stage = 'verify';
-      const swfDir = dirname(resolve(args.swfPath));
-      const defaultReferenceDir = join(swfDir, 'reference');
-      const referenceDir = args.referenceDir == null ? defaultReferenceDir : resolve(args.referenceDir);
-      const req: VerifyRequest = {
-        swfPath: convertPath,
-        jarPath: args.ffdecJarPath,
-        outputDir: result.outputDir,
-        projectDir: result.outputDir,
-        scene: artifact.scene,
-        unsupported,
-        translationReport: reportOf(translated, overridden, gate, omissions, loose, classPaths, problems, handwritten),
-        sampleName: basename(swfDir),
-        referenceDir: args.referenceDir == null && !existsSync(referenceDir) ? null : referenceDir,
-      };
-      if (args.verify.frames !== undefined) req.frames = args.verify.frames;
+      const report = reportOf(translated, overridden, gate, omissions, loose, classPaths, problems, handwritten);
+      const req = verifyRequestOf(args, convertPath, result.outputDir, artifact.scene, unsupported, report, args.verify);
       const verifyStage = stages.verify;
       const summary = await guard.runStage('verify', () => verifyStage(req));
       for (const line of verifyLines(summary)) io.out(`${line}\n`);

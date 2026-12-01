@@ -172,8 +172,8 @@ AS2 classes with `extends`). Measured on all 727 Ruffle avm1 tests that have a r
 not run (two are ActionScript 3 files, one times out). Not yet: `tellTarget`, `eval` of a
 computed path, text fields (`createTextField`, `TextFormat`), sound, `loadMovie` and
 `MovieClipLoader`, `XML`, `NetConnection`, `BitmapData` and the `flash.*` classes, and the
-property flags of `ASSetPropFlags`; each is reported by name. `--verify` does not run for an
-ActionScript 1/2 file yet.
+property flags of `ASSetPropFlags`; each is reported by name. `--verify` compares the frames
+as for ActionScript 3 (drawn without scripts, as FFDec draws them).
 
 The samples under `samples/` each have a `PROVENANCE.md` with their source, licence and
 checksum.
