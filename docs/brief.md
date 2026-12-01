@@ -91,7 +91,9 @@ phone.
 
 ## Scope decisions (fixed)
 
-- ActionScript 3 only. No AS1/AS2.
+- ActionScript 3 first. (Amended 2026-12-01: ActionScript 1/2 files now
+  take a second, partial path, AVM1, with its own measured score; see the
+  README.)
 - PixiJS for rendering, not plain Canvas.
 - Deterministic transpile first, LLM second.
 - Hosted demo is gallery-first: pre-converted samples always work;

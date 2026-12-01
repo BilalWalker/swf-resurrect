@@ -1,7 +1,8 @@
 # SWF Resurrect web app
 
-A local web UI for the pipeline: drop in an ActionScript 3 `.swf` (or pick
-a sample), watch the stages run, then compare the original (Ruffle) with
+A local web UI for the pipeline: drop in a Flash `.swf` (ActionScript 3;
+ActionScript 1 and 2 in part) or a `.zip` of one with the files it loads,
+or pick a sample; watch the stages run, then compare the original (Ruffle) with
 the converted project side by side, read the fidelity report, browse the
 generated TypeScript and download the project as a zip.
 

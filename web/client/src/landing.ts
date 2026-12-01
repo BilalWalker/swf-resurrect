@@ -430,7 +430,7 @@ export async function renderLanding(main: HTMLElement, deps: LandingDeps): Promi
       h(
         'div',
         {},
-        h('p', { class: 'eyebrow' }, 'ActionScript 3 ', h('span', { 'aria-hidden': 'true' }, '→'), h('span', { class: 'sr-only' }, 'to'), ' TypeScript'),
+        h('p', { class: 'eyebrow' }, 'ActionScript ', h('span', { 'aria-hidden': 'true' }, '→'), h('span', { class: 'sr-only' }, 'to'), ' TypeScript'),
         h('h1', { id: 'hero-title' }, 'Raise Dead Flash ', h('em', {}, 'as Code')),
         h(
           'p',

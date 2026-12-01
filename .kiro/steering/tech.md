@@ -12,7 +12,7 @@ Status: unpack, convert, translate, emit and verify are built; UI and hosting ar
 - Tests: property-based (e.g. fast-check) plus unit tests.
 
 ## Pipeline
-`unpack (FFDec) -> convert (SVG/PNG/audio/timeline JSON) -> translate (AS3 -> TS; for an ActionScript 1/2 file, each script -> a TS function for template/avm1) -> emit (Vite+Pixi project)`, then the in-process type-check gate on the emitted files. `verify` (FFDec Reference_Frames vs the output rendered in headless Chromium) runs with `--verify` (not yet for an ActionScript 1/2 file) and writes `fidelity-report.json` and `fidelity-report.html`; the web app and hosting are planned.
+`unpack (FFDec) -> convert (SVG/PNG/audio/timeline JSON) -> translate (AS3 -> TS; for an ActionScript 1/2 file, each script -> a TS function for template/avm1) -> emit (Vite+Pixi project)`, then the in-process type-check gate on the emitted files. `verify` (FFDec Reference_Frames vs the output rendered in headless Chromium) runs with `--verify` (for an ActionScript 1/2 file too) and writes `fidelity-report.json` and `fidelity-report.html`; the web app and hosting are planned.
 
 Outputs next to the project: `unsupported-features.json` and `translation-report.json`. Type errors are reported, not fatal.
 
