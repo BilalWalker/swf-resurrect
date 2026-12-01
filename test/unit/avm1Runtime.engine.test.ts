@@ -389,3 +389,17 @@ describe('delete results', () => {
     expect(t.lines).toEqual(['true,false,false,true,false']);
   });
 });
+
+describe('Array constructor', () => {
+  it('Array(n) makes n slots; a length JavaScript cannot hold gives an empty array, not an error (global_array)', () => {
+    const t = run(sceneOf(sprite([[]])), [
+      frameUnit('f1', 'root', 1, (_self, s) => {
+        s.trace(s.Array(3).length);
+        s.trace(s.Array(-1).length);
+        s.trace(s.Array(1.5).length);
+        s.trace(s.Array('a', 'b').length);
+      }),
+    ]);
+    expect(t.lines).toEqual(['3', '0', '0', '2']);
+  });
+});

@@ -393,8 +393,15 @@ export function buildGlobals(e: Avm1Engine): { global: Avm1Object; state: Global
   });
   def('Object', ObjectCtor);
 
+  // Array(n) with one number is n empty slots. A length JavaScript cannot hold (negative or fractional) gives an empty
+  // array instead of an error: AVM1 keeps such a length as given (array_constructor: new Array(-1) has length -1),
+  // which a JavaScript array cannot, so only its printing as "" matches (global_array).
   const ArrayCtor = function (...args: unknown[]): unknown[] {
-    return args.length === 1 && typeof args[0] === 'number' ? new Array<unknown>(args[0]) : args.slice();
+    if (args.length === 1 && typeof args[0] === 'number') {
+      const n = args[0];
+      return Number.isInteger(n) && n >= 0 && n <= 0xffffffff ? new Array<unknown>(n) : [];
+    }
+    return args.slice();
   } as unknown as Avm1Object;
   ArrayCtor['prototype'] = Array.prototype;
   for (const [k, n] of Object.entries({ CASEINSENSITIVE: 1, DESCENDING: 2, UNIQUESORT: 4, RETURNINDEXEDARRAY: 8, NUMERIC: 16 })) hidden(ArrayCtor, k, n);

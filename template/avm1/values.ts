@@ -137,7 +137,11 @@ export class Avm1Values {
           return this.toString(ts.call(v));
         }
         if (Array.isArray(v) && (v as { toString: unknown }).toString === Array.prototype.toString) {
-          return v.map((e) => this.toString(e)).join(',');
+          // Every index up to length, a hole as undefined and never read from a prototype (global_array: new Array(10)
+          // prints "undefined" ten times; array_prototyping: Array.prototype[0] does not fill a hole).
+          const parts: string[] = [];
+          for (let i = 0; i < v.length; i++) parts.push(this.toString(Object.prototype.hasOwnProperty.call(v, i) ? (v as unknown[])[i] : undefined));
+          return parts.join(',');
         }
         const ts = (v as { toString?: unknown }).toString;
         if (typeof ts === 'function') {

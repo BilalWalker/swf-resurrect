@@ -145,3 +145,13 @@ describe('objects with no toString (issue_768, object_function, global_is_bare)'
     expect(v7.toString({})).toBe('[object Object]');
   });
 });
+
+describe('arrays as strings (global_array, array_prototyping)', () => {
+  it('print every index up to length, a hole as undefined, never read from the prototype', () => {
+    expect(v7.toString(new Array(3))).toBe('undefined,undefined,undefined');
+    expect(v7.toString(Object.assign(new Array(2), { 1: 'x' }))).toBe('undefined,x');
+    const holed = new Array(1);
+    Object.setPrototypeOf(holed, Object.assign(Object.create(Array.prototype) as object, { 0: 'a' }));
+    expect(v7.toString(holed)).toBe('undefined');
+  });
+});
