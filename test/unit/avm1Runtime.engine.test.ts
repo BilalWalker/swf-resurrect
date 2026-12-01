@@ -521,3 +521,14 @@ describe('__proto__ set to undefined (equals2_swf7)', () => {
     expect(t.lines).toEqual(['true', 'null']);
   });
 });
+
+describe('rt.strictEq (strictly_equals)', () => {
+  it("is JavaScript's === except that two NaN numbers are equal", () => {
+    const t = run(sceneOf(sprite([[]])), [
+      frameUnit('f1', 'root', 1, (_self, s, rt) => {
+        s.trace([rt.strictEq(NaN, NaN), rt.strictEq(1, '1'), rt.strictEq(null, undefined), rt.strictEq('a', 'a')].join(','));
+      }),
+    ]);
+    expect(t.lines).toEqual(['true,false,false,true']);
+  });
+});

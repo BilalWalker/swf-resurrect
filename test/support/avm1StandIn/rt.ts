@@ -21,6 +21,7 @@ export interface Avm1Runtime {
   withScope(s: Avm1Scope, obj: any): Avm1Scope;
   add(a: any, b: any): any;
   eq(a: any, b: any): boolean;
+  strictEq(a: any, b: any): boolean;
   lt(a: any, b: any): boolean | undefined;
   toNumber(v: any): number;
   toString(v: any): string;
@@ -93,6 +94,7 @@ export function makeRt(): Avm1Runtime {
     },
     add: (a, b) => a + b,
     eq: (a, b) => a == b,
+    strictEq: (a, b) => a === b,
     lt: (a, b) => {
       const r = a < b;
       return !r && (Number.isNaN(Number(a)) || Number.isNaN(Number(b))) && !(typeof a === 'string' && typeof b === 'string') ? undefined : r;

@@ -144,6 +144,8 @@ export function makeRuntime(e: Avm1Engine): Avm1Runtime {
     },
     add: (a, b) => v.add(a, b),
     eq: (a, b) => v.eq(a, b),
+    // strictly_equals, strictequals_swf6: "NaN === NaN" is true.
+    strictEq: (a, b) => a === b || (typeof a === 'number' && typeof b === 'number' && Number.isNaN(a) && Number.isNaN(b)),
     lt: (a, b) => v.lt(a, b),
     toNumber: (x) => v.toNumber(x),
     toString: (x) => v.toString(x),

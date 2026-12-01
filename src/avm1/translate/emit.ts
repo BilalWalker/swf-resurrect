@@ -346,8 +346,11 @@ export class Emitter {
         return `rt.eq(${this.expr(ctx, left)}, ${this.expr(ctx, right)})`;
       case '!=':
         return `!rt.eq(${this.expr(ctx, left)}, ${this.expr(ctx, right)})`;
-      case '===': case '!==':
-        return `(${this.loose(ctx, left)} ${op} ${this.loose(ctx, right)})`;
+      // StrictEquals is JavaScript's === except that NaN equals NaN (rt.strictEq; strictly_equals).
+      case '===':
+        return `rt.strictEq(${this.expr(ctx, left)}, ${this.expr(ctx, right)})`;
+      case '!==':
+        return `!rt.strictEq(${this.expr(ctx, left)}, ${this.expr(ctx, right)})`;
       case '<':
         return `rt.lt(${this.expr(ctx, left)}, ${this.expr(ctx, right)})`;
       case '>=':

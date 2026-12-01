@@ -71,6 +71,8 @@ export interface Avm1Runtime {
   /** AVM1 `+` (Add2). */
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   add(a: unknown, b: unknown): any;
+  /** AVM1 `===` (StrictEquals): JavaScript's ===, except that two NaN numbers are equal. */
+  strictEq(a: unknown, b: unknown): boolean;
   /** AVM1 `==` (Equals2). */
   eq(a: unknown, b: unknown): boolean;
   /** AVM1 `<` (Less2): undefined when a side is NaN. */

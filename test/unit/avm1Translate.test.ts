@@ -409,3 +409,9 @@ describe('call(frame) (call)', () => {
     expect(code('call(5);\ncall("clip:label");\n')).toBe('s.call?.(5);\ns.call?.("clip:label");');
   });
 });
+
+describe('strict equality (strictly_equals)', () => {
+  it('goes through rt.strictEq, where NaN equals NaN', () => {
+    expect(code('a = x === y;\nb = x !== 1;\n')).toBe('s.a = rt.strictEq(s.x, s.y);\ns.b = !rt.strictEq(s.x, 1);');
+  });
+});
