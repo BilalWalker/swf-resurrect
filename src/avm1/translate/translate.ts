@@ -38,7 +38,19 @@ function chunked(lines: string[], body: readonly Stmt[]): string[] {
   return [...parts, ...calls];
 }
 
+/**
+ * FFDec writes a script it could not decompile as one throw of a placeholder error (getproperty, init_array_invalid:
+ * `throw new flash.errors.IllegalOperationError("Not decompiled due to error")`; new_method_wrap: `throw new Error("Not
+ * decompiled due to timeout")`). That text is not the script, so the unit is not translated.
+ */
+const NOT_DECOMPILED = /\bthrow\s+new\s+[\w.]+\(\s*"(Not decompiled due to [^"]*)"\s*\)/;
+
 export function translateAvm1Unit(unit: Avm1ScriptUnit, opts: Avm1TranslateOptions): Avm1TranslateResult {
+  const placeholder = NOT_DECOMPILED.exec(unit.source);
+  if (placeholder !== null) {
+    const line = unit.source.slice(0, placeholder.index).split('\n').length;
+    return { ok: false, problems: [{ construct: 'ffdec-not-decompiled', line, text: `FFDec could not decompile this script (${placeholder[1]})` }] };
+  }
   const em = new Emitter();
   let lines: string[];
   try {

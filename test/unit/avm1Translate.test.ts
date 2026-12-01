@@ -380,3 +380,14 @@ describe('object literals are made last to first (enumerate, prototype_enumerate
     expect(code('o = {a: f(), b: g()};')).toBe('s.o = ((...$v: any[]) => ({ b: $v[1], a: $v[0] }))(s.f?.(), s.g?.());');
   });
 });
+
+describe("FFDec's placeholder for a script it could not decompile (getproperty, new_method_wrap)", () => {
+  it('is a named problem, not a translated throw', () => {
+    for (const src of ['throw new flash.errors.IllegalOperationError("Not decompiled due to error");\n', 'trace(1);\nthrow new Error("Not decompiled due to timeout");\n']) {
+      const r = translateAvm1Unit(unit(src), { swfVersion: 8 });
+      expect(r.ok).toBe(false);
+      expect(!r.ok && r.problems[0]?.construct).toBe('ffdec-not-decompiled');
+    }
+    expect(translateAvm1Unit(unit('throw new Error("Not decompiled");\n'), { swfVersion: 8 }).ok).toBe(true);
+  });
+});
