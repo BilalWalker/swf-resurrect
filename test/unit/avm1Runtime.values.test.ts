@@ -127,3 +127,10 @@ describe('SWF 4 operators', () => {
     expect(v7.toString(true)).toBe('true');
   });
 });
+
+describe('strings with trailing whitespace (is_finite)', () => {
+  it('a number followed by whitespace is NaN; leading whitespace is skipped', () => {
+    expect(stringToNumber('  5  ', 8)).toBeNaN();
+    expect(stringToNumber('  5', 8)).toBe(5);
+  });
+});

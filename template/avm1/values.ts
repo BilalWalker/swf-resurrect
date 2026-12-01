@@ -66,7 +66,8 @@ export function stringToNumber(s: string, swfVersion: number): number {
     const v = parseInt(t.replace(/^[-+]/, ''), 16);
     return neg ? -v : v;
   }
-  if (!/^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(t.trimEnd())) return NaN;
+  // Trailing whitespace is not skipped (is_finite: isFinite("  5  ") is false).
+  if (!/^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(t)) return NaN;
   return Number(t);
 }
 
