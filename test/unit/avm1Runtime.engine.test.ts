@@ -420,3 +420,17 @@ describe('uncaught exceptions (uncaught_exception, uncaught_exception_bubbled)',
     expect(u.lines).toEqual([]);
   });
 });
+
+describe('createEmptyMovieClip depth (create_empty_movie_clip)', () => {
+  it('reads the depth as a 32-bit integer: 4294967296 is depth 0 and replaces the clip there', () => {
+    const t = run(sceneOf(sprite([[]])), [
+      frameUnit('f1', 'root', 1, (self, s) => {
+        const a = self.createEmptyMovieClip('a', 0);
+        const b = self.createEmptyMovieClip('b', 4294967296);
+        s.trace(String(b.getDepth()));
+        s.trace(String(s.a === a));
+      }),
+    ]);
+    expect(t.lines).toEqual(['0', 'false']);
+  });
+});

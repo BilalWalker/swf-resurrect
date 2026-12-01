@@ -277,9 +277,10 @@ export function buildPrototypes(e: Avm1Engine): Prototypes {
     createEmptyMovieClip(this: unknown, name: unknown, depth: unknown) {
       const r = clipOf(this);
       if (r === undefined) return undefined;
-      const d = v.toNumber(depth);
-      if (!Number.isFinite(d) || d < MIN_DEPTH || d > MAX_DEPTH) return undefined;
-      return e.placeEmptyClip(r, v.toString(name), Math.trunc(d))?.obj;
+      // The depth is read as a 32-bit integer and wraps (create_empty_movie_clip: depth 4294967296 is depth 0 and
+      // replaces the clip there).
+      const d = v.toNumber(depth) | 0;
+      return e.placeEmptyClip(r, v.toString(name), d)?.obj;
     },
     // duplicate_movie_clip: the method takes (name, depth, init); the global function takes (target, name, depth) with
     // the compiler's 16384 added to the depth. The copy keeps the matrix and the clip events, not the variables or the
