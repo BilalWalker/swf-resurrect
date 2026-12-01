@@ -376,3 +376,16 @@ describe('for..in order (rt.keys)', () => {
     expect(t.lines).toEqual(['d a b e c']);
   });
 });
+
+describe('delete results', () => {
+  it('deleting a name that is not there gives false, on an object and through the scope (object_properties, delete2)', () => {
+    const t = run(sceneOf(sprite([[]])), [
+      frameUnit('f1', 'root', 1, (_self, s, rt) => {
+        const o: any = { a: 1 };
+        s.b = 2;
+        s.trace([rt.del(o, 'a'), rt.del(o, 'a'), rt.del(o, 'x'), rt.del(s, 'b'), rt.del(s, 'b')].join(','));
+      }),
+    ]);
+    expect(t.lines).toEqual(['true,false,false,true,false']);
+  });
+});

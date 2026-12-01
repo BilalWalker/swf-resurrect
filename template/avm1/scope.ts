@@ -79,9 +79,10 @@ export function makeScope(target: Avm1Object, global: Avm1Object, withs: readonl
       if (typeof name === 'symbol') return false;
       for (const o of chain) {
         const k = keyIn(o, name, fold);
-        if (k !== undefined) return delete (o as Avm1Object)[k];
+        if (k !== undefined) return Reflect.deleteProperty(o, k);
       }
-      return true;
+      // A name no scope holds: false (delete2: "delete2 ' b'" gives false).
+      return false;
     },
   });
   infos.set(proxy, info);

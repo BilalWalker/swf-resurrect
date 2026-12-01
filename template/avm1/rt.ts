@@ -71,6 +71,8 @@ export function makeRuntime(e: Avm1Engine): Avm1Runtime {
       if (typeof target !== 'object' && typeof target !== 'function') return false;
       const k = String(key);
       if (isDontDelete(target as object, k)) return false;
+      // Deleting a name the object does not have gives false (object_properties: delete o.non_existent).
+      if (scopeInfo(target) === undefined && !Object.prototype.hasOwnProperty.call(target, k)) return false;
       return Reflect.deleteProperty(target as object, k);
     },
     typeOf: (x) => v.typeOf(x),
