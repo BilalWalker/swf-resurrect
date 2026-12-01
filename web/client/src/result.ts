@@ -20,15 +20,15 @@ function tileIcon(name: 'moon' | 'eye' | 'books' | 'tombstone', dim = false): HT
 }
 import { renderGrimoire } from './grimoire';
 import { reasonText } from './labels';
-import { isAvm1Run, resultHeadline, stageAspect, unwrapLine } from './outcomeText';
+import { isAvm1Run, resultHeadline, stageAspect, stageNotRun, unwrapLine, wasMeasured } from './outcomeText';
 import { decorate } from './decor';
 import { gapPanel } from './outcomeView';
 import { playerPair } from './players';
 
-function gauge(title: string, measures: string, score: ScoreSummary | null, missing: string, icon: 'moon' | 'eye'): HTMLElement {
+function gauge(title: string, measures: string, score: ScoreSummary | null, missing: string, icon: 'moon' | 'eye', none = 'not compared'): HTMLElement {
   const value = score?.value ?? null;
   const reasons = score === null ? [] : score.reasons;
-  const text = value === null ? 'not compared' : pct(value);
+  const text = value === null ? none : pct(value);
   return h(
     'figure',
     { class: `gauge${value === null ? ' is-none' : ''}`, 'aria-label': `${title}: ${text}` },
@@ -112,6 +112,10 @@ function graveTile(r: ResultSummary, show: () => void): HTMLElement {
 
 function autopsy(job: JobSummary): HTMLElement {
   if (!job.artifacts.report) {
+    const notRun = stageNotRun(job, 'verify');
+    if (notRun !== undefined) {
+      return h('p', { class: 'muted' }, `No autopsy was performed: the verify stage was not run for this file, so it was not compared with the original.${notRun.reason === null ? '' : ` The pipeline said: ${notRun.reason}`}`);
+    }
     return h('p', { class: 'muted' }, 'No autopsy was performed: the verify stage wrote no fidelity report for this run.');
   }
   return h(
@@ -293,7 +297,11 @@ export function renderResult(container: HTMLElement, job: JobSummary, deps: { re
   }
 
   const gaps = gapPanel(job);
-  const head = resultHeadline(job.name, job.outcome);
+  const head = resultHeadline(job.name, job.outcome, wasMeasured(job.stages.find((s) => s.key === 'verify'), job.results));
+  // Without a fidelity report the gauges say why: the verify stage was not run, or it wrote none.
+  const verifyNotRun = stageNotRun(job, 'verify') !== undefined;
+  const missing = verifyNotRun ? 'Not measured: the verify stage was not run for this file.' : 'No fidelity report was written.';
+  const none = verifyNotRun ? 'not run' : 'not compared';
   const unwrap = unwrapLine(job.outcome);
   container.replaceChildren(
     h(
@@ -324,8 +332,8 @@ export function renderResult(container: HTMLElement, job: JobSummary, deps: { re
       h(
         'div',
         { class: 'vitals', role: 'group', 'aria-label': 'Soul match and counts' },
-        gauge('Overall match', 'Mean pixel match over sampled frames', r.overallMatch, 'No fidelity report was written.', 'moon'),
-        gauge('Trace score', 'Trace lines matched in a replay', r.traceScore, 'No fidelity report was written.', 'eye'),
+        gauge('Overall match', 'Mean pixel match over sampled frames', r.overallMatch, missing, 'moon', none),
+        gauge('Trace score', 'Trace lines matched in a replay', r.traceScore, missing, 'eye', none),
         classesTile(r, job.outcome),
         graveTile(r, () => t.select('grave')),
       ),

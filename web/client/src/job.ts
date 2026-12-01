@@ -4,6 +4,7 @@ import type { JobSummary, LogLine, ResetEvent } from '../../shared/api';
 import { api, ApiFailure, jobUrl } from './api';
 import { announce, fill, h } from './dom';
 import { decorate } from './decor';
+import { resultHeadline, wasMeasured } from './outcomeText';
 import { failedView, refusedView } from './outcomeView';
 import { Ritual } from './ritual';
 
@@ -180,7 +181,9 @@ export function renderJob(main: HTMLElement, id: string, deps: JobDeps): () => v
       // The result is the headline now: the job title steps back to one line above it.
       head.classList.add('is-compact');
       deps.renderResult(result, j, { rerun });
-      if (was !== undefined && was !== 'succeeded') announce(`It lives. ${j.name} was converted.`);
+      // The same words as the headline: no "It lives" for a result that was not measured.
+      const headline = resultHeadline(j.name, j.outcome, wasMeasured(j.stages.find((s) => s.key === 'verify'), j.results));
+      if (was !== undefined && was !== 'succeeded') announce(`${headline.title} ${j.name} was converted.`);
     }
     if (j.status === 'refused' && j.finishedAt !== null && !resultShown) {
       resultShown = true;

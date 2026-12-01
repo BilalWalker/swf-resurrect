@@ -1,7 +1,7 @@
 // Plain words for the engine's Outcome (docs/outcome.md). Pure: no DOM, so tests run in Node.
 // The engine's own `reason` sentence is shown as it is; these lines only add what to try and
 // what the counts mean.
-import type { GapKind, JobOutcome, OutcomeNumbers, ReasonCode } from '../../shared/api';
+import type { GapKind, JobOutcome, OutcomeNumbers, ReasonCode, ResultSummary, StageState } from '../../shared/api';
 
 /**
  * True when the run took the ActionScript 1/2 path: the facts say so, or the translated files are AVM1 scripts
@@ -131,16 +131,52 @@ export function stageAspect(fromResult: { width: number; height: number } | null
 }
 
 /**
- * The headline of a run that wrote a project. "It lives" only when at least half the classes were
- * translated; below that the project will probably not run, and the headline says so soberly.
+ * A stage the run passed over and went on: it is `skipped` while a later stage ran (or runs). That is a stage not
+ * run on purpose, not one a failure cut short ("not reached"). Gives the pipeline's own warning for that stage as
+ * the reason (the last one), or null when it gave none; undefined when the stage ran or the run stopped before it.
  */
-export function resultHeadline(name: string, o: JobOutcome | null): { title: string; sub: string; tone: 'alive' | 'partial' } {
+export function stageNotRun(
+  job: { stages: ReadonlyArray<Pick<StageState, 'key' | 'status'>>; warnings: ReadonlyArray<{ stage: string; message: string }> },
+  key: StageState['key'],
+): { reason: string | null } | undefined {
+  const i = job.stages.findIndex((s) => s.key === key);
+  if (i < 0 || job.stages[i].status !== 'skipped') return undefined;
+  const later = job.stages.slice(i + 1).some((s) => s.status !== 'pending' && s.status !== 'skipped');
+  if (!later) return undefined;
+  const said = job.warnings.filter((w) => w.stage === key);
+  return { reason: said.length === 0 ? null : said[said.length - 1].message };
+}
+
+/**
+ * True unless the result was not measured: the verify stage did not run, or it ran and compared nothing (no
+ * Overall_Match and no Trace_Score). A job whose results were not read (null) is not judged here.
+ */
+export function wasMeasured(
+  verify: Pick<StageState, 'status'> | undefined,
+  results: Pick<ResultSummary, 'overallMatch' | 'traceScore'> | null,
+): boolean {
+  if (verify !== undefined && verify.status !== 'ok') return false;
+  if (results === null) return true;
+  return (results.overallMatch?.value ?? null) !== null || (results.traceScore?.value ?? null) !== null;
+}
+
+/**
+ * The headline of a run that wrote a project. "It lives" needs evidence: at least half the classes
+ * translated (below that the project will probably not run, and the headline says so soberly), and a
+ * measured result (`measured`, see wasMeasured): a project nobody compared with the original gets a plain
+ * headline that says so.
+ */
+export function resultHeadline(name: string, o: JobOutcome | null, measured = true): { title: string; sub: string; tone: 'alive' | 'partial' } {
   // A wrapper's real game is inside it and was not converted: never "It lives".
   if (o !== null && wrapperLine(o) !== null) {
     return { title: 'Only the wrapper rose.', sub: `${name} wraps another SWF that was not converted; the project holds only the wrapper.`, tone: 'partial' };
   }
   if (o?.outcome === 'converted-with-gaps' && fewTranslated(o.numbers)) {
     return { title: 'Partly raised.', sub: `${name} was only partly converted; the project will probably not run.`, tone: 'partial' };
+  }
+  if (!measured) {
+    const what = o?.outcome === 'converted-with-gaps' ? 'a TypeScript + Vite + PixiJS project, with parts missing' : 'a TypeScript + Vite + PixiJS project';
+    return { title: 'Raised, not measured.', sub: `${name} is now ${what}. It was not compared with the original, so nothing here says how close it is.`, tone: 'partial' };
   }
   if (o?.outcome === 'converted-with-gaps') {
     return { title: 'It lives, with gaps.', sub: `${name} is now a TypeScript + Vite + PixiJS project, with parts missing.`, tone: 'alive' };

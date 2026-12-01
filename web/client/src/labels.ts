@@ -36,6 +36,15 @@ export const STATUS_TEXT: Record<StageStatus, string> = {
   skipped: 'not reached',
 };
 
+/** The status of a stage the run passed over on purpose and went on (outcomeText stageNotRun). */
+export const NOT_RUN_TEXT = 'not run';
+
+/** The detail line of a stage not run: plain words, then the pipeline's own reason when it gave one. */
+export function notRunDetail(key: StageKey, reason: string | null): string {
+  const what = key === 'verify' ? 'This run was not compared with the original, so there is no match score.' : 'This stage was not run for this file.';
+  return reason === null ? what : `${what} The pipeline said: ${reason}`;
+}
+
 const REASONS: Record<string, string> = {
   'no-reference-trace': 'No reference trace was recorded for this SWF, so its behaviour could not be compared.',
   'no-reference-input': 'No recorded input exists to replay against the converted project.',

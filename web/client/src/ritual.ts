@@ -4,7 +4,8 @@
 import type { JobSummary, StageKey, StageState } from '../../shared/api';
 import { MOON_PHASES, type MoonPhase } from './art';
 import { announce, h } from './dom';
-import { RITES, STAGE_ICONS, STATUS_TEXT } from './labels';
+import { NOT_RUN_TEXT, RITES, STAGE_ICONS, STATUS_TEXT, notRunDetail } from './labels';
+import { stageNotRun } from './outcomeText';
 
 /**
  * One moon of the row: the owner's painted phase (art/moon-<phase>.webp, cut from one sheet with its
@@ -43,7 +44,7 @@ export class Ritual {
         n = this.make(s.key, i);
         this.nodes.set(s.key, n);
       }
-      this.apply(n, s);
+      this.apply(n, s, stageNotRun(job, s.key));
     });
     this.el.dataset.status = job.status;
     if (this.moons.childElementCount !== job.stages.length) {
@@ -84,13 +85,15 @@ export class Ritual {
     return { li, status, detail, last: null };
   }
 
-  private apply(n: RiteNodes, s: StageState): void {
+  private apply(n: RiteNodes, s: StageState, notRun: { reason: string | null } | undefined): void {
     const prev = n.last;
     n.last = s;
     n.li.dataset.status = s.status;
-    n.status.textContent = STATUS_TEXT[s.status];
-    n.detail.textContent = s.detail ?? '';
-    n.detail.hidden = s.detail === null;
+    // A stage the run passed over on purpose says so, with the pipeline's reason; "not reached" is for a run cut short.
+    n.status.textContent = notRun === undefined ? STATUS_TEXT[s.status] : NOT_RUN_TEXT;
+    const detail = notRun === undefined ? s.detail : notRunDetail(s.key, notRun.reason);
+    n.detail.textContent = detail ?? '';
+    n.detail.hidden = detail === null;
     if (s.status === 'running') n.li.setAttribute('aria-current', 'step');
     else n.li.removeAttribute('aria-current');
     // Announce real changes only (not the replayed history on first paint).

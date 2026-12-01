@@ -76,9 +76,17 @@ function job(id: string, over: Partial<JobSummary>): JobSummary {
 
 const id = (n: number): string => n.toString(16).padStart(24, '0');
 
-/** Answers the job, its events and its players for one job; everything else goes to the server. */
-async function open(j: JobSummary, shot: string): Promise<Page> {
+/**
+ * Answers the job, its events and its players for one job (and its fidelity report, a plain page, with eport);
+ * everything else goes to the server.
+ */
+async function open(j: JobSummary, shot: string, report = false): Promise<Page> {
   const page = await chrome.browser.newPage({ viewport: { width: 1200, height: 900 } });
+  if (report) {
+    await page.route(`**/api/jobs/${j.id}/out/fidelity-report.html`, (r) =>
+      r.fulfill({ contentType: 'text/html', body: '<!doctype html><body style="background:#fff;color:#000">fidelity report</body>' }),
+    );
+  }
   await page.route(`**/api/jobs/${j.id}`, (r) => r.fulfill({ json: j }));
   await page.route(`**/api/jobs/${j.id}/events`, (r) =>
     r.fulfill({ status: 200, contentType: 'text/event-stream', body: `event: reset\ndata: ${JSON.stringify({ job: j, log: [] })}\n\n` }),
@@ -222,6 +230,63 @@ describe('result page per Outcome (Chromium)', () => {
     );
     expect(await page.textContent('.alive-title')).toBe('It lives.');
     expect(await page.locator('.gap-wrapper').count()).toBe(0);
+    await page.close();
+  });
+
+  it('converted ActionScript 1/2 with Verify: measured values, the trace not compared with its reason', { timeout: 120_000 }, async () => {
+    const st = stages(['ok', 'ok', 'ok', 'ok', 'ok', 'ok', 'ok']);
+    st[5] = { ...st[5], detail: 'overall match 100.00%, trace score not compared' };
+    const j = job(id(10), {
+      stages: st,
+      outcome: outcome({ outcome: 'converted', reason: '3 of 3 classes translated', numbers: numbers(3, 3, 0), facts: { scriptVersion: 'as1-2' } as JobOutcome['facts'] }),
+      results: {
+        stage: { width: 550, height: 400 },
+        overallMatch: { value: 100, reasons: [], basis: '10 of 10 sampled frames compared' },
+        traceScore: { value: null, reasons: ['no-reference-trace'], basis: null },
+        classCounts: null,
+        classes: [{ className: 'frame_root_f1', status: 'clean', omitted: false, overridden: false, path: 'src/avm1/frame_root_f1.ts', diagnostics: 0, typeErrors: 0 }],
+        unsupported: [],
+      },
+      artifacts: { app: true, report: true, project: true, sourceFiles: 0 },
+    });
+    const page = await open(j, 'converted-as12-measured', true);
+    expect(await page.textContent('.alive-title')).toBe('It lives.');
+    expect(await page.getAttribute('.gauge:has-text("Overall match")', 'aria-label')).toBe('Overall match: 100.00%');
+    const trace = (await page.textContent('.gauge:has-text("Trace score")')) ?? '';
+    expect(trace).toContain('not compared');
+    expect(trace).toContain('No reference trace was recorded for this SWF');
+    expect(await page.textContent('.tile:has-text("Scripts translated") .tile-value')).toBe('3 of 3');
+    expect(await page.textContent('.rite:has(code:text-is("verify")) .rite-status')).toBe('done');
+    expect(await page.textContent('.rite:has(code:text-is("verify")) .rite-detail')).toBe('overall match 100.00%, trace score not compared');
+    expect(await page.locator('.report-frame').count()).toBe(1);
+    await page.close();
+  });
+
+  it('converted with Verify not run: says "not run" in the ritual, the gauges and the autopsy, and no "It lives"', { timeout: 120_000 }, async () => {
+    const j = job(id(11), {
+      stages: stages(['ok', 'ok', 'ok', 'ok', 'ok', 'skipped', 'ok']),
+      warnings: [{ stage: 'verify', message: '--verify is not run for an ActionScript 1/2 file yet' }],
+      outcome: outcome({ outcome: 'converted', reason: '3 of 3 classes translated', numbers: numbers(3, 3, 0), facts: { scriptVersion: 'as1-2' } as JobOutcome['facts'] }),
+      results: { stage: null, overallMatch: null, traceScore: null, classCounts: null, classes: [], unsupported: [] },
+    });
+    const page = await open(j, 'converted-verify-not-run');
+    expect(await page.textContent('.alive-title')).toBe('Raised, not measured.');
+    expect(await page.textContent('.alive-sub')).toContain('It was not compared with the original');
+    expect(await page.getAttribute('.alive-title', 'class')).toContain('is-partial');
+    const rite = page.locator('.rite:has(code:text-is("verify"))');
+    expect(await rite.locator('.rite-status').textContent()).toBe('not run');
+    expect(await rite.locator('.rite-detail').textContent()).toBe(
+      'This run was not compared with the original, so there is no match score. The pipeline said: --verify is not run for an ActionScript 1/2 file yet',
+    );
+    expect(await page.locator('.rite-status:text-is("not reached")').count()).toBe(0);
+    for (const g of ['Overall match', 'Trace score']) {
+      const gauge = page.locator(`.gauge:has-text("${g}")`);
+      expect(await gauge.getAttribute('aria-label')).toBe(`${g}: not run`);
+      expect(await gauge.textContent()).toContain('Not measured: the verify stage was not run for this file.');
+    }
+    expect(await page.textContent('#' + (await page.getAttribute('[role="tabpanel"]:not([hidden])', 'id')))).toBe(
+      'No autopsy was performed: the verify stage was not run for this file, so it was not compared with the original. The pipeline said: --verify is not run for an ActionScript 1/2 file yet',
+    );
     await page.close();
   });
 
