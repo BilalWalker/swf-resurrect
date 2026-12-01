@@ -105,7 +105,7 @@ function nodeInflate(data: Uint8Array, maxOutputLength: number): Uint8Array {
 }
 
 /** Reads the file and the Facts. A too-large file is judged from its size and 8 header bytes, never read whole. */
-interface FactsRead {
+export interface FactsRead {
   facts: Facts | null;
   refusal: ReasonCode | null;
   /** The decompressed body and the ABC tag ranges, only when the Facts were read without refusal. */
@@ -116,7 +116,11 @@ interface FactsRead {
   unwrapped?: { record: UnwrappedSwf; bytes: Uint8Array };
 }
 
-async function factsStage(swfPath: string, maxInputBytes: number): Promise<FactsRead> {
+/**
+ * The Facts stage of a run: pure apart from reading the file, and no FFDec process. Exported so the web server can
+ * tell a refusal that the Facts alone decide before it starts a pipeline process.
+ */
+export async function factsStage(swfPath: string, maxInputBytes: number): Promise<FactsRead> {
   const size = (await stat(swfPath)).size;
   let bytes: Uint8Array;
   if (size > maxInputBytes) {

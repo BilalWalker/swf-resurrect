@@ -20,10 +20,12 @@ export interface PipelineCommand {
 
 /** node --import tsx src/pipeline/cli.ts ...: one Node process, no tsx wrapper process. */
 export function pipelineArgs(c: PipelineCommand): string[] {
+  return ['--import', 'tsx', join(c.repoRoot, 'src', 'pipeline', 'cli.ts'), ...cliArgs(c)];
+}
+
+/** The arguments of the pipeline CLI itself (after the script path), for the child process and for a run in this process. */
+export function cliArgs(c: PipelineCommand): string[] {
   return [
-    '--import',
-    'tsx',
-    join(c.repoRoot, 'src', 'pipeline', 'cli.ts'),
     c.swfPath,
     c.outDir,
     '--force',

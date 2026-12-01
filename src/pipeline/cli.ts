@@ -14,8 +14,9 @@ import { unpack } from '../unpack/unpack';
 import { listOverrideClasses, readHandwrittenSet } from './handwrittenSet';
 import type { HandwrittenEntry } from './handwrittenSet';
 import { resolveLimits } from './limits';
-import { runPipeline } from './pipeline';
-import type { PipelineArgs, PipelineStages } from './pipeline';
+import { factsStage, runPipeline } from './pipeline';
+import type { ReasonCode } from '../outcome/outcome';
+import type { PipelineArgs, PipelineIo, PipelineStages } from './pipeline';
 import { installSignalHandlers } from './signals';
 import { collectSideFiles } from '../sidefiles/collectSideFiles';
 
@@ -148,8 +149,58 @@ const realStages: PipelineStages = {
   verify: async (req) => (await import('../verify/edge/verifyStage')).verifyStage(req),
 };
 
-export async function main(argv: readonly string[]): Promise<number> {
-  const io = {
+/** The limit options of a command line, for resolveLimits. */
+function limitOptionsOf(o: CliOptions): { maxSize?: string; runLimit?: string; stageLimit?: string } {
+  const limitOptions: { maxSize?: string; runLimit?: string; stageLimit?: string } = {};
+  if (o.maxSize !== undefined) limitOptions.maxSize = o.maxSize;
+  if (o.runLimit !== undefined) limitOptions.runLimit = o.runLimit;
+  if (o.stageLimit !== undefined) limitOptions.stageLimit = o.stageLimit;
+  return limitOptions;
+}
+
+/**
+ * For a program that starts the pipeline as a child process (the web server): the reason code the Facts stage refuses
+ * this command line's input with, or null when it does not, or when the command line, the limits or the file cannot
+ * be read (the child then reports that as it always does). The same argument parsing, limits and Facts stage as
+ * main and runPipeline; it only reads the file, and starts no FFDec process.
+ */
+export async function factsRefusal(argv: readonly string[], env: NodeJS.ProcessEnv = process.env): Promise<ReasonCode | null> {
+  const parsed = parseArgs(argv);
+  if (!parsed.ok) return null;
+  const o = parsed.options;
+  const resolved = resolveLimits({ options: limitOptionsOf(o), env });
+  if (!resolved.ok) return null;
+  try {
+    return (await factsStage(resolve(o.swfPath), resolved.limits.maxSizeMiB * 1024 * 1024)).refusal;
+  } catch {
+    return null;
+  }
+}
+
+const notReached = (): never => {
+  throw new Error('a stage was reached in a run that the Facts were to refuse');
+};
+
+/**
+ * Stages for main when factsRefusal gave a reason code: the Facts stage refuses before any of them, so none is
+ * reached. One that is reached throws, and the run ends `failed` like any internal error; it never converts.
+ */
+export const FACTS_ONLY_STAGES: PipelineStages = { unpack: notReached, convert: notReached, translate: notReached, emit: notReached, typeCheck: notReached };
+
+/** What main runs with; the command line gives none of these. */
+export interface MainDeps {
+  /** Default: stdout and stderr of the process. */
+  io?: PipelineIo;
+  /** Default: the real stages. */
+  stages?: PipelineStages;
+  /** Default: process.cwd(). */
+  cwd?: string;
+  /** Default true: SIGINT and SIGTERM stop the run. False for a run inside another program (the web server). */
+  signals?: boolean;
+}
+
+export async function main(argv: readonly string[], deps: MainDeps = {}): Promise<number> {
+  const io = deps.io ?? {
     out: (s: string) => void process.stdout.write(s),
     err: (s: string) => void process.stderr.write(s),
   };
@@ -159,11 +210,7 @@ export async function main(argv: readonly string[]): Promise<number> {
     return parsed.exitCode;
   }
   const o = parsed.options;
-  const limitOptions: { maxSize?: string; runLimit?: string; stageLimit?: string } = {};
-  if (o.maxSize !== undefined) limitOptions.maxSize = o.maxSize;
-  if (o.runLimit !== undefined) limitOptions.runLimit = o.runLimit;
-  if (o.stageLimit !== undefined) limitOptions.stageLimit = o.stageLimit;
-  const resolved = resolveLimits({ options: limitOptions, env: process.env });
+  const resolved = resolveLimits({ options: limitOptionsOf(o), env: process.env });
   if (!resolved.ok) {
     io.err(`error [pipeline]: ${resolved.message}\n${USAGE}\n`);
     return 2;
@@ -228,17 +275,19 @@ export async function main(argv: readonly string[]): Promise<number> {
     handwrittenClasses,
     handwrittenSet,
     referenceDir,
-    cwd: process.cwd(),
+    cwd: deps.cwd ?? process.cwd(),
     homeDir: homedir(),
     limits: resolved.limits,
   };
   if (o.workDir !== undefined) args.workDir = o.workDir;
   if (sideFiles !== undefined) args.sideFiles = sideFiles;
   if (o.verify === true) args.verify = o.verifyFrames === undefined ? {} : { frames: o.verifyFrames };
+  const stages = deps.stages ?? realStages;
+  if (deps.signals === false) return runPipeline(args, stages, io);
   const signals = installSignalHandlers(process);
   args.onGuard = signals.onGuard;
   try {
-    return await runPipeline(args, realStages, io);
+    return await runPipeline(args, stages, io);
   } finally {
     signals.dispose();
   }

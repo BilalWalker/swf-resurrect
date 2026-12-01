@@ -66,9 +66,14 @@ skipped, with the reason printed, when Java or the jar is missing.
   `node --import tsx src/pipeline/cli.ts <swf> <job>/out --force --verify --keep-work --work-dir <job>/work --ffdec <jar>`
   (plus `--side-files <job>/input/files` for a zip upload).
   The server reads the CLI's progress lines (`[convert] ok (...)`, `error [stage]: ...`)
-  and never imports engine internals, with one exception: after a
+  and never imports engine internals, with two exceptions: after a
   successful run it calls `buildProject` (`src/verify/edge/buildProject.ts`)
-  to build the emitted project for the preview.
+  to build the emitted project for the preview; and before a job is queued it
+  asks the CLI module (`factsRefusal` in `src/pipeline/cli.ts`) whether the
+  engine's Facts stage refuses the file (damaged, encrypted, too large, not a
+  SWF). Such a job does not wait in the queue and starts no process: the CLI's
+  own `main` runs in the server with the same arguments and writes the same
+  `outcome.json` and lines, so the page says "refused" at once.
 - One job runs at a time; others wait in a queue (at most 8). Results are
   cached by SHA-256 of the SWF bytes in `.work/web-runs/<random job id>/`
   and survive restarts; "Re-run the ritual" bypasses the cache. An upload

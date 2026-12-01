@@ -18,7 +18,8 @@ import { abort, applyLine, buildFinished, initialState, pipelineExited, start } 
 import { backstopMs } from './options';
 import { readOutcomeFile } from './outcome';
 import type { JobState } from './jobState';
-import { javaAvailable, killTree, spawnPipeline } from './processTree';
+import { cliArgs, javaAvailable, killTree, spawnPipeline } from './processTree';
+import type { PipelineCommand } from './processTree';
 import type { TakeResult } from './rateLimit';
 import { planRetention } from './retention';
 import type { RetentionDecision, RetentionEntry, RetentionPolicy } from './retention';
@@ -52,6 +53,8 @@ export interface JobManagerOptions {
   admit?(client: string): TakeResult;
   /** False: gallery only; uploads (and re-runs of uploads) are refused with 403. Default true. */
   uploadsEnabled?: boolean;
+  /** Starts the pipeline child process; tests inject one. Default: processTree's spawnPipeline. */
+  spawnPipeline?(c: PipelineCommand): ChildProcess;
 }
 
 export type JobListener = (event: 'job' | 'log', data: JobSummary | LogLine) => void;
@@ -115,6 +118,26 @@ export const UPLOADS_DISABLED_MESSAGE =
 export const LOCAL_CLIENT = 'local';
 
 const MAX_LOG_LINES = 2000;
+
+/**
+ * The part of the pipeline CLI (src/pipeline/cli.ts) the server calls in its own process. It is loaded at run time
+ * and typed here instead of imported for its types: the engine is type-checked with tsconfig.json, the server with
+ * the stricter tsconfig.web.json (no unused names), which the engine's own imports are not written for.
+ */
+interface PipelineCli {
+  factsRefusal(argv: readonly string[]): Promise<string | null>;
+  FACTS_ONLY_STAGES: unknown;
+  main(
+    argv: readonly string[],
+    deps: { io: { out(s: string): void; err(s: string): void }; stages: unknown; cwd: string; signals: false },
+  ): Promise<number>;
+}
+
+const CLI_URL = new URL('../../src/pipeline/cli.ts', import.meta.url).href;
+
+async function loadCli(): Promise<PipelineCli> {
+  return (await import(CLI_URL)) as PipelineCli;
+}
 
 /**
  * While setup is not ready, every POST re-checks it. `java -version` runs synchronously and blocks
@@ -197,6 +220,8 @@ export class JobManager {
   private readonly settledWaiters = new Map<string, Array<(s: JobSummary) => void>>();
   private sweeping: Promise<RetentionDecision[]> | null = null;
   private sweepTimer: NodeJS.Timeout | null = null;
+  /** Refusals being settled in this process (settleRefusal); stop() waits for them. */
+  private readonly settling = new Set<Promise<void>>();
 
   constructor(private readonly opts: JobManagerOptions) {}
 
@@ -221,6 +246,8 @@ export class JobManager {
 
   /** Loads finished jobs from earlier server runs so their links and the cache keep working. */
   async load(): Promise<void> {
+    // The pipeline CLI module is loaded once in the background, so the first refusal settled here does not wait for it.
+    if (this.uploadsEnabled) void loadCli().catch(() => undefined);
     await mkdir(this.opts.runsDir, { recursive: true });
     for (const name of await readdir(this.opts.runsDir)) {
       if (!isJobId(name)) continue;
@@ -455,6 +482,18 @@ export class JobManager {
       child: null,
     };
     this.jobs.set(id, job);
+    // A file the Facts refuse is settled at once, without waiting in the queue for a pipeline process.
+    if (await this.refusedByFacts(job)) {
+      const settling = this.settleRefusal(job)
+        .catch(async (err: unknown) => {
+          this.addLog(job, { stream: 'server', text: `internal error: ${err instanceof Error ? err.message : String(err)}` });
+          this.setState(job, abort(job.state, 'internal server error, see the log'));
+          await this.settled(job);
+        })
+        .finally(() => this.settling.delete(settling));
+      this.settling.add(settling);
+      return { id, cached: false };
+    }
     this.queue.push(job);
     this.publishQueue();
     this.pump();
@@ -581,41 +620,101 @@ export class JobManager {
         this.setState(job, abort(job.state, 'internal server error, see the log'));
       })
       .finally(async () => {
-        job.finishedAt ??= new Date();
-        job.child = null;
-        await this.persist(job).catch(() => undefined);
-        if (job.state.status === 'succeeded') this.cache.set(job.sha256, job.id);
-        this.emitJob(job);
-        this.running = null;
-        const waiters = this.settledWaiters.get(job.id) ?? [];
-        this.settledWaiters.delete(job.id);
-        for (const w of waiters) w(this.summary(job));
+        await this.settled(job, () => {
+          this.running = null;
+        });
         this.pump();
       });
+  }
+
+  /**
+   * A job has ended: it is persisted, cached on success and published; `released` frees its slot; then whoever waits
+   * for it is told.
+   */
+  private async settled(job: Job, released: () => void = () => undefined): Promise<void> {
+    job.finishedAt ??= new Date();
+    job.child = null;
+    await this.persist(job).catch(() => undefined);
+    if (job.state.status === 'succeeded') this.cache.set(job.sha256, job.id);
+    this.emitJob(job);
+    released();
+    const waiters = this.settledWaiters.get(job.id) ?? [];
+    this.settledWaiters.delete(job.id);
+    for (const w of waiters) w(this.summary(job));
+  }
+
+  /** The pipeline command of a job: the same for the child process and for a refusal settled in this process. */
+  private command(job: Job): PipelineCommand {
+    const runLimitS = Math.max(1, Math.round(this.opts.timeoutMs / 1000));
+    // A fetched sample's SWF is not next to its reference folder: name the folder.
+    const ref = job.sample === null ? null : join(this.samplesDir, job.sample, 'reference');
+    const besideRef = ref !== null && job.swfPath === join(this.samplesDir, job.sample ?? '', 'test.swf');
+    const referenceDir = ref !== null && !besideRef && existsSync(ref) ? ref : undefined;
+    return {
+      repoRoot: this.opts.repoRoot,
+      swfPath: job.swfPath,
+      outDir: join(job.dir, 'out'),
+      workDir: join(job.dir, 'work'),
+      ffdecJar: this.opts.ffdecJar,
+      runLimitS,
+      ...(referenceDir === undefined ? {} : { referenceDir }),
+      ...(job.zipMain === null ? {} : { sideFilesDir: join(job.dir, 'input', 'files') }),
+    };
+  }
+
+  /**
+   * True when the engine's own Facts stage refuses the job's SWF (not a SWF, damaged, encrypted, too large...), read
+   * with the size limit the pipeline will use. Such a run never reaches FFDec, so it needs no pipeline process.
+   */
+  private async refusedByFacts(job: Job): Promise<boolean> {
+    try {
+      return (await (await loadCli()).factsRefusal(cliArgs(this.command(job)))) !== null;
+    } catch {
+      return false; // not decided here: the pipeline process runs and reports as it always did
+    }
+  }
+
+  /**
+   * Settles a job the Facts refuse at once, without the queue and without a child process: the pipeline CLI's own
+   * main runs in this process with the job's arguments, so the Outcome_File, the output lines and the files are the
+   * ones the child would have written. Its stages are never reached (the Facts refuse first); one that is reached
+   * throws, and the run then ends as `failed` like any internal error.
+   */
+  private async settleRefusal(job: Job): Promise<void> {
+    job.startedAt = new Date();
+    this.setState(job, start(job.state));
+    const c = this.command(job);
+    const pending = { stdout: '', stderr: '' };
+    const write = (stream: 'stdout' | 'stderr') => (s: string): void => {
+      const { lines, rest } = splitLines(pending[stream], s);
+      pending[stream] = rest;
+      for (const l of lines) this.onLine(job, stream, l);
+    };
+    let code: number | null;
+    let reason: string | undefined;
+    try {
+      const cli = await loadCli();
+      code = await cli.main(cliArgs(c), { io: { out: write('stdout'), err: write('stderr') }, stages: cli.FACTS_ONLY_STAGES, cwd: this.opts.repoRoot, signals: false });
+    } catch (err) {
+      code = null;
+      reason = `the refusal could not be written: ${err instanceof Error ? err.message : String(err)}`;
+    }
+    for (const stream of ['stdout', 'stderr'] as const) {
+      if (pending[stream] !== '') this.onLine(job, stream, pending[stream]);
+    }
+    await this.finish(job, pipelineExited(job.state, code, reason, await readOutcomeFile(c.outDir)));
+    await this.settled(job);
   }
 
   private async run(job: Job): Promise<void> {
     job.startedAt = new Date();
     this.setState(job, start(job.state));
     const outDir = join(job.dir, 'out');
-    const workDir = join(job.dir, 'work');
     const exit = await new Promise<{ code: number | null; reason?: string }>((resolveExit) => {
       let reason: string | undefined;
-      const runLimitS = Math.max(1, Math.round(this.opts.timeoutMs / 1000));
-      // A fetched sample's SWF is not next to its reference folder: name the folder.
-      const ref = job.sample === null ? null : join(this.samplesDir, job.sample, 'reference');
-      const besideRef = ref !== null && job.swfPath === join(this.samplesDir, job.sample ?? '', 'test.swf');
-      const referenceDir = ref !== null && !besideRef && existsSync(ref) ? ref : undefined;
-      const child = spawnPipeline({
-        repoRoot: this.opts.repoRoot,
-        swfPath: job.swfPath,
-        outDir,
-        workDir,
-        ffdecJar: this.opts.ffdecJar,
-        runLimitS,
-        ...(referenceDir === undefined ? {} : { referenceDir }),
-        ...(job.zipMain === null ? {} : { sideFilesDir: join(job.dir, 'input', 'files') }),
-      });
+      const command = this.command(job);
+      const runLimitS = command.runLimitS;
+      const child = (this.opts.spawnPipeline ?? spawnPipeline)(command);
       job.child = child;
       // Backstop only: the engine stops at runLimitS and reports `refused time-limit` itself.
       const killAfterMs = backstopMs(runLimitS * 1000);
@@ -829,6 +928,8 @@ export class JobManager {
       this.settledWaiters.delete(j.id);
       for (const w of waiters) w(this.summary(j));
     }
+    // A refusal settled in this process writes only small files and ends on its own.
+    await Promise.allSettled([...this.settling]);
     const r = this.running;
     if (r?.child) killTree(r.child);
     // Give the close handler a moment to run and persist.
