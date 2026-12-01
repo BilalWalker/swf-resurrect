@@ -10,6 +10,7 @@ import type { Avm1ScriptUnit, Avm1TranslateResult } from '../../src/avm1/types';
 import type { EmitOptions } from '../../src/emit/emit';
 import { avm1Report, avm1Unsupported } from '../../src/pipeline/avm1Branch';
 import { runPipeline } from '../../src/pipeline/pipeline';
+import { collectSideFiles } from '../../src/sidefiles/collectSideFiles';
 import type { PipelineArgs, PipelineStages } from '../../src/pipeline/pipeline';
 import { gateError } from '../support/gateError';
 import { TAG, buildSwf, tag } from '../support/hostileSwf';
@@ -153,6 +154,44 @@ describe('AVM1 branch of runPipeline', () => {
     const exit = await runPipeline(args(), stages({ units: [], results: [], exports: NO_AVM1_EXPORTS }, { emitted: [], unpackInputs: [] }), io);
     expect(exit).toBe(0);
     expect(await json('outcome.json')).toMatchObject({ outcome: 'converted', reason: '0 of 0 classes translated', numbers: { candidateClasses: 0 } });
+  });
+});
+
+describe('side files on the AVM1 branch', () => {
+  it('copies them after Emit and names each child SWF as a gap, as on the ActionScript 3 path', async () => {
+    const root = join(tmp, 'game');
+    await mkdir(join(root, 'levels'), { recursive: true });
+    const swf = buildSwf({ version: 8, tags: [tag(TAG.DoAction, [0])] });
+    await writeFile(join(root, 'main.swf'), swf);
+    await writeFile(join(root, 'levels', 'one.txt'), 'L1');
+    await writeFile(join(root, 'levels', 'two.swf'), swf);
+    const plan = await collectSideFiles(root, join(root, 'main.swf'));
+    if (!plan.ok) throw new Error(plan.reason);
+    const t: Avm1Translation = { units: [unit('frame_root_f1', 'frame')], results: [OK('s.stop?.();')], exports: NO_AVM1_EXPORTS };
+    const a: PipelineArgs = { ...args(), swfPath: join(root, 'main.swf'), sideFiles: { root, plan: plan.plan } };
+    expect(await runPipeline(a, stages(t, { emitted: [], unpackInputs: [] }), io)).toBe(0);
+    expect(await readFile(join(tmp, 'out', 'public', 'files', 'levels', 'one.txt'), 'utf8')).toBe('L1');
+    await expect(readFile(join(tmp, 'out', 'public', 'files', 'levels', 'two.swf'))).rejects.toThrow();
+    expect(out).toContain('[side-files] ok (1 copied, 1 child SWFs not converted)');
+    const o = await json('outcome.json');
+    expect(o.outcome).toBe('converted-with-gaps');
+    expect(o.gaps).toContainEqual({ kind: 'child-swf', count: 1, examples: ['levels/two.swf'] });
+    const entries = (await json('unsupported-features.json')).entries as Array<{ kind: string; tag?: string }>;
+    expect(entries).toContainEqual(expect.objectContaining({ kind: 'child-swf', tag: 'levels/two.swf' }));
+  });
+
+  it('removes the copies again when a later stage fails', async () => {
+    const root = join(tmp, 'game');
+    await mkdir(root, { recursive: true });
+    await writeFile(join(root, 'main.swf'), buildSwf({ version: 8, tags: [tag(TAG.DoAction, [0])] }));
+    await writeFile(join(root, 'one.txt'), 'L1');
+    const plan = await collectSideFiles(root, join(root, 'main.swf'));
+    if (!plan.ok) throw new Error(plan.reason);
+    const t: Avm1Translation = { units: [unit('frame_root_f1', 'frame')], results: [OK('s.stop?.();')], exports: NO_AVM1_EXPORTS };
+    const failing: PipelineStages = { ...stages(t, { emitted: [], unpackInputs: [] }), async typeCheck() { throw new Error('boom'); } };
+    const a: PipelineArgs = { ...args(), swfPath: join(root, 'main.swf'), sideFiles: { root, plan: plan.plan } };
+    expect(await runPipeline(a, failing, io)).toBe(1);
+    await expect(readFile(join(tmp, 'out', 'public', 'files', 'one.txt'))).rejects.toThrow();
   });
 });
 

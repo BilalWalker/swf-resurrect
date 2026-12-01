@@ -175,7 +175,9 @@ of these is reported by name when a SWF uses it.
   game's own files along, and `URLLoader` (text, variables, bytes) and `Loader` (PNG, JPEG,
   GIF) read them for real. Limit: the game's own files only; a request to another host is
   refused and reported, a child SWF loaded with `Loader` is reported by name as a gap, not
-  converted, and an ActionScript 1/2 file does not use the side files yet.
+  converted, and for an ActionScript 1/2 file the side files are copied into the project and
+  child SWFs are named in the same way, but its scripts cannot load them yet (`loadMovie`,
+  `LoadVars` and `MovieClipLoader` are not carried over).
 
 The samples under `samples/` each have a `PROVENANCE.md` with their source, licence and
 checksum.

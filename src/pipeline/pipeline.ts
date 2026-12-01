@@ -648,6 +648,12 @@ export async function runPipeline(args: PipelineArgs, stages: PipelineStages, io
       outputDir = result.outputDir;
       emittedFiles = result.files;
       io.out('[emit] ok\n');
+      // Side files as on the ActionScript 3 path: copied into public/files/, each child SWF a named gap.
+      if (args.sideFiles !== undefined) {
+        const copied = await copySideFiles(args.sideFiles, result.outputDir, (p) => { journal.push(p); });
+        unsupported = [...unsupported, ...childSwfEntries(args.sideFiles.plan.childSwfs)];
+        io.out(`[side-files] ok (${copied.length} copied, ${args.sideFiles.plan.childSwfs.length} child SWFs not converted)\n`);
+      }
       stage = 'pipeline';
       const emitted = result;
       gate = await guard.runStage('gate', async () => emitted.gate ?? (await stages.typeCheck(emitted.outputDir, emitted.files)));
