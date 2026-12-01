@@ -425,6 +425,8 @@ export function buildGlobals(e: Avm1Engine): { global: Avm1Object; state: Global
   def('Number', NumberCtor);
 
   const BooleanCtor = function (this: unknown, value?: unknown): unknown {
+    // Boolean() called with nothing gives undefined (swf7_global_funcs: the last line).
+    if (new.target === undefined && arguments.length === 0) return undefined;
     const b = v.toBoolean(value);
     return new.target === undefined ? b : Object(b);
   } as unknown as Avm1Object;
@@ -445,8 +447,14 @@ export function buildGlobals(e: Avm1Engine): { global: Avm1Object; state: Global
   def('Infinity', Infinity);
 
   // ---- functions ----
-  def('isNaN', (x: unknown) => Number.isNaN(v.toNumber(x)));
-  def('isFinite', (x: unknown) => Number.isFinite(v.toNumber(x)));
+  // With no argument the value is NaN, also in SWF 6 where undefined is 0 (is_finite_swf6: isFinite() is false;
+  // swf5_global_funcs: isNaN() is true).
+  def('isNaN', function (x: unknown): boolean {
+    return arguments.length === 0 || Number.isNaN(v.toNumber(x));
+  });
+  def('isFinite', function (x: unknown): boolean {
+    return arguments.length > 0 && Number.isFinite(v.toNumber(x));
+  });
   def('parseInt', (s: unknown, radix?: unknown) => parseInt(v.toString(s), radix === undefined ? undefined : v.toNumber(radix)));
   def('parseFloat', (s: unknown) => parseFloat(v.toString(s)));
   def('escape', (s: unknown) => escapeAvm1(v.toString(s)));

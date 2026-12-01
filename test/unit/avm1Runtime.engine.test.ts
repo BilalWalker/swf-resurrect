@@ -460,3 +460,14 @@ describe('trace of a carriage return (trace)', () => {
     expect(t.lines).toEqual(['a\nb', 'c\n\nd']);
   });
 });
+
+describe('global functions called with no argument (swf5_global_funcs, is_finite_swf6)', () => {
+  it('isNaN() is true, isFinite() is false, Boolean() is undefined', () => {
+    const t = run(sceneOf(sprite([[]])), [
+      frameUnit('f1', 'root', 1, (_self, s) => {
+        s.trace(String([s.isNaN(), s.isFinite(), s.Boolean(), s.isFinite(5), s.Boolean(1)].join(',')));
+      }),
+    ]);
+    expect(t.lines).toEqual(['true,false,,true,true']);
+  });
+});
