@@ -812,6 +812,20 @@ export class Avm1Engine {
     return null;
   }
 
+  /**
+   * The AVM1 mouse target among everything under the pointer, topmost first: the first shape whose parent chain holds
+   * a button or a clip that acts as one. A shape or clip that is no button does not take the mouse from a button
+   * below it (Ruffle `mouse_pick_avm1`, read: only a clip in button mode, a button or a text field is picked, and
+   * other children are passed over). With an empty list the Hit_Target alone is looked at.
+   */
+  private mouseTargetUnder(target: PointerTarget, under: readonly DisplayObject[]): Avm1Record | null {
+    for (const d of under) {
+      const t = this.mouseTarget(d as unknown as PointerTarget);
+      if (t !== null) return t;
+    }
+    return under.length === 0 ? this.mouseTarget(target) : null;
+  }
+
   private hasButtonHandlers(rec: Avm1Record): boolean {
     if (rec.clipActions.some((u) => u.meta.events.some((e) => (BUTTON_EVENTS as readonly string[]).includes(e)))) return true;
     return BUTTON_METHODS.some((m) => typeof rec.obj[m] === 'function');
@@ -834,12 +848,12 @@ export class Avm1Engine {
   }
 
   /** Player hook: one pointer entry with its Hit_Target. */
-  pointer(kind: 'move' | 'down' | 'up', target: PointerTarget): void {
+  pointer(kind: 'move' | 'down' | 'up', target: PointerTarget, under: readonly DisplayObject[] = []): void {
     const broadcast = kind === 'move' ? 'mouseMove' : kind === 'down' ? 'mouseDown' : 'mouseUp';
     for (const rec of this.execList.slice()) if (rec.kind === 'movieclip' && this.alive(rec)) this.queueClipEvent(rec, broadcast);
     this.state.notifyMouse(kind === 'move' ? 'onMouseMove' : kind === 'down' ? 'onMouseDown' : 'onMouseUp');
     if (kind === 'move' && this.dragging !== null) this.dragTo();
-    const t = this.mouseTarget(target);
+    const t = this.mouseTargetUnder(target, under);
     if (kind === 'down') {
       this.updateHover(t);
       if (t !== null) {

@@ -58,7 +58,7 @@ export function startAvm1(player: Player, options: Avm1StartOptions): Avm1Engine
   engine.queue.drain();
   player.setAvm1Hooks({
     afterFrameStep: () => engine.afterFrameStep(),
-    pointer: (kind, target) => engine.pointer(kind, target),
+    pointer: (kind, target, under) => engine.pointer(kind, target, under),
   });
   player.stage.addEventListener('keyDown', (ev) => engine.key('keyDown', (ev as unknown as { keyCode: number }).keyCode));
   player.stage.addEventListener('keyUp', (ev) => engine.key('keyUp', (ev as unknown as { keyCode: number }).keyCode));

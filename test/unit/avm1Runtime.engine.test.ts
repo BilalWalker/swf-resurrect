@@ -268,6 +268,33 @@ describe('mouse', () => {
     t.player.dispatchClick(5, 5);
     expect(t.lines).toEqual(['action _level0', 'handler _level0.b']);
   });
+  it('a clip or shape that is no button does not take the mouse from a button below it', () => {
+    // Depth 1: the button. Depth 2: a plain clip over it. Depth 3: a bare shape over both. AVM1 picks the button.
+    const scene = sceneOf(sprite([[entry(1, 3, 'b'), entry(2, 2, 'cover'), entry(3, 1)]]), { '2': sprite([[entry(1, 1)]]), '3': button([entry(1, 1)]) });
+    const t = run(scene, [
+      buttonUnit('bp', 3, ['press'], (self, s) => s.trace('press')),
+      buttonUnit('br', 3, ['release'], (self, s) => s.trace('release')),
+    ]);
+    t.player.dispatchClick(5, 5);
+    expect(t.lines).toEqual(['press', 'release']);
+  });
+  it('the topmost button wins, and a clip with a button handler above a button takes the mouse', () => {
+    const scene = sceneOf(sprite([[entry(1, 3, 'low'), entry(2, 2, 'c'), entry(3, 1)]]), { '2': sprite([[entry(1, 1)]]), '3': button([entry(1, 1)]) });
+    const t = run(scene, [
+      frameUnit('f1', 'root', 1, (self, s, rt) => {
+        rt.set(s.c, 'onRelease', rt.fn(self, s, function (this: any) {
+          s.trace(`clip ${String(this)}`);
+        }));
+      }),
+      buttonUnit('br', 3, ['release'], (self, s) => s.trace('button')),
+    ]);
+    t.player.dispatchClick(5, 5);
+    expect(t.lines).toEqual(['clip _level0.c']);
+    // Outside every shape nothing is picked.
+    t.lines.length = 0;
+    t.player.dispatchClick(150, 150);
+    expect(t.lines).toEqual([]);
+  });
   it('startDrag follows the pointer and stopDrag ends it', () => {
     const scene = sceneOf(sprite([[entry(1, 2, 'c')]]), { '2': sprite([[entry(1, 1)]]) });
     const t = run(scene, [frameUnit('f1', 'root', 1, (self, s) => s.c.startDrag(true))]);

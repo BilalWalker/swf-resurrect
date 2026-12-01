@@ -80,8 +80,12 @@ export interface PointerOutcome {
 export interface Avm1PlayerHooks {
   /** After each frame step of `update()` (the timelines have advanced, exitFrame has been broadcast). */
   afterFrameStep(): void;
-  /** After a pointer entry has been dispatched, with its Hit_Target. */
-  pointer(kind: 'move' | 'down' | 'up', target: PointerTarget): void;
+  /**
+   * After a pointer entry has been dispatched, with its Hit_Target. `under` is every display object with a shape
+   * under the pointer, topmost first: an ActionScript 1/2 movie picks the first button (or clip that acts as one)
+   * among them, because there a shape that is no button does not take the mouse from a button below it.
+   */
+  pointer(kind: 'move' | 'down' | 'up', target: PointerTarget, under: readonly DisplayObject[]): void;
 }
 
 /** The grouping of one parent's children that `planClipGroups` computed. */
@@ -306,6 +310,8 @@ export class Player {
     this.avm1Hooks = hooks;
   }
   private avm1Hooks: Avm1PlayerHooks | null = null;
+  /** The display objects with a shape under the pointer at the last pointer entry, topmost first (AVM1 hooks only). */
+  private under: readonly DisplayObject[] = [];
 
   /** Read-only copies of the game state for Play_Tests (see inspect.ts). */
   inspect(): Inspection {
@@ -323,7 +329,7 @@ export class Player {
       return;
     }
     const target = this.pointerEntry(x, y, false);
-    this.avm1Hooks.pointer('move', target);
+    this.avm1Hooks.pointer('move', target, this.under);
     this.syncAll();
   }
 
@@ -336,7 +342,7 @@ export class Player {
       this.feedButton(target, 'press');
       target.dispatchEvent(new MouseEvent(MouseEvent.MOUSE_DOWN));
     }
-    this.avm1Hooks?.pointer('down', target);
+    this.avm1Hooks?.pointer('down', target, this.under);
     this.syncAll();
   }
 
@@ -365,7 +371,7 @@ export class Player {
         if (target !== this.stage) this.clipEvent('rollOver', target as DisplayObject, hoveredBefore);
       }
     }
-    this.avm1Hooks?.pointer('up', target);
+    this.avm1Hooks?.pointer('up', target, this.under);
     this.syncAll();
     return outcome;
   }
@@ -400,10 +406,24 @@ export class Player {
     // One hit view per top; the highest index is tried first and the root clip last (Requirement 7.6).
     let picked: TargetView | Stage = this.stage;
     const tops = this.tops();
-    for (let i = tops.length - 1; i >= 0 && picked === this.stage; i--) {
-      const hits = hitTestAll(buildHitView(tops[i]!, (o) => this.maskObjects.has(o)), x, y).map((h) => (h.gfxOf !== undefined ? gfxLeafView(h.gfxOf, cache) : targetViewOf(h.source, cache)));
-      picked = resolveHitTarget(hits, this.stage, this.root === tops[i] ? targetViewOf(this.root, cache) : null);
+    const under: DisplayObject[] = [];
+    for (let i = tops.length - 1; i >= 0 && (picked === this.stage || this.avm1Hooks !== null); i--) {
+      const raw = hitTestAll(buildHitView(tops[i]!, (o) => this.maskObjects.has(o)), x, y);
+      const hits = raw.map((h) => (h.gfxOf !== undefined ? gfxLeafView(h.gfxOf, cache) : targetViewOf(h.source, cache)));
+      const rootClip = this.root === tops[i] ? targetViewOf(this.root, cache) : null;
+      // Only an ActionScript 1/2 movie reads the list; every top is walked for it, also below the picked one. Each
+      // shape is resolved on its own, by the same rule as the Hit_Target, so a shape inside a button gives the button.
+      if (this.avm1Hooks !== null) {
+        for (const h of hits) {
+          const one = resolveHitTarget([h], this.stage, rootClip);
+          const obj = one === this.stage ? null : ((one as TargetView).source as DisplayObject);
+          if (obj !== null && !under.includes(obj)) under.push(obj);
+        }
+      }
+      if (picked !== this.stage) continue;
+      picked = resolveHitTarget(hits, this.stage, rootClip);
     }
+    this.under = under;
     const target = picked === this.stage ? this.stage : ((picked as TargetView).source as DisplayObjectContainer);
     const moved = x !== this.pointerX || y !== this.pointerY;
     if (moved) {
