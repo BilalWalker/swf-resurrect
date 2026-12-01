@@ -68,6 +68,23 @@ export interface Avm1Runtime {
    * base; "" is the current base, and a target that is not found is the root.
    */
   tellTarget(s: Avm1Scope, target: unknown): Avm1Scope;
+  /**
+   * `eval(value)` with a value that is computed at run time (`eval("ball" + i)`): the variable or clip the path
+   * names, as GetVariable reads it: dotted names from the scope, or slash syntax with an optional ":name".
+   * `locals` gives the function's local variables by name, which a path may start with. A clip is its own value.
+   */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  evalPath(s: Avm1Scope, value: unknown, locals?: Record<string, () => unknown>): any;
+  /** `set(name, value)` with a computed name: SetVariable on the same paths as evalPath. Gives back the value. */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  setPath(s: Avm1Scope, name: unknown, value: unknown): any;
+  /**
+   * A timeline action written inside a tellTarget body with nothing computed: `play()`, `stop()`, `nextFrame()`,
+   * `prevFrame()`, `gotoAndStop(5)`, `gotoAndPlay("label")`. The compiler makes these the SWF actions Play, Stop,
+   * NextFrame, PreviousFrame, GotoFrame and GotoLabel, which act on the target clip and do nothing when the target was
+   * not found. A computed frame (`gotoAndPlay(n)`) is GotoFrame2, which falls back to the root, and stays a plain call.
+   */
+  targetAction(s: Avm1Scope, name: string, ...args: unknown[]): void;
   /** AVM1 `+` (Add2). */
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   add(a: unknown, b: unknown): any;

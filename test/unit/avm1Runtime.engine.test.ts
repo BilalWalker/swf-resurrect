@@ -519,6 +519,65 @@ describe('rt.tellTarget (tell_target, tell_target_invalid, tell_target_invalid_s
   });
 });
 
+describe('rt.targetAction (tell_target_invalid)', () => {
+  it('acts on a target that was found and does nothing, the root included, for one that was not', () => {
+    const scene = sceneOf(sprite([[entry(1, 2, 'kid')], [entry(1, 2, 'kid')], [entry(1, 2, 'kid')]]), { '2': sprite([[], [], []]) });
+    const t = run(scene, [
+      frameUnit('f1', 'root', 1, (self, s, rt) => {
+        s.stop();
+        self.kid.stop();
+        rt.targetAction(rt.tellTarget(s, 'kid'), 'gotoAndStop', 3);
+        s.trace(`${self._currentframe},${self.kid._currentframe}`);
+        // Not found: GotoFrame has no clip. The root stays where it is.
+        rt.targetAction(rt.tellTarget(s, '/map'), 'gotoAndStop', 3);
+        rt.targetAction(rt.tellTarget(s, '/map'), 'play');
+        s.trace(`${self._currentframe},${self.kid._currentframe}`);
+        // A computed frame is GotoFrame2, a plain call through the scope: it moves the root.
+        rt.tellTarget(s, '/map').gotoAndStop(2);
+        s.trace(`${self._currentframe}`);
+      }),
+    ]);
+    expect(t.lines).toEqual(['1,3', '1,3', '2']);
+  });
+});
+
+describe('rt.evalPath and rt.setPath (computed eval and set)', () => {
+  it('reads dotted names from the scope, slash paths with a variable, a clip itself and a local by name', () => {
+    const scene = sceneOf(sprite([[entry(1, 2, 'kid')]]), { '2': sprite([[]]) });
+    const t = run(scene, [
+      frameUnit('f1', 'root', 1, (self, s, rt) => {
+        s.bb1 = 'one';
+        self.kid.v = 'kid v';
+        self.kid.o = { deep: 'deep' };
+        const i = 1;
+        s.trace(rt.evalPath(s, 'bb' + i));
+        s.trace(rt.evalPath(s, 'kid.v'));
+        s.trace(rt.evalPath(s, '_root.kid.o.deep'));
+        s.trace(rt.evalPath(s, '/kid:v'));
+        s.trace(rt.evalPath(s, '/kid') === self.kid);
+        s.trace(rt.evalPath(s, self.kid) === self.kid);
+        s.trace(rt.evalPath(s, 'c.deep', { c: () => self.kid.o }));
+        s.trace(rt.evalPath(s, 'nothing.at.all'));
+        s.trace(rt.evalPath(s, '/nowhere:v'));
+      }),
+    ]);
+    expect(t.lines).toEqual(['one', 'kid v', 'deep', 'kid v', 'true', 'true', 'deep', 'undefined', 'undefined']);
+  });
+  it('writes a plain name on the timeline, a dotted name on the object and a slash path on the clip', () => {
+    const scene = sceneOf(sprite([[entry(1, 2, 'kid')]]), { '2': sprite([[]]) });
+    const t = run(scene, [
+      frameUnit('f1', 'root', 1, (self, s, rt) => {
+        s.trace(rt.setPath(s, 'n' + 1, 5));
+        rt.setPath(s, 'kid.w', 6);
+        rt.setPath(s, '/kid:z', 7);
+        rt.setPath(s, '/nowhere:z', 8);
+        s.trace(`${self.n1},${self.kid.w},${self.kid.z}`);
+      }),
+    ]);
+    expect(t.lines).toEqual(['5', '5,6,7']);
+  });
+});
+
 describe('Math (math_min_max, math_swf6, math_swf7)', () => {
   it('converts arguments the AVM1 way, a missing one is NaN, and min/max/pow have their edge values', () => {
     const t = run(sceneOf(sprite([[]])), [

@@ -25,6 +25,16 @@ const TS_RESERVED = new Set([
 /** Timeline functions that act on the current target; inside `with` they are looked up through the with object. */
 const TIMELINE_FUNCTIONS = new Set(['stop', 'play', 'gotoAndStop', 'gotoAndPlay', 'nextFrame', 'prevFrame']);
 
+/**
+ * True for a timeline call the compiler writes as a plain SWF action: no argument for play, stop, nextFrame and
+ * prevFrame; one number or string literal for gotoAndStop and gotoAndPlay (GotoFrame, GotoLabel). A computed frame is
+ * GotoFrame2, a different action (tell_target_invalid: `gotoAndPlay(n)` in a failed tellTarget moves the root).
+ */
+function isTargetAction(name: string, args: readonly Expr[]): boolean {
+  if (name === 'gotoAndStop' || name === 'gotoAndPlay') return args.length === 1 && (args[0]!.type === 'Num' || args[0]!.type === 'Str');
+  return TIMELINE_FUNCTIONS.has(name) && args.length === 0;
+}
+
 /** Global functions whose effect leaves the movie (browser, network, printing): translated as calls, listed as limits. */
 const OUTSIDE_FUNCTIONS = new Set([
   'getURL', 'fscommand', 'loadMovie', 'loadMovieNum', 'unloadMovie', 'unloadMovieNum', 'loadVariables', 'loadVariablesNum',
@@ -322,8 +332,10 @@ export class Emitter {
         const a = e.arg;
         if (a.type === 'Ident') {
           if (this.localName(ctx, a.name) !== null) {
-            this.problem('delete-local', e.line, `delete of the local variable ${a.name}`);
-            return 'false';
+            // AVM1 takes the local out of the activation; here it stays declared and becomes undefined. A later read
+            // gives undefined in both, unless the timeline holds the same name (then AVM1 reads that one).
+            this.limit('delete-local', e.line, `delete of the local variable ${a.name} sets it to undefined; a timeline variable of the same name is not read after it`);
+            return `((${this.localName(ctx, a.name)} = undefined), true)`;
           }
           return `rt.del(${ctx.scope}, ${JSON.stringify(a.name)})`;
         }
@@ -509,6 +521,12 @@ export class Emitter {
       // by `this` being the scope, resolves the target (a clip or a path string) at run time and takes off the 16384 the
       // compiler adds to the depth of the global duplicateMovieClip only.
       if (OUTSIDE_FUNCTIONS.has(name)) this.limit(name, line, `${name}(...) is passed to the runtime; what it does there is not checked`);
+      // Inside a tellTarget a timeline call with nothing computed is one of the SWF actions that need the target clip
+      // (GotoFrame, GotoLabel, Play, Stop, NextFrame, PreviousFrame): with a target that was not found they do
+      // nothing, while any other call in the body runs on the root. The runtime decides (rt.targetAction).
+      if (ctx.tellTarget === true && isTargetAction(name, args)) {
+        return `rt.targetAction(${ctx.scope}, ${JSON.stringify(name)}${args.length > 0 ? `, ${this.args(ctx, args)}` : ''})`;
+      }
       if (TIMELINE_FUNCTIONS.has(name) && ctx.scope !== 's' && ctx.tellTarget !== true) {
         this.limit('with-timeline-function', line, `${name}() inside with: looked up on the with object first, AVM1 acts on the current target`);
       }
@@ -539,8 +557,16 @@ export class Emitter {
       for (const p of parts.slice(1)) out = this.prop(out, p, true);
       return out;
     }
-    this.problem('eval', line, 'eval of a value that is not a literal name or dotted path');
-    return 'undefined';
+    if (args.length !== 1) {
+      this.problem('eval', line, `eval with ${args.length} arguments`);
+      return 'undefined';
+    }
+    // A computed path is resolved at run time (rt.evalPath). The function's locals are handed over by name, so a
+    // path that starts with one finds it, as GetVariable does in the activation.
+    const names = new Map<string, string>();
+    for (const scope of ctx.locals) for (const [as, ts] of scope) names.set(as, ts);
+    const locals = [...names].filter(([as]) => JS_IDENT.test(as)).map(([as, ts]) => `${as}: () => ${ts}`);
+    return `rt.evalPath(${ctx.scope}, ${this.expr(ctx, a)}${locals.length > 0 ? `, { ${locals.join(', ')} }` : ''})`;
   }
 
   setCall(ctx: Ctx, args: readonly Expr[], line: number): string {
@@ -548,8 +574,16 @@ export class Emitter {
     if (args.length === 2 && a.type === 'Str' && /^[A-Za-z_$][\w$]*$/.test(a.value)) {
       return this.assign(ctx, '=', { type: 'Ident', line, name: a.value }, args[1], true, line);
     }
-    this.problem('set', line, 'set(...) with a name that is not a literal identifier');
-    return 'undefined';
+    if (args.length !== 2) {
+      this.problem('set', line, `set with ${args.length} arguments`);
+      return 'undefined';
+    }
+    // A computed name is resolved at run time (rt.setPath). It writes the timeline or a clip, never a local of the
+    // function: a script that sets one of its own locals by a computed name is not carried over exactly.
+    if (ctx.locals.some((m) => m.size > 0)) {
+      this.limit('set-computed', line, 'set(...) with a computed name writes the timeline or a clip; a local variable of this function with that name is not changed');
+    }
+    return `rt.setPath(${ctx.scope}, ${this.expr(ctx, a)}, ${this.expr(ctx, args[1]!)})`;
   }
 
   propertyCall(ctx: Ctx, name: string, args: readonly Expr[], line: number): string {
@@ -587,7 +621,7 @@ export class Emitter {
           walk(s.cons);
           walk(s.alt);
           break;
-        case 'While': case 'DoWhile': case 'With': case 'TellTarget': case 'Labeled':
+        case 'While': case 'DoWhile': case 'With': case 'TellTarget': case 'FrameLoaded': case 'Labeled':
           walk(s.body);
           break;
         case 'For':
@@ -749,6 +783,12 @@ export class Emitter {
         const inner: Ctx = { ...ctx, scope: w, tellTarget: true };
         const body = this.stmtsOf(inner, s.body);
         return `{\n${[`const ${w} = rt.tellTarget(${ctx.scope}, ${this.expr(ctx, s.target)});`, ...body].map((l) => indentLines(l, '  ')).join('\n')}\n}`;
+      }
+      case 'FrameLoaded': {
+        // WaitForFrame: the body runs when the movie is loaded up to that frame. A converted project is one bundle
+        // that holds every frame before any script runs, so the body always runs; the frame is not looked at.
+        this.limit('ifFrameLoaded', s.line, 'ifFrameLoaded(...) always runs its body: the converted project holds every frame from the start, so a loading screen that waits for frames is passed at once');
+        return `{\n${this.stmtsOf(ctx, s.body).map((l) => indentLines(l, '  ')).join('\n')}\n}`;
       }
       case 'With': {
         const w = this.fresh('w');
@@ -937,6 +977,7 @@ export function walkStmts(body: readonly Stmt[], visit: (e: Expr) => void): void
       case 'Switch': ex(s.disc); s.cases.forEach((c) => { ex(c.test); c.body.forEach(st); }); break;
       case 'With': ex(s.object); st(s.body); break;
       case 'TellTarget': ex(s.target); st(s.body); break;
+      case 'FrameLoaded': s.args.forEach(ex); st(s.body); break;
       case 'Labeled': st(s.body); break;
       default: break;
     }

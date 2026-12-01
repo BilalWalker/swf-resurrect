@@ -56,6 +56,11 @@ export type Stmt =
   | { type: 'With'; line: number; object: Expr; body: Stmt }
   /** `tellTarget(target) { ... }`: the body runs with the target clip as the base of its names and timeline calls. */
   | { type: 'TellTarget'; line: number; target: Expr; body: Stmt }
+  /**
+   * `ifFrameLoaded(frame) { ... }` (also `ifFrameLoaded(scene, frame)`): the body runs when the movie has loaded up
+   * to that frame. `args` are kept for their side effects only; a converted project holds every frame.
+   */
+  | { type: 'FrameLoaded'; line: number; args: Expr[]; body: Stmt }
   | { type: 'Labeled'; line: number; label: string; body: Stmt }
   | { type: 'Empty'; line: number }
   /** A statement form the translator does not carry over (tellTarget, ifFrameLoaded, an event header inside a body...). */

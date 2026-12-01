@@ -312,14 +312,19 @@ describe('named problems: nothing is dropped silently', () => {
     return r.ok ? [] : r.problems.map((p) => [p.construct, p.line]);
   };
   it('names each construct with its line', () => {
-    // tellTarget is translated now (see 'tellTarget' below); ifFrameLoaded still is not.
-    expect(problems('ifFrameLoaded(5)\n{\n   play();\n}\n')).toEqual([['ifFrameLoaded', 1]]);
-    expect(problems('var x = eval("/clip:" + n);\n')).toEqual([['eval', 1]]);
+    // tellTarget and ifFrameLoaded are translated now (see 'tellTarget' and 'ifFrameLoaded' below).
+    expect(problems('ifFrameLoaded(5)\n{\n   play();\n}\n')).toEqual([]);
+    // eval and set with a computed path are translated now (see 'computed eval and set' below); a wrong number of
+    // arguments still is a named problem.
+    expect(problems('var x = eval("/clip:" + n);\n')).toEqual([]);
+    expect(problems('var x = eval();\n')).toEqual([['eval', 1]]);
+    expect(problems('var x = eval("a" + n, 2);\n')).toEqual([['eval', 1]]);
     expect(problems('§§push(1);\n')).toEqual([['ffdec-stack-op', 1]]);
     // call(frame) is translated now (see 'call(frame)' below).
     expect(problems('trace(1)\ntrace(2) trace(3);\n')).toEqual([['syntax', 2]]);
     expect(problems('"/:foo"();\n')).toEqual([['call-path', 1]]);
-    expect(problems('set(name + "x", 1);\n')).toEqual([['set', 1]]);
+    expect(problems('set(name + "x", 1);\n')).toEqual([]);
+    expect(problems('set(name + "x");\n')).toEqual([['set', 1]]);
     expect(problems('trace(getProperty("/a/b",_x));\n')).toEqual([['target-path', 1]]);
   });
   it('names super reads that are not calls', () => {
@@ -398,9 +403,54 @@ describe('tellTarget (tell_target, tell_target_invalid)', () => {
       '{\n  const $t1 = rt.tellTarget(s, "clip2");\n  $t1.n = 2;\n  $t1.gotoAndPlay?.($t1.n);\n}',
     );
   });
+  it('writes a timeline call with nothing computed as a target action, and leaves a computed frame a plain call', () => {
+    // GotoFrame, GotoLabel, Play, Stop, NextFrame and PreviousFrame need the target clip; GotoFrame2 (a computed
+    // frame) does not. tell_target_invalid has both forms.
+    expect(code('tellTarget("/map")\n{\n   gotoAndStop(1);\n   gotoAndPlay("go");\n   stop();\n   play();\n   nextFrame();\n   prevFrame();\n}\n')).toBe(
+      '{\n  const $t1 = rt.tellTarget(s, "/map");\n  rt.targetAction($t1, "gotoAndStop", 1);\n  rt.targetAction($t1, "gotoAndPlay", "go");\n  rt.targetAction($t1, "stop");\n  rt.targetAction($t1, "play");\n  rt.targetAction($t1, "nextFrame");\n  rt.targetAction($t1, "prevFrame");\n}',
+    );
+    expect(code('tellTarget("/map")\n{\n   gotoAndStop(n + 1);\n   a.stop();\n}\n')).toBe(
+      '{\n  const $t1 = rt.tellTarget(s, "/map");\n  $t1.gotoAndStop?.(rt.add($t1.n, 1));\n  $t1.a?.stop?.();\n}',
+    );
+    // Outside a tellTarget nothing changes.
+    expect(code('gotoAndStop(1);\nstop();\n')).toBe('s.gotoAndStop?.(1);\ns.stop?.();');
+  });
   it('records no with-timeline limit for timeline calls in the body', () => {
     const r = translateAvm1Unit(unit('tellTarget(a) { stop(); }\n'), { swfVersion: 8 });
     expect(r.ok && r.limits.map((l) => l.construct)).toEqual([]);
+  });
+});
+
+describe('computed eval and set, delete of a local', () => {
+  it('resolves a computed eval at run time and hands the function locals over by name', () => {
+    expect(code('eval("F.bb" + i).gotoAndStop("Start");\n')).toBe('rt.evalPath(s, rt.add("F.bb", s.i))?.gotoAndStop?.("Start");');
+    const inFn = code('function f(a)\n{\n   var c = 1;\n   return eval("b" + a);\n}\n');
+    expect(inFn).toContain('return rt.evalPath(s, rt.add("b", a), { a: () => a, c: () => c });');
+  });
+  it('keeps a literal eval a plain read', () => {
+    expect(code('trace(eval("a.b"));\n')).toBe('s.trace?.(s.a?.b);');
+  });
+  it('resolves a computed set at run time, with a limit only where a local could be meant', () => {
+    expect(code('set("n" + i, 5);\n')).toBe('rt.setPath(s, rt.add("n", s.i), 5);');
+    const top = translateAvm1Unit(unit('set("n" + i, 5);\n'), { swfVersion: 8 });
+    expect(top.ok && top.limits).toEqual([]);
+    const fn = translateAvm1Unit(unit('function f()\n{\n   var c = 1;\n   set("n" + c, 5);\n}\n'), { swfVersion: 8 });
+    expect(fn.ok && fn.limits.map((l) => [l.construct, l.line])).toEqual([['set-computed', 4]]);
+  });
+  it('sets a deleted local to undefined and lists the difference as a limit', () => {
+    const r = translateAvm1Unit(unit('function f()\n{\n   var c = 1;\n   delete c;\n   return c;\n}\n'), { swfVersion: 8 });
+    expect(r.ok && r.code).toContain('((c = undefined), true);');
+    expect(r.ok && r.limits.map((l) => [l.construct, l.line])).toEqual([['delete-local', 4]]);
+  });
+});
+
+describe('ifFrameLoaded', () => {
+  it('always runs its body, with the scene form too, and lists that as a limit', () => {
+    // The usual loading loop: frame 1 waits for a frame, frame 2 goes back to 1. Skipping the body loops for ever.
+    expect(code('ifFrameLoaded(27)\n{\n   gotoAndPlay(3);\n}\n')).toBe('{\n  s.gotoAndPlay?.(3);\n}');
+    expect(code('ifFrameLoaded("Scene 2", 5)\n{\n   play();\n}\nstop();\n')).toBe('{\n  s.play?.();\n}\ns.stop?.();');
+    const r = translateAvm1Unit(unit('ifFrameLoaded(27)\n{\n   gotoAndPlay(3);\n}\n'), { swfVersion: 8 });
+    expect(r.ok && r.limits.map((l) => [l.construct, l.line])).toEqual([['ifFrameLoaded', 1]]);
   });
 });
 

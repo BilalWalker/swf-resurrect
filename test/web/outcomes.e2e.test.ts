@@ -73,10 +73,10 @@ describe.skipIf(skipReason !== null)('web jobs per Outcome', () => {
 
   // Until the AVM1 path an AS1/2 file was refused `actionscript-1-2` (AVM1 contract point 4). The refusal with the
   // original still playable is now shown with an AS1/2 file whose only script cannot be translated: a DoAction that
-  // FFDec prints as ifFrameLoaded(4) { play(); } (WaitForFrame 4 skipping 1, Play, End). (tellTarget, used here
-  // before, is translated now.)
+  // pops a stack that holds nothing, which FFDec prints as §§pop(); (Pop, End). (tellTarget and ifFrameLoaded,
+  // used here before, are translated now.)
   it('refused nothing-translated: own state, no project, the original still playable', { timeout: 120_000 }, async () => {
-    const j = await upload(buildSwf({ tags: [tag(TAG.DoAction, [0x8a, 3, 0, 4, 0, 1, 0x06, 0])] }), 'old.swf');
+    const j = await upload(buildSwf({ tags: [tag(TAG.DoAction, [0x17, 0])] }), 'old.swf');
     expect(j.status).toBe('refused');
     expect(j.error).toBeNull();
     expect(j.outcome).toMatchObject({ outcome: 'refused', reasonCode: 'nothing-translated' });

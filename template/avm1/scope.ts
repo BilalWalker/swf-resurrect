@@ -19,6 +19,11 @@ export interface ScopeInfo {
   readonly global: Avm1Object;
   /** Names are looked up without case (SWF 6 and earlier). */
   readonly fold: boolean;
+  /**
+   * The scope of a tellTarget whose target was not found: names resolve on the root, and the timeline actions of the
+   * body (GotoFrame, GotoLabel, Play, Stop, NextFrame, PreviousFrame) have no clip to act on and do nothing.
+   */
+  readonly noTarget?: true;
 }
 
 const infos = new WeakMap<object, ScopeInfo>();
@@ -42,8 +47,8 @@ export function keyIn(o: object, name: string, fold: boolean): string | undefine
   return undefined;
 }
 
-export function makeScope(target: Avm1Object, global: Avm1Object, withs: readonly object[] = [], fold = false): Avm1Scope {
-  const info: ScopeInfo = { withs, target, global, fold };
+export function makeScope(target: Avm1Object, global: Avm1Object, withs: readonly object[] = [], fold = false, noTarget = false): Avm1Scope {
+  const info: ScopeInfo = noTarget ? { withs, target, global, fold, noTarget: true } : { withs, target, global, fold };
   const chain: object[] = [...withs, target];
   const isGlobal = (name: string): boolean => name === '_global' || (fold && name.toLowerCase() === '_global');
   const proxy = new Proxy({} as Avm1Scope, {

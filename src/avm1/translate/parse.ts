@@ -335,7 +335,17 @@ class Parser {
           }
           break;
         case 'ifFrameLoaded':
-          if (this.isPunct('(', 1)) return this.unsupportedBlock(t.text);
+          if (this.isPunct('(', 1)) {
+            this.pos++;
+            this.expect('(');
+            const args: Expr[] = [];
+            if (!this.isPunct(')')) {
+              do args.push(this.assignment());
+              while (this.eat(','));
+            }
+            this.expect(')');
+            return { type: 'FrameLoaded', line, args, body: this.statement() };
+          }
           break;
         case 'on':
         case 'onClipEvent':
