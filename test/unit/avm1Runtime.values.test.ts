@@ -86,7 +86,8 @@ describe('Avm1Values by SWF version', () => {
     expect(v7.eq(true, 1)).toBe(true);
     expect(v7.eq({}, {})).toBe(false);
     expect(v7.eq({ valueOf: () => 5 }, 5)).toBe(true);
-    expect(v7.eq(NaN, NaN)).toBe(false);
+    // Two NaN numbers are equal in AVM1 (equals2_swf6, equals2_swf7: "NaN == NaN" is true).
+    expect(v7.eq(NaN, NaN)).toBe(true);
     expect(v7.eq(undefined, 0)).toBe(false);
   });
   it('lt: strings compare by code unit, NaN gives undefined', () => {
@@ -167,5 +168,14 @@ describe('hexadecimal and octal strings from SWF 6 (swf6_global_funcs, swf7_glob
     expect(stringToNumber(' 010', 7)).toBe(10);
     expect(stringToNumber('010', 5)).toBe(10);
     expect(stringToNumber('0x10', 5)).toBeNaN();
+  });
+});
+
+describe('NaN in == (equals2_swf6, equals2_swf7)', () => {
+  it('two NaN numbers are equal; a string that reads as NaN is not', () => {
+    expect(v7.eq(NaN, NaN)).toBe(true);
+    expect(v7.eq({ valueOf: () => NaN }, NaN)).toBe(true);
+    expect(v7.eq('NaN', NaN)).toBe(false);
+    expect(v7.eq(NaN, 1)).toBe(false);
   });
 });

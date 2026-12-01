@@ -234,7 +234,9 @@ export class Avm1Values {
     if (objA && objB) return a === b;
     if (objA) return this.eq(this.toPrimitive(a), b);
     if (objB) return this.eq(a, this.toPrimitive(b));
-    if (ta === tb) return ta === 'number' ? a === b : a === b;
+    // Two numbers: NaN equals NaN (equals2_swf5/6/7: "NaN == NaN" and "{valueOf:NaN} == NaN" are true), but a string
+    // that reads as NaN does not ('"NaN" == NaN' is false, below).
+    if (ta === tb) return ta === 'number' ? a === b || (Number.isNaN(a) && Number.isNaN(b)) : a === b;
     if (ta === 'boolean') return this.eq(a ? 1 : 0, b);
     if (tb === 'boolean') return this.eq(a, b ? 1 : 0);
     return this.toNumber(a) === this.toNumber(b);
