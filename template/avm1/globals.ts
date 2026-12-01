@@ -8,6 +8,7 @@ import { scheduleInterval, timerNow, timerQueue, type ScheduledTimer } from '../
 import type { Avm1Engine, Avm1Record } from './engine';
 import { scopeInfo } from './scope';
 import type { Avm1Object } from './types';
+import { buildPoint } from './geom';
 import { setPropFlags } from './propFlags';
 import { unwatchProperty, watchProperty } from './watch';
 import { buildXml } from './xml';
@@ -60,6 +61,21 @@ function stubClass(name: string): Avm1Object {
         limit(`${name}.${String(key)}`);
         return undefined;
       };
+    },
+  });
+}
+
+/**
+ * A package object (`flash`, `flash.geom`): the members it has are real; any other name is a class stub that records
+ * `<package>.<name>` when used, so `new flash.display.BitmapData()` is reported by name.
+ */
+function packageObject(name: string, members: Record<string, unknown>): Avm1Object {
+  const t = Object.assign(Object.create(null) as object, members) as Avm1Object;
+  return new Proxy(t, {
+    get(target, key) {
+      if (typeof key === 'symbol') return undefined;
+      if (key in target) return target[key];
+      return stubClass(`${name}.${key}`);
     },
   });
 }
@@ -651,7 +667,9 @@ export function buildGlobals(e: Avm1Engine): { global: Avm1Object; state: Global
   hidden(errorProto, 'constructor', ErrorCtor);
   ErrorCtor['prototype'] = errorProto;
   def('Error', ErrorCtor);
-  for (const name of ['System', 'Selection', 'Accessibility', 'flash']) def(name, stubObject(name));
+  for (const name of ['System', 'Selection', 'Accessibility']) def(name, stubObject(name));
+  // flash.geom.Point is real (geom.ts); the rest of the flash packages are stubs that report their names.
+  def('flash', packageObject('flash', { geom: packageObject('flash.geom', { Point: buildPoint(v, () => g['Math']) }) }));
 
   const state: GlobalState = {
     notifyMouse(method) {
