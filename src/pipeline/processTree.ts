@@ -2,10 +2,72 @@
  * Kills a child process together with its descendants, and keeps a registry of children so a limit can end them all.
  *
  * Windows: `taskkill /PID <pid> /T /F`, no shell. POSIX: `process.kill(-pid, 'SIGKILL')` for a detached child (it
- * leads its own process group), else `child.kill('SIGKILL')`. A blocked synchronous stage cannot be interrupted from
+ * leads its own process group); else the descendants are looked up in the process table (`/proc` on Linux, `ps`
+ * elsewhere) and each gets SIGKILL after the child itself. A blocked synchronous stage cannot be interrupted from
  * inside the process (robustness Open_Item O1); this only ends children.
  */
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
+import { readdirSync, readFileSync } from 'node:fs';
+
+/**
+ * One `[pid, parent pid]` pair per running process. Empty when the table cannot be read.
+ * Synchronous on purpose: a caller that does not wait for killTree (a timeout or signal handler that exits right
+ * after) still has the kill done before killTree first yields.
+ */
+function processTable(): Array<[number, number]> {
+  if (process.platform === 'linux') {
+    // /proc needs no extra program (slim container images ship without `ps`). In /proc/<pid>/stat the parent pid is
+    // the second field after the command name, and the name is in parentheses and may itself hold spaces or ')'.
+    try {
+      const rows: Array<[number, number]> = [];
+      for (const n of readdirSync('/proc')) {
+        if (!/^\d+$/.test(n)) continue;
+        try {
+          const stat = readFileSync(`/proc/${n}/stat`, 'utf8');
+          const ppid = Number(stat.slice(stat.lastIndexOf(')') + 2).split(' ')[1]);
+          if (Number.isInteger(ppid)) rows.push([Number(n), ppid]);
+        } catch {
+          /* ended between the listing and the read */
+        }
+      }
+      return rows;
+    } catch {
+      /* no /proc: fall through to ps */
+    }
+  }
+  const ps = spawnSync('ps', ['-A', '-o', 'pid=,ppid='], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 5000 });
+  const rows: Array<[number, number]> = [];
+  for (const line of (ps.stdout ?? '').split('\n')) {
+    const m = /^\s*(\d+)\s+(\d+)\s*$/.exec(line);
+    if (m !== null) rows.push([Number(m[1]), Number(m[2])]);
+  }
+  return rows;
+}
+
+/** Every descendant of `pid` in the given table, nearest first. `pid` itself is not included. */
+export function descendantsOf(pid: number, table: ReadonlyArray<readonly [number, number]>): number[] {
+  const children = new Map<number, number[]>();
+  for (const [p, parent] of table) {
+    const list = children.get(parent);
+    if (list === undefined) children.set(parent, [p]);
+    else list.push(p);
+  }
+  const found: number[] = [];
+  const seen = new Set<number>([pid]);
+  for (let queue = [pid]; queue.length > 0; ) {
+    const next: number[] = [];
+    for (const q of queue) {
+      for (const c of children.get(q) ?? []) {
+        if (seen.has(c)) continue;
+        seen.add(c);
+        found.push(c);
+        next.push(c);
+      }
+    }
+    queue = next;
+  }
+  return found;
+}
 
 /** The part of a ChildProcess this module uses. */
 export interface KillableChild {
@@ -55,10 +117,20 @@ export async function killTree(
       /* no such group */
     }
   }
+  // Not a group leader: its descendants are read before it dies (afterwards they belong to pid 1 and can no longer
+  // be told apart), it is killed first so that it starts no further child, then each descendant is killed.
+  const descendants = descendantsOf(pid, processTable());
   if (child !== undefined) fallback();
   else {
     try {
       process.kill(pid, 'SIGKILL');
+    } catch {
+      /* already gone */
+    }
+  }
+  for (const d of descendants) {
+    try {
+      process.kill(d, 'SIGKILL');
     } catch {
       /* already gone */
     }
