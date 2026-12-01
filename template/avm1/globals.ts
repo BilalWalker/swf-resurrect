@@ -9,6 +9,7 @@ import type { Avm1Engine, Avm1Record } from './engine';
 import { scopeInfo } from './scope';
 import type { Avm1Object } from './types';
 import { setPropFlags } from './propFlags';
+import { unwatchProperty, watchProperty } from './watch';
 import { buildXml } from './xml';
 
 export interface GlobalState {
@@ -220,13 +221,18 @@ function installObjectExtras(): void {
   hidden(Object.prototype, 'isPropertyEnumerable', function (this: object, name: unknown): boolean {
     return Object.prototype.propertyIsEnumerable.call(this, String(name));
   });
-  hidden(Object.prototype, 'watch', function (): boolean {
-    limit('Object.watch');
-    return false;
+  // watch / unwatch (watch.ts); called through the scope (`watch(...)` on the timeline), they act on its clip.
+  const watchTarget = (t: unknown): object | null => {
+    const o = scopeInfo(t)?.target ?? t;
+    return (typeof o === 'object' || typeof o === 'function') && o !== null ? (o as object) : null;
+  };
+  hidden(Object.prototype, 'watch', function (this: unknown, ...args: unknown[]): boolean {
+    const o = watchTarget(this);
+    return o === null ? false : watchProperty(o, args, String(args[0]));
   });
-  hidden(Object.prototype, 'unwatch', function (): boolean {
-    limit('Object.unwatch');
-    return false;
+  hidden(Object.prototype, 'unwatch', function (this: unknown, ...args: unknown[]): boolean {
+    const o = watchTarget(this);
+    return o === null ? false : unwatchProperty(o, args, String(args[0]));
   });
 }
 

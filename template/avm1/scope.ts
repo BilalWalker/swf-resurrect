@@ -9,6 +9,7 @@
 // - set_interval: reading a name nobody defined (`param2` inside `obj.tick`) gives undefined, not an error.
 // SWF 6 and earlier look names up without case (documented); `fold` turns that on.
 import type { Avm1Object, Avm1Scope } from './types';
+import { deleteWatched } from './watch';
 
 export interface ScopeInfo {
   /** `with` objects, innermost first. */
@@ -82,7 +83,7 @@ export function makeScope(target: Avm1Object, global: Avm1Object, withs: readonl
       if (typeof name === 'symbol') return false;
       for (const o of chain) {
         const k = keyIn(o, name, fold);
-        if (k !== undefined) return Reflect.deleteProperty(o, k);
+        if (k !== undefined) return deleteWatched(o, k) ?? Reflect.deleteProperty(o, k);
       }
       // A name no scope holds: false (delete2: "delete2 ' b'" gives false).
       return false;

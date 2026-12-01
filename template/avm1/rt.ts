@@ -1,6 +1,7 @@
 // The `rt` helpers of contract point 3: exact names, AVM1 semantics.
 import type { Avm1Engine } from './engine';
 import { isDontDelete } from './propFlags';
+import { deleteWatched } from './watch';
 import { makeScope, scopeInfo } from './scope';
 import type { Avm1Object, Avm1Runtime, Avm1Scope } from './types';
 
@@ -76,6 +77,8 @@ export function makeRuntime(e: Avm1Engine): Avm1Runtime {
       if (target === undefined || target === null) return false;
       if (typeof target !== 'object' && typeof target !== 'function') return false;
       const k = String(key);
+      const watched = deleteWatched(target as object, k);
+      if (watched !== undefined) return watched;
       if (isDontDelete(target as object, k)) return false;
       // Deleting a name the object does not have gives false (object_properties: delete o.non_existent).
       if (scopeInfo(target) === undefined && !Object.prototype.hasOwnProperty.call(target, k)) return false;
