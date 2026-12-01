@@ -161,7 +161,7 @@ of these is reported by name when a SWF uses it.
 - **ActionScript 1 and 2, a first stage.** Each frame script, button action, clip event and
   AS2 class becomes a TypeScript function, run by a small AVM1 runtime in the project
   (`template/avm1/`) over the same display list. Of the 727 Ruffle avm1 tests that have a
-  recorded trace, 108 give that trace exactly (`scripts/avm1-corpus.ts` measures it and prints
+  recorded trace, 186 give that trace exactly (`scripts/avm1-corpus.ts` measures it and prints
   the rest of the count); the thirteen in `test/fixtures/avm1/` are checked on every test run,
   and `--verify` compares the frames as for ActionScript 3. Limit: most of those tests still
   run and differ somewhere; `tellTarget`, `eval` of a computed path, text fields, sound, `loadMovie`,
