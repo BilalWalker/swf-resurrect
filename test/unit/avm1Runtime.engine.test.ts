@@ -447,3 +447,16 @@ describe('root load event (root_onload)', () => {
     expect(t.lines).toEqual(['frame 1', 'root onLoad']);
   });
 });
+
+describe('trace of a carriage return (trace)', () => {
+  it('a carriage return ends a line as a newline does', () => {
+    const t = run(sceneOf(sprite([[]])), [
+      frameUnit('f1', 'root', 1, (_self, s) => {
+        s.trace('a\rb');
+        s.trace('c\r\nd');
+      }),
+    ]);
+    // Each trace call's text, with its carriage returns turned into newlines (the runner splits lines on newlines).
+    expect(t.lines).toEqual(['a\nb', 'c\n\nd']);
+  });
+});

@@ -246,7 +246,8 @@ export function buildGlobals(e: Avm1Engine): { global: Avm1Object; state: Global
   // ---- trace ----
   def('trace', function (value: unknown): void {
     // trace prints undefined as "undefined" in every version (documented), the rest through AVM1 toString.
-    shimTrace(value === undefined ? 'undefined' : v.toString(value));
+    // A carriage return ends a line as a newline does (trace: "a\rb" is two lines, "a\r\nb" three).
+    shimTrace((value === undefined ? 'undefined' : v.toString(value)).replace(/\r/g, '\n'));
   });
 
   // ---- timers (set_interval) ----
