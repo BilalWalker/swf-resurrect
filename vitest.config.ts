@@ -15,7 +15,11 @@ const TEMPLATE_SHIM = fileURLToPath(new URL("./template/shim/index.ts", import.m
 export function shimResolve(source: string, importer: string | undefined): string | null {
   if (source !== "../shim") return null;
   if (importer !== undefined) {
-    const own = join(dirname(dirname(importer.replace(/^file:\/\/\/?/, "").replace(/[?#].*$/, ""))), "shim", "index.ts");
+    // A file URL is turned into a path by Node, not by cutting the prefix: "file:///var/x" is "/var/x" on POSIX
+    // and "file:///C:/x" is "C:\\x" on Windows, so no fixed number of slashes is right for both.
+    const bare = importer.replace(/[?#].*$/, "");
+    const path = bare.startsWith("file:") ? fileURLToPath(bare) : bare;
+    const own = join(dirname(dirname(path)), "shim", "index.ts");
     if (existsSync(own)) return own;
   }
   return TEMPLATE_SHIM;
