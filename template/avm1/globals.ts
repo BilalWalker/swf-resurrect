@@ -232,7 +232,8 @@ function installObjectExtras(): void {
 
 export function buildGlobals(e: Avm1Engine): { global: Avm1Object; state: GlobalState } {
   const v = e.values;
-  const g: Avm1Object = {};
+  // _global has no prototype: trace(_global) prints [type Object] (issue_768).
+  const g = Object.create(null) as Avm1Object;
   installArrayExtras();
   installObjectExtras();
   const def = (name: string, value: unknown): void => hidden(g, name, value);
@@ -375,8 +376,11 @@ export function buildGlobals(e: Avm1Engine): { global: Avm1Object; state: Global
   def('AsBroadcaster', AsBroadcaster);
 
   // ---- constructors ----
+  // Object(value) called as a function with no value makes an object with no prototype, which prints as
+  // [type Object] (object_function: "Object()", "Object(undefined)", "Object(null)"); `new Object()` is a plain object.
   const ObjectCtor = function (value?: unknown): unknown {
-    return value === undefined || value === null ? {} : Object(value);
+    if (value === undefined || value === null) return new.target === undefined ? Object.create(null) : {};
+    return Object(value);
   } as unknown as Avm1Object;
   ObjectCtor['prototype'] = Object.prototype;
   // registerClass: instances of the linked symbol get the class as prototype and constructor (documented).

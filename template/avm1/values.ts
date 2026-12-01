@@ -144,7 +144,8 @@ export class Avm1Values {
           const r = ts.call(v);
           return typeof r === 'string' ? r : this.toString(r);
         }
-        return '[object Object]';
+        // An object with no toString to call prints as [type Object] (issue_768: trace(_global)).
+        return '[type Object]';
       }
     }
   }
@@ -208,8 +209,12 @@ export class Avm1Values {
       const nb = this.toNumber(b);
       return this.toNumber(a) === nb;
     }
-    if (a === undefined || a === null) return b === undefined || b === null;
-    if (b === undefined || b === null) return false;
+    // An object with neither valueOf nor toString to call has no primitive value, so it equals null and undefined
+    // (global_is_bare: "_global == null" is true).
+    const bare = (x: unknown): boolean =>
+      typeof x === 'object' && x !== null && displayLikeOf(x) === undefined && typeof (x as { valueOf?: unknown }).valueOf !== 'function' && typeof (x as { toString?: unknown }).toString !== 'function';
+    if (a === undefined || a === null) return b === undefined || b === null || bare(b);
+    if (b === undefined || b === null) return bare(a);
     const ta = typeof a;
     const tb = typeof b;
     const objA = ta === 'object' || ta === 'function';

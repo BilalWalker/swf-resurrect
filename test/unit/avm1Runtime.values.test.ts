@@ -134,3 +134,14 @@ describe('strings with trailing whitespace (is_finite)', () => {
     expect(stringToNumber('  5', 8)).toBe(5);
   });
 });
+
+describe('objects with no toString (issue_768, object_function, global_is_bare)', () => {
+  it('print as [type Object] and equal null and undefined', () => {
+    const bare = Object.create(null) as object;
+    expect(v7.toString(bare)).toBe('[type Object]');
+    expect(v7.eq(bare, null)).toBe(true);
+    expect(v7.eq(undefined, bare)).toBe(true);
+    expect(v7.eq({}, null)).toBe(false);
+    expect(v7.toString({})).toBe('[object Object]');
+  });
+});
