@@ -1,5 +1,6 @@
 // The `rt` helpers of contract point 3: exact names, AVM1 semantics.
 import type { Avm1Engine } from './engine';
+import { isDontDelete } from './propFlags';
 import { makeScope, scopeInfo } from './scope';
 import type { Avm1Object, Avm1Runtime, Avm1Scope } from './types';
 
@@ -61,13 +62,16 @@ export function makeRuntime(e: Avm1Engine): Avm1Runtime {
     set(target, key, value) {
       if (target === undefined || target === null) return value;
       if (typeof target !== 'object' && typeof target !== 'function') return value;
-      (target as Avm1Object)[String(key)] = value;
+      // A read-only property (ASSetPropFlags 4) keeps its value without an error.
+      Reflect.set(target as object, String(key), value);
       return value;
     },
     del(target, key) {
       if (target === undefined || target === null) return false;
       if (typeof target !== 'object' && typeof target !== 'function') return false;
-      return Reflect.deleteProperty(target as object, String(key));
+      const k = String(key);
+      if (isDontDelete(target as object, k)) return false;
+      return Reflect.deleteProperty(target as object, k);
     },
     typeOf: (x) => v.typeOf(x),
     instanceOf,

@@ -8,6 +8,7 @@ import { scheduleInterval, timerNow, timerQueue, type ScheduledTimer } from '../
 import type { Avm1Engine, Avm1Record } from './engine';
 import { scopeInfo } from './scope';
 import type { Avm1Object } from './types';
+import { setPropFlags } from './propFlags';
 import { buildXml } from './xml';
 
 export interface GlobalState {
@@ -214,6 +215,10 @@ function installObjectExtras(): void {
       set: typeof setter === 'function' ? (setter as (v: unknown) => void) : () => undefined,
     });
     return true;
+  });
+  // isPropertyEnumerable: an own property that for..in visits (as_set_prop_flags).
+  hidden(Object.prototype, 'isPropertyEnumerable', function (this: object, name: unknown): boolean {
+    return Object.prototype.propertyIsEnumerable.call(this, String(name));
   });
   hidden(Object.prototype, 'watch', function (): boolean {
     limit('Object.watch');
@@ -494,16 +499,17 @@ export function buildGlobals(e: Avm1Engine): { global: Avm1Object; state: Global
   def('updateAfterEvent', () => {
     namedLimit('avm1-updateAfterEvent', 'updateAfterEvent does not redraw between frames; the change shows at the next frame');
   });
-  def('ASSetPropFlags', (obj: unknown, names: unknown, set: unknown) => {
+  // ASSetPropFlags(obj, names, set, clear): the attributes of propFlags.ts.
+  def('ASSetPropFlags', (obj: unknown, names: unknown, set: unknown, clear: unknown) => {
     if (typeof obj !== 'object' && typeof obj !== 'function') return;
     if (obj === null) return;
-    const flags = v.toNumber(set);
-    const list = names === null || names === undefined ? Object.getOwnPropertyNames(obj) : Array.isArray(names) ? names.map((x) => v.toString(x)) : v.toString(names).split(',');
-    if ((flags & ~1) !== 0) namedLimit('avm1-ASSetPropFlags', 'ASSetPropFlags applies only the dont-enumerate flag');
-    for (const n of list) {
-      const d = Object.getOwnPropertyDescriptor(obj, n);
-      if (d !== undefined && d.configurable) Object.defineProperty(obj, n, { ...d, enumerable: (flags & 1) === 0 });
-    }
+    // The flags are read before the names, and only null means every name (as_set_prop_flags: valueOf of the flags
+    // runs before toString of the names; undefined is the name "undefined").
+    const toFlags = (x: unknown): number => (x === undefined ? 0 : v.toNumber(x) | 0);
+    const setFlags = toFlags(set);
+    const clearFlags = toFlags(clear);
+    const list = names === null ? null : Array.isArray(names) ? names.map((x) => v.toString(x)) : v.toString(names).split(',');
+    setPropFlags(obj as object, list, setFlags, clearFlags, e.options.swfVersion);
   });
   for (const name of [
     'fscommand', 'getURL', 'loadMovie', 'loadMovieNum', 'unloadMovie', 'unloadMovieNum', 'loadVariables', 'loadVariablesNum',

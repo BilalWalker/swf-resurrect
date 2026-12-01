@@ -127,9 +127,14 @@ export function makeClipObject(e: Avm1Engine, rec: Avm1Record, proto: Avm1Object
           namedLimit(`avm1-handler:${name}`, `${name} is stored but never called by this runtime`);
         }
         const own = ownKey(target, name);
-        if (own !== undefined && own !== name) return Reflect.set(target, own, value, receiver);
+        if (own !== undefined && own !== name) {
+          Reflect.set(target, own, value, receiver);
+          return true;
+        }
       }
-      return Reflect.set(target, name, value, receiver);
+      // A read-only property (ASSetPropFlags 4) keeps its value; AVM1 gives no error.
+      Reflect.set(target, name, value, receiver);
+      return true;
     },
     has(target, name) {
       if (typeof name === 'symbol') return Reflect.has(target, name);

@@ -63,11 +63,12 @@ export function makeScope(target: Avm1Object, global: Avm1Object, withs: readonl
       for (const o of withs) {
         const k = keyIn(o, name, fold);
         if (k !== undefined) {
-          (o as Avm1Object)[k] = value;
+          Reflect.set(o, k, value);
           return true;
         }
       }
-      target[name] = value;
+      // Reflect.set: a read-only property (ASSetPropFlags 4) keeps its value without an error.
+      Reflect.set(target, name, value);
       return true;
     },
     has(_t, name) {
