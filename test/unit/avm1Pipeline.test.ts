@@ -176,8 +176,18 @@ describe('side files on the AVM1 branch', () => {
     const o = await json('outcome.json');
     expect(o.outcome).toBe('converted-with-gaps');
     expect(o.gaps).toContainEqual({ kind: 'child-swf', count: 1, examples: ['levels/two.swf'] });
-    const entries = (await json('unsupported-features.json')).entries as Array<{ kind: string; tag?: string }>;
-    expect(entries).toContainEqual(expect.objectContaining({ kind: 'child-swf', tag: 'levels/two.swf' }));
+    const entries = (await json('unsupported-features.json')).entries as Array<{ kind: string; tag?: string; message: string }>;
+    // The words fit an ActionScript 1/2 file: it has no Loader, so no ioError is promised.
+    expect(entries).toContainEqual({
+      kind: 'child-swf', tag: 'levels/two.swf',
+      message: 'levels/two.swf is a SWF next to the main SWF; it is not converted or copied, so the converted project cannot load it',
+    });
+    // Copied is not usable: the scripts cannot load the files yet, and the run says so by name (a Named_Limit, not a gap).
+    expect(entries).toContainEqual({
+      kind: 'avm1-limit', tag: 'side-files',
+      message: '1 side file was copied into public/files/, but the scripts of an ActionScript 1/2 file cannot load it yet (loadMovie, loadVariables, LoadVars and MovieClipLoader are not carried over)',
+    });
+    expect(o.gaps.map((g: { kind: string }) => g.kind)).toEqual(['child-swf']);
   });
 
   it('removes the copies again when a later stage fails', async () => {

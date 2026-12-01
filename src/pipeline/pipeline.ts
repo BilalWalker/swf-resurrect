@@ -50,7 +50,7 @@ import type { HandwrittenEntry, HandwrittenReportEntry } from './handwrittenSet'
 import { serialiseUnsupported } from './unsupported';
 import { copySideFiles } from '../sidefiles/collectSideFiles';
 import type { SideFiles } from '../sidefiles/collectSideFiles';
-import { childSwfEntries } from '../sidefiles/sidePaths';
+import { avm1SideFilesLimit, childSwfEntries } from '../sidefiles/sidePaths';
 import type { UnsupportedFeatureEntry } from './unsupported';
 import { avm1TranslateStage } from '../avm1/stage';
 import type { Avm1Translation } from '../avm1/stage';
@@ -651,7 +651,7 @@ export async function runPipeline(args: PipelineArgs, stages: PipelineStages, io
       // Side files as on the ActionScript 3 path: copied into public/files/, each child SWF a named gap.
       if (args.sideFiles !== undefined) {
         const copied = await copySideFiles(args.sideFiles, result.outputDir, (p) => { journal.push(p); });
-        unsupported = [...unsupported, ...childSwfEntries(args.sideFiles.plan.childSwfs)];
+        unsupported = [...unsupported, ...childSwfEntries(args.sideFiles.plan.childSwfs, true), ...avm1SideFilesLimit(copied.length)];
         io.out(`[side-files] ok (${copied.length} copied, ${args.sideFiles.plan.childSwfs.length} child SWFs not converted)\n`);
       }
       stage = 'pipeline';

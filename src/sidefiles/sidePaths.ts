@@ -136,11 +136,28 @@ export function planSideFiles(entries: readonly SideEntry[], limits: SideLimits 
   return { ok: true, plan: { copy, childSwfs, totalBytes } };
 }
 
-/** One unsupported-features entry per child SWF: the game may load it, and it was not converted. */
-export function childSwfEntries(childSwfs: readonly string[]): Array<{ kind: 'child-swf'; tag: string; message: string }> {
+/**
+ * One unsupported-features entry per child SWF: the game may load it, and it was not converted. `avm1` picks the
+ * words for what the game sees: an ActionScript 3 Loader gets an ioError, an ActionScript 1/2 file has no Loader.
+ */
+export function childSwfEntries(childSwfs: readonly string[], avm1 = false): Array<{ kind: 'child-swf'; tag: string; message: string }> {
+  const effect = avm1 ? 'so the converted project cannot load it' : 'so a Loader that loads it gets an ioError';
   return childSwfs.map((p) => ({
     kind: 'child-swf' as const,
     tag: p,
-    message: `${p} is a SWF next to the main SWF; it is not converted or copied, so a Loader that loads it gets an ioError`,
+    message: `${p} is a SWF next to the main SWF; it is not converted or copied, ${effect}`,
   }));
+}
+
+/**
+ * The Named_Limit of an ActionScript 1/2 run that copied side files: they are in the project, and no script can read
+ * them, because loading (loadMovie, loadVariables, LoadVars, MovieClipLoader) is not carried over. Empty for 0 files.
+ */
+export function avm1SideFilesLimit(copied: number): Array<{ kind: 'avm1-limit'; tag: string; message: string }> {
+  if (copied === 0) return [];
+  return [{
+    kind: 'avm1-limit' as const,
+    tag: 'side-files',
+    message: `${copied} side file${copied === 1 ? ' was' : 's were'} copied into public/files/, but the scripts of an ActionScript 1/2 file cannot load ${copied === 1 ? 'it' : 'them'} yet (loadMovie, loadVariables, LoadVars and MovieClipLoader are not carried over)`,
+  }];
 }
