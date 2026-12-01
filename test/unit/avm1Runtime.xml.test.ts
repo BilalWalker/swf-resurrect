@@ -127,3 +127,12 @@ describe('XMLNode tree', () => {
     expect(Object.keys(map)).toEqual(['x', 'y']);
   });
 });
+
+describe('namespace lookup order', () => {
+  it('the first written namespace attribute wins (xml_namespaces test4, test5)', () => {
+    const doc = make(XML, "<a xmlns='u1' xmlns:='u2'></a><b xmlns:='u2' xmlns='u1'></b>");
+    expect(kids(doc)[0]!['namespaceURI']).toBe('u1');
+    expect(kids(doc)[1]!['namespaceURI']).toBe('u2');
+    expect(call(kids(doc)[0]!, 'toString')).toBe('<a xmlns="u1" xmlns:="u2" />');
+  });
+});

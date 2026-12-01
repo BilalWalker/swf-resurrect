@@ -335,9 +335,13 @@ export function buildXml(v: Avm1Values): XmlClasses {
     build(r.items, doc, st.idMap);
   };
 
-  /** The namespace attributes of a node: `xmlns` and `xmlns:<prefix>` (xml_namespaces: `xmlnsaaa` counts as `xmlns`). */
+  /**
+   * The namespace attributes of a node in written order (made last to first, see build): `xmlns` and `xmlns:<prefix>`,
+   * the first match winning (xml_namespaces: `xmlnsaaa` counts as `xmlns`; test4 and test5 differ by order).
+   */
   const nsEntries = (d: XmlNode): Array<[string, string]> =>
     Object.keys(d.attributes)
+      .reverse()
       .filter((k) => k.startsWith('xmlns'))
       .map((k) => [k[5] === ':' ? k.slice(6) : '', v.toString(d.attributes[k])]);
 
