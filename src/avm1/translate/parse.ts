@@ -485,8 +485,11 @@ class Parser {
     let left = this.logicalAnd();
     while (this.isPunct('||') || this.is('or')) {
       const line = this.line();
+      // `or` is FFDec's text for the Or action, which gives a boolean (not one of its operands).
+      const keyword = this.is('or');
       this.pos++;
-      left = { type: 'Logical', line, op: '||', left, right: this.logicalAnd() };
+      const right = this.logicalAnd();
+      left = keyword ? { type: 'Logical', line, op: '||', left, right, keyword: true } : { type: 'Logical', line, op: '||', left, right };
     }
     return left;
   }
@@ -495,8 +498,11 @@ class Parser {
     let left = this.binary(0);
     while (this.isPunct('&&') || this.is('and')) {
       const line = this.line();
+      // `and` is FFDec's text for the And action, which gives a boolean (not one of its operands).
+      const keyword = this.is('and');
       this.pos++;
-      left = { type: 'Logical', line, op: '&&', left, right: this.binary(0) };
+      const right = this.binary(0);
+      left = keyword ? { type: 'Logical', line, op: '&&', left, right, keyword: true } : { type: 'Logical', line, op: '&&', left, right };
     }
     return left;
   }
@@ -508,8 +514,10 @@ class Parser {
     if (t.kind === 'punct' && ops.has(t.text)) return t.text;
     if (t.kind === 'id') {
       if (t.text === 'instanceof' && ops.has('instanceof')) return 'instanceof';
+      // The word operators are FFDec's text for the string actions (StringAdd, StringEquals, StringLess...): they keep
+      // their word, so the emitter compares and joins as strings.
       const word = WORD_OPS[t.text];
-      if (word !== undefined && ops.has(word)) return word;
+      if (word !== undefined && ops.has(word)) return t.text;
     }
     return null;
   }

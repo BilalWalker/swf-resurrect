@@ -145,7 +145,7 @@ export class Emitter {
   isBooleanExpr(e: Expr): boolean {
     if (e.type === 'Bool') return true;
     if (e.type === 'Unary') return e.op === '!';
-    if (e.type === 'Binary') return ['==', '!=', '===', '!==', '<', '>', '<=', '>=', 'instanceof'].includes(e.op);
+    if (e.type === 'Binary') return ['==', '!=', '===', '!==', '<', '>', '<=', '>=', 'instanceof', 'eq', 'ne', 'lt', 'gt', 'le', 'ge'].includes(e.op);
     return false;
   }
 
@@ -260,6 +260,9 @@ export class Emitter {
       case 'Logical': {
         const l = this.expr(ctx, e.left);
         const r = this.expr(ctx, e.right);
+        // The And / Or actions read both operands and give a boolean, not an operand (logical_ops_swf4: "NaN and NaN"
+        // traces 0, the SWF 4 text of false).
+        if (e.keyword === true) return `[${l}, ${r}].${e.op === '&&' ? 'every' : 'some'}(($x: any) => rt.toBoolean($x))`;
         if (this.isPure(ctx, e.left)) return e.op === '&&' ? `(rt.toBoolean(${l}) ? ${r} : ${l})` : `(rt.toBoolean(${l}) ? ${l} : ${r})`;
         const t = this.fresh('t');
         return e.op === '&&' ? `((${t}: any) => rt.toBoolean(${t}) ? ${r} : ${t})(${l})` : `((${t}: any) => rt.toBoolean(${t}) ? ${t} : ${r})(${l})`;
@@ -330,6 +333,14 @@ export class Emitter {
       }
       case 'instanceof':
         return `rt.instanceOf(${this.expr(ctx, left)}, ${this.expr(ctx, right)})`;
+      // The string actions (FFDec writes them as words): both sides as strings (swf4_actions_bool:
+      // "'cats' eq 'cattle'" is false, "'cats' lt 'cattle'" is true).
+      case 'add':
+        return `(rt.toString(${this.expr(ctx, left)}) + rt.toString(${this.expr(ctx, right)}))`;
+      case 'eq': case 'ne': case 'lt': case 'gt': case 'le': case 'ge': {
+        const js = { eq: '===', ne: '!==', lt: '<', gt: '>', le: '<=', ge: '>=' }[op];
+        return `(rt.toString(${this.expr(ctx, left)}) ${js} rt.toString(${this.expr(ctx, right)}))`;
+      }
       default:
         this.problem('operator', left.line, `the operator ${op} is not translated`);
         return 'undefined';

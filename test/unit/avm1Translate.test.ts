@@ -357,3 +357,16 @@ describe('type check under the template tsconfig', () => {
     expect(runtimeFiles().get('avm1/types.ts')).toBe(readFileSync('template/avm1/types.ts', 'utf8'));
   });
 });
+
+describe('string actions and the And / Or actions (swf4_actions_bool, logical_ops_swf4)', () => {
+  it('compares and joins the word operators as strings', () => {
+    expect(code('a = "cats" eq "cattle";')).toBe('s.a = (rt.toString("cats") === rt.toString("cattle"));');
+    expect(code('a = "cats" lt "cattle";')).toBe('s.a = (rt.toString("cats") < rt.toString("cattle"));');
+    expect(code('a = x add y;')).toBe('s.a = (rt.toString(s.x) + rt.toString(s.y));');
+  });
+  it('gives a boolean for and / or, reading both operands', () => {
+    expect(code('a = x and y;')).toBe('s.a = [s.x, s.y].every(($x: any) => rt.toBoolean($x));');
+    expect(code('a = x or y;')).toBe('s.a = [s.x, s.y].some(($x: any) => rt.toBoolean($x));');
+    expect(code('a = x && y;')).not.toContain('every');
+  });
+});

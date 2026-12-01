@@ -20,7 +20,7 @@ export type Expr =
   | { type: 'Unary'; line: number; op: '!' | '-' | '+' | '~' | 'typeof' | 'void' | 'delete'; arg: Expr }
   | { type: 'Update'; line: number; op: '++' | '--'; prefix: boolean; arg: Expr }
   | { type: 'Binary'; line: number; op: string; left: Expr; right: Expr }
-  | { type: 'Logical'; line: number; op: '&&' | '||'; left: Expr; right: Expr }
+  | { type: 'Logical'; line: number; op: '&&' | '||'; left: Expr; right: Expr; keyword?: true }
   | { type: 'Assign'; line: number; op: string; target: Expr; value: Expr }
   | { type: 'Cond'; line: number; test: Expr; cons: Expr; alt: Expr }
   | { type: 'Seq'; line: number; exprs: Expr[] };

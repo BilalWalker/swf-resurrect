@@ -97,3 +97,33 @@ describe('Avm1Values by SWF version', () => {
     expect(v7.lt(undefined, 1)).toBeUndefined();
   });
 });
+
+describe('SWF 4 operators', () => {
+  const v4 = new Avm1Values(4);
+  it('reads the leading decimal number of a string, and 0 when there is none (add_swf4, equals_swf4_alt)', () => {
+    expect(v4.toNumber('150a')).toBe(150);
+    expect(v4.toNumber('0x96')).toBe(0);
+    expect(v4.toNumber('ab')).toBe(0);
+    expect(v4.toNumber('  -2.5e1x')).toBe(-25);
+  });
+  it('+ adds as numbers, == and < compare as numbers (add_swf4, equals_swf4_alt, lessthan_swf4_alt)', () => {
+    expect(v4.add('ab', 'cd')).toBe(0);
+    expect(v4.add('300', '150a')).toBe(450);
+    expect(v4.eq('100', '100ABC')).toBe(true);
+    expect(v4.eq(undefined, 0)).toBe(true);
+    expect(v4.eq(NaN, NaN)).toBe(false);
+    expect(v4.lt('0x10', '16')).toBe(true);
+    expect(v4.lt(NaN, 1)).toBe(false);
+  });
+  it('== reads the right side first (equals_swf4_alt: OBJ_2 before OBJ_1)', () => {
+    const order: string[] = [];
+    const o = (name: string, n: number): object => ({ valueOf: () => (order.push(name), n) });
+    expect(v4.eq(o('a', 1), o('b', 1))).toBe(true);
+    expect(order).toEqual(['b', 'a']);
+  });
+  it('prints booleans as 1 and 0 (swf4_actions_bool)', () => {
+    expect(v4.toString(true)).toBe('1');
+    expect(v4.toString(false)).toBe('0');
+    expect(v7.toString(true)).toBe('true');
+  });
+});

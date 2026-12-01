@@ -53,7 +53,13 @@ export function numberToString(n: number): string {
  * whitespace is skipped; anything else after the number gives NaN. Documented.
  */
 export function stringToNumber(s: string, swfVersion: number): number {
-  const t = s.replace(/^[\s\u0000]+/, '');
+  // SWF 4 reads the leading decimal number and 0 when there is none: '150a' is 150, '0x96' is 0, 'ab' is 0
+  // (add_swf4: "'300' + '150a'" is 450, "'300' + '0x96' + '010'" is 310; equals_swf4_alt: "'100' == '100ABC'" is 1).
+  if (swfVersion < 5) {
+    const m = /^[\s\u0000]*([-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?)/i.exec(s);
+    return m === null ? 0 : Number(m[1]);
+  }
+  const t =s.replace(/^[\s\u0000]+/, '');
   if (t === '') return NaN;
   if (swfVersion >= 6 && /^[-+]?0x[0-9a-f]+$/i.test(t)) {
     const neg = t.startsWith('-');
@@ -108,6 +114,9 @@ export class Avm1Values {
       case 'number':
         return numberToString(v);
       case 'boolean':
+        // SWF 4 prints a boolean as 1 or 0; it is still a boolean (swf4_actions_bool: "trace(true)" gives 1, and
+        // "typeof (true == '1')" gives boolean).
+        if (this.swfVersion < 5) return v ? '1' : '0';
         return v ? 'true' : 'false';
       case 'undefined':
         // SWF 6 and earlier print undefined as an empty string in a string context (documented).
@@ -178,14 +187,26 @@ export class Avm1Values {
 
   /** Add2: strings concatenate (each side through AVM1 toString), anything else adds as numbers. */
   add(a: unknown, b: unknown): string | number {
+    // SWF 4: `+` is the numeric Add (add_swf4: "'ab' + 'cd'" is 0); strings join with the separate `add` operator.
+    if (this.swfVersion < 5) {
+      const na = this.toNumber(a);
+      return na + this.toNumber(b);
+    }
     const pa = this.toPrimitive(a);
     const pb = this.toPrimitive(b);
     if (typeof pa === 'string' || typeof pb === 'string') return this.toString(pa) + this.toString(pb);
     return this.toNumber(pa) + this.toNumber(pb);
   }
 
-  /** Equals2 (SWF 6 and later), documented. */
+  /**
+   * Equals2 (SWF 6 and later), documented. SWF 4: the numeric Equals, which reads the right side first
+   * (equals_swf4_alt: "undefined == 0" is true, "n == n" with NaN is false, obj_2's valueOf runs before obj_1's).
+   */
   eq(a: unknown, b: unknown): boolean {
+    if (this.swfVersion < 5) {
+      const nb = this.toNumber(b);
+      return this.toNumber(a) === nb;
+    }
     if (a === undefined || a === null) return b === undefined || b === null;
     if (b === undefined || b === null) return false;
     const ta = typeof a;
@@ -203,6 +224,11 @@ export class Avm1Values {
 
   /** Less2: two strings compare by code unit; otherwise numbers, and undefined when either is NaN (documented). */
   lt(a: unknown, b: unknown): boolean | undefined {
+    // SWF 4: the numeric Less, false when a side is NaN (lessthan_swf4_alt: "'0x10' < '16'" is true, "n < n" false).
+    if (this.swfVersion < 5) {
+      const na = this.toNumber(a);
+      return na < this.toNumber(b);
+    }
     const pa = this.toPrimitive(a);
     const pb = this.toPrimitive(b);
     if (typeof pa === 'string' && typeof pb === 'string') return pa < pb;

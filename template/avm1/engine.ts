@@ -183,6 +183,9 @@ export class Avm1Engine {
     if (options.swfVersion < 7) {
       namedLimit('avm1-swf6-object-case', `SWF version ${options.swfVersion}: names on clips, scopes and _global are found without case, but properties of plain objects and arrays keep their case (Flash ignores it)`);
     }
+    if (options.swfVersion < 5) {
+      namedLimit('avm1-swf4-operators', `SWF version ${options.swfVersion}: + == < are run as the SWF 4 numeric operators (the decompiled text does not tell them from the SWF 5 ones a later compiler may have written), and NaN and Infinity are the numbers`);
+    }
     this.protos = buildPrototypes(this);
     const g = buildGlobals(this);
     this.global = g.global;
