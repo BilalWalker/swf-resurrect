@@ -17,7 +17,11 @@ function expectedCandidates(i: ImportPlanInput, name: string): string[] {
   if (ok(join(pkg(i.selfQualified), name))) return [join(pkg(i.selfQualified), name)];
   const wild = [...new Set(i.imports.filter((d) => d.wildcard && ok(join(d.path, name))).map((d) => join(d.path, name)))].sort();
   if (wild.length > 0) return wild;
-  return pkg(i.selfQualified) !== "" && ok(name) ? [name] : [];
+  if (pkg(i.selfQualified) !== "" && ok(name)) return [name];
+  // No level has it: the only class of the name, when there is exactly one and the name is no Shim name.
+  if (i.shimNames.has(name)) return [];
+  const only = [...i.known].filter((q) => simple(q) === name && ok(q));
+  return only.length === 1 ? only : [];
 }
 
 describe("Property 22: The import plan binds every reference once and reports ambiguity", () => {
