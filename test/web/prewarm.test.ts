@@ -19,6 +19,23 @@ describe('prewarmVerdict', () => {
     expect(v.lines).toEqual(['prewarm FAILED: 1 of 2 sample(s) did not convert', '  b: verify: boom']);
   });
 
+  it('only warns when an optional sample fails', () => {
+    const fail = { sample: 'quiz', id: 'q', cached: false, status: 'failed' as const, problem: 'unpack: time limit' };
+    const v = prewarmVerdict([ok('a'), fail], new Set(['quiz']));
+    expect(v.code).toBe(0);
+    expect(v.lines).toEqual(['prewarm ok: 1 sample(s) ready (0 already cached)', '  warning: optional sample quiz not ready: unpack: time limit']);
+  });
+
+  it('still fails on a repository sample next to an optional one', () => {
+    const v = prewarmVerdict(
+      [{ sample: 'a', id: 'x', cached: false, status: 'failed', problem: 'verify: boom' }, { sample: 'quiz', id: 'q', cached: false, status: 'failed', problem: 'p' }],
+      new Set(['quiz']),
+    );
+    expect(v.code).toBe(1);
+    expect(v.lines[0]).toBe('prewarm FAILED: 1 of 2 sample(s) did not convert');
+    expect(v.lines).toContain('  warning: optional sample quiz not ready: p');
+  });
+
   it('fails when there are no samples', () => {
     expect(prewarmVerdict([]).code).toBe(1);
   });

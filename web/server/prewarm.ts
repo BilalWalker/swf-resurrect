@@ -8,6 +8,7 @@ import type { JobSummary } from '../shared/api';
 import { JobManager } from './jobs';
 import { buildPreview, REPO_ROOT } from './main';
 import { parseServerOptions } from './options';
+import { GAME_SOURCES } from '../../src/samples/fetchedSample';
 
 export interface PrewarmResult {
   sample: string;
@@ -59,16 +60,33 @@ export async function prewarm(jobs: JobManager, o: { rerun: boolean; write(line:
   return results;
 }
 
-/** Exit code and closing lines for a pre-warm run. Pure. */
-export function prewarmVerdict(results: readonly PrewarmResult[]): { code: 0 | 1; lines: string[] } {
+/**
+ * Exit code and closing lines for a pre-warm run. Pure. `optional` names samples whose failure only warns: the
+ * third-party freeware games fetched at build (GAME_SOURCES), so a slow host or a big game never blocks an image.
+ */
+export function prewarmVerdict(
+  results: readonly PrewarmResult[],
+  optional: ReadonlySet<string> = new Set(),
+): { code: 0 | 1; lines: string[] } {
   if (results.length === 0) return { code: 1, lines: ['prewarm FAILED: no samples found (samples/<name>/test.swf)'] };
-  const failed = results.filter((r) => r.status !== 'succeeded');
+  const failedAll = results.filter((r) => r.status !== 'succeeded');
+  const skipped = failedAll.filter((r) => optional.has(r.sample));
+  const failed = failedAll.filter((r) => !optional.has(r.sample));
+  const warnings = skipped.map((r) => `  warning: optional sample ${r.sample} not ready: ${r.problem ?? r.status}`);
   if (failed.length === 0) {
-    return { code: 0, lines: [`prewarm ok: ${results.length} sample(s) ready (${results.filter((r) => r.cached).length} already cached)`] };
+    const ready = results.length - skipped.length;
+    return {
+      code: 0,
+      lines: [`prewarm ok: ${ready} sample(s) ready (${results.filter((r) => r.cached).length} already cached)`, ...warnings],
+    };
   }
   return {
     code: 1,
-    lines: [`prewarm FAILED: ${failed.length} of ${results.length} sample(s) did not convert`, ...failed.map((r) => `  ${r.sample}: ${r.problem ?? r.status}`)],
+    lines: [
+      `prewarm FAILED: ${failed.length} of ${results.length} sample(s) did not convert`,
+      ...failed.map((r) => `  ${r.sample}: ${r.problem ?? r.status}`),
+      ...warnings,
+    ],
   };
 }
 
@@ -102,7 +120,8 @@ if (invokedAsScript) {
       process.stderr.write('prewarm FAILED: conversions cannot run here\n');
       return 1;
     }
-    const verdict = prewarmVerdict(await prewarm(jobs, { rerun: args.includes('--rerun'), write }));
+    const optional = new Set(GAME_SOURCES.map((g) => g.name));
+    const verdict = prewarmVerdict(await prewarm(jobs, { rerun: args.includes('--rerun'), write }), optional);
     for (const l of verdict.lines) (verdict.code === 0 ? process.stdout : process.stderr).write(`${l}\n`);
     return verdict.code;
   };
