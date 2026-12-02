@@ -625,6 +625,11 @@ class ExprRewriter {
       return { text: fx.text, next: k + 1 };
     }
     if (t.text.includes('§')) throw new ExprError('FFDec could not decompile this code (a §§ stack or jump form)');
+    // E4X (`x.*`, `x.@a`, `x..a`, `x.(filter)`) is out of scope: the statement is left untranslated, not the file broken.
+    if (t.kind === 'punct' && (t.text === '..' || (t.text === '.' && (this.isP(i + 1, '*') || this.isP(i + 1, '@') || this.isP(i + 1, '('))))) {
+      throw new ExprError(`E4X "${t.text === '..' ? '..' : '.' + this.toks[i + 1].text}" is not supported`);
+    }
+    if (t.kind === 'punct' && t.text === '@') throw new ExprError('E4X "@" is not supported');
     if (t.kind !== 'id') return this.raw(i);
     if (i > 0 && (this.isP(i - 1, '.') || this.isP(i - 1, '::'))) {
       // `this.name` where name is a renamed private of the class (per-class AS3 privates, see memberTables).
@@ -869,7 +874,8 @@ class ExprRewriter {
     const next = inner.next + 1;
     if (this.isId(i - 1, 'new')) return { text: `Array<${inner.text}>`, next };
     if (this.isP(next, '(')) return this.vectorCopy(i, inner, next, hi);
-    return { text: inner.text + '[]', next };
+    // A value (`[v, Vector.<T>]`, `c == Vector.<T>`): the class of a Vector, which is Array in the project.
+    return { text: 'Array', next };
   }
 
   /**
