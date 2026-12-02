@@ -11,6 +11,20 @@ export { DisplayObjectContainer, Sprite } from './Sprite';
 export { SimpleButton } from './SimpleButton';
 export { Stage } from './Stage';
 export { StageScaleMode } from './StageScaleMode';
+export {
+  AntiAliasType,
+  BlendMode,
+  CapsStyle,
+  GridFitType,
+  JointStyle,
+  KeyLocation,
+  LineScaleMode,
+  StageAlign,
+  StageDisplayState,
+  StageQuality,
+  TextFieldAutoSize,
+  TextFieldType,
+} from './constants';
 export { FrameLabel, MovieClip, Scene } from './MovieClip';
 export { Dictionary } from './Dictionary';
 export { Shape } from './Shape';
