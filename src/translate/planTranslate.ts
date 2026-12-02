@@ -1,5 +1,6 @@
 // Pure planning step of the Translate stage (design 3). No node:* imports.
 
+import { replaceEscapedNames } from '../convert/ffdecNames';
 import type { SceneJson } from '../../template/runtime/scene';
 import { symbolClassNames } from '../../template/runtime/scene';
 import { qualifiedFromScriptPath } from '../convert/qualifiedName';
@@ -111,7 +112,10 @@ export function planTranslate(
   /** Which classes seed the closure (D-E2). Default: the symbols, then the names their code holds. */
   seedRule: SeedRule = 'symbols-and-names',
 ): TranslateArtifact {
-  const sorted = [...sources].sort((a, b) => compareCodeUnits(a.className, b.className));
+  // Names FFDec escaped (`§class§`, `§[U§`) become identifiers first, the same in every file (ffdecNames.ts).
+  const sorted = [...sources]
+    .map((s) => ({ ...s, source: replaceEscapedNames(s.source) }))
+    .sort((a, b) => compareCodeUnits(a.className, b.className));
   const siblingClasses: ReadonlySet<string> = new Set(sorted.map((s) => s.className));
 
   // First pass: scan every source and build the member tables once (design 18.6).

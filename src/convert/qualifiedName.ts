@@ -1,5 +1,6 @@
 // Core: no node:* import, not even node:path. Joins and relative specifiers are string functions.
 import { PipelineError } from '../pipeline/errors';
+import { escapedInner, mangleEscapedName } from './ffdecNames';
 
 /** 'a.b.Cls'; 'Cls' in the unnamed package. */
 export type QualifiedName = string;
@@ -58,7 +59,11 @@ export function qualifiedFromScriptPath(relPosix: string): QualifiedName | null 
   for (const s of segments) {
     if (!isSafeSegment(s) || s.includes('.')) return null;
   }
-  return segments.join('.');
+  // A segment FFDec escaped (`§default finally§`) is the identifier the project uses for that name (ffdecNames.ts).
+  return segments.map((s) => {
+    const inner = escapedInner(s);
+    return inner === null ? s : mangleEscapedName(inner);
+  }).join('.');
 }
 
 /** 'fl.controls.Slider' -> 'src/fl/controls/Slider.ts'. */
