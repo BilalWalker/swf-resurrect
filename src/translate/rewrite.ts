@@ -240,7 +240,9 @@ export function collectReferences(
           break;
         }
       }
-      if (!matched) addBare(t.text, t.line);
+      // `flash.errors.IllegalOperationError` written out whole (FFDec does in a method it could not decompile): the
+      // class is the Shim's of that simple name, so the simple name is what is referenced.
+      if (!matched) addBare(t.text === 'flash' && j > i ? sig[j].text : t.text, t.line);
       i = j + 1;
     }
   });
@@ -631,6 +633,17 @@ class ExprRewriter {
     if (t.text === 'new' && this.isP(i + 1, '<')) return this.vectorLiteral(i, hi);
     const bound = this.chainBinding(i);
     if (bound !== null) return bound;
+    if ((t.text === 'Class' || t.text === 'Function') && this.isP(i + 1, '(')) {
+      const c = this.anyCast(i, hi);
+      if (c !== null) return c;
+    }
+    if (t.text === 'flash' && this.isP(i + 1, '.') && isReference(this.toks, i) && !this.locals.has('flash')) {
+      // flash.<package>.<Class> -> the Shim class of that simple name, when the Shim has it.
+      let j = i;
+      while (this.isP(j + 1, '.') && this.toks[j + 2] !== undefined && this.toks[j + 2].kind === 'id') j += 2;
+      const last = this.toks[j].text;
+      if (j > i && this.opts.shimNames.has(last)) return { text: last, next: j + 1 };
+    }
     const cast = this.classCast(i, hi);
     if (cast !== null) return cast;
     const cutRef = this.classValue(i);
@@ -777,6 +790,22 @@ class ExprRewriter {
    * cast (String, Number, Array, XML, ...), Error classes (`Error("text")` makes an error) and a local variable of
    * the same name are left as they are.
    */
+  /** `Class(x)` and `Function(x)`: AS3 casts that convert nothing; the operand as any. */
+  private anyCast(i: number, hi: number): Parsed | null {
+    if (!isReference(this.toks, i) || this.locals.has(this.toks[i].text) || this.isId(i - 1, 'new')) return null;
+    const close = this.closeOf(i + 1, hi);
+    if (close === i + 2) return null;
+    let depth = 0;
+    for (let q = i + 2; q < close; q++) {
+      const x = this.toks[q];
+      if (x.kind !== 'punct') continue;
+      if (x.text === '(' || x.text === '[' || x.text === '{') depth++;
+      else if (x.text === ')' || x.text === ']' || x.text === '}') depth--;
+      else if (depth === 0 && x.text === ',') return null;
+    }
+    return { text: `(${this.range(i + 2, close)} as any)`, next: close + 1 };
+  }
+
   private classCast(i: number, hi: number): Parsed | null {
     const t = this.toks[i];
     if (t.kind !== 'id' || !this.isP(i + 1, '(')) return null;
