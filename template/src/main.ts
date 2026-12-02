@@ -76,6 +76,8 @@ async function boot(): Promise<void> {
     autoStart: false, // rendering is driven by the loop below
   });
   document.body.appendChild(app.canvas);
+  // BitmapData.draw of a display object renders with it.
+  backend.setRenderer(app.renderer);
 
   // ?play=1 (Play_Tests, as3-coverage Requirement 25.7): a manual clock and no requestAnimationFrame loop; the test steps.
   const play = new URLSearchParams(window.location.search).get('play') === '1';

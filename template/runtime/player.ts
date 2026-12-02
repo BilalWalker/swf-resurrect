@@ -26,6 +26,8 @@ import {
 } from '../shim/internal';
 import { setTimeSource } from '../shim/utils';
 import { InteractiveObject } from '../shim/InteractiveObject';
+import { setDisplayRasterizer, type RasterizedPixels } from '../shim/BitmapData';
+import type { Matrix as ShimMatrix } from '../shim/Matrix';
 import { movieLoaderInfo } from '../shim/movieInfo';
 import { MovieClip } from '../shim/MovieClip';
 import { hitOwnerOf, SimpleButton } from '../shim/SimpleButton';
@@ -219,6 +221,7 @@ export class Player {
         throw new Error(`Player: root symbol ${this.scene.rootSymbolId} is not a sprite`);
       }
       this.installScriptConstruction();
+      setDisplayRasterizer((obj, m, w, h) => this.rasterize(obj, m, w, h));
       resetInstanceCounter();
       resetBroadcast();
       // The root is named before frame 1 builds its children or runs any script (Requirement 8.3).
@@ -903,6 +906,28 @@ export class Player {
       this.backend.setVisible(n, c.visible);
     }
     return n;
+  }
+
+  /**
+   * For BitmapData.draw of a display object: brings the nodes of its subtree up to date (it may be off the stage) and
+   * has the backend render it through the matrix. Null when the backend cannot render.
+   */
+  private rasterize(obj: DisplayObject, m: ShimMatrix | null, width: number, height: number): RasterizedPixels | null {
+    if (this.backend.rasterize === undefined) return null;
+    const walk = (o: DisplayObject): void => {
+      const kids = (o as Partial<DisplayObjectContainer>)._children;
+      if (kids === undefined) return;
+      this.reconcile(o as ParentNode);
+      for (const k of [...kids]) walk(k);
+    };
+    this.nodeFor(obj);
+    walk(obj);
+    this.nodes.syncTree(this.backend, obj);
+    const node = this.nodes.nodeOf(obj);
+    if (node === undefined) return null;
+    const matrix: [number, number, number, number, number, number] = m === null ? [1, 0, 0, 1, 0, 0] : [m.a, m.b, m.c, m.d, m.tx, m.ty];
+    const data = this.backend.rasterize(node, matrix, width, height);
+    return data === null ? null : { width, height, data };
   }
 
   /** Reconciles node lists for the whole tree, then pushes script-changed properties. */

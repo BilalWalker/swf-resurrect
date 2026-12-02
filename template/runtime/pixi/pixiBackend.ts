@@ -1,4 +1,4 @@
-import { BufferImageSource, ColorMatrixFilter, Container, FillGradient, FillPattern, Graphics, ImageSource, Matrix, Sprite, Text, Texture, type FillInput } from 'pixi.js';
+import { BufferImageSource, ColorMatrixFilter, Container, FillGradient, FillPattern, Graphics, ImageSource, Matrix, RenderTexture, Sprite, Text, Texture, type FillInput, type Renderer } from 'pixi.js';
 import type { BitmapDraw, ImageDraw, NodeHandle, RenderBackend, ShapeBounds, TextDraw } from '../backend';
 import { colourMatrix } from '../colourMatrix';
 import type { GfxDraw } from '../graphicsPlan';
@@ -462,6 +462,54 @@ export class PixiBackend implements RenderBackend {
     this.images.set(c, sprite);
     c.addChild(sprite);
   }
+  private renderer: Renderer | null = null;
+  /** The renderer BitmapData.draw of a display object renders with (main.ts sets it once the Application exists). */
+  setRenderer(renderer: Renderer): void {
+    this.renderer = renderer;
+  }
+
+  /**
+   * Renders the node alone through `matrix` into a transparent `width` x `height` texture and reads the pixels back,
+   * unpremultiplied. The node's own transform, alpha and visibility are set aside for the call and put back after it,
+   * as is its place in its parent.
+   */
+  rasterize(node: NodeHandle, matrix: readonly [number, number, number, number, number, number], width: number, height: number): Uint8ClampedArray | null {
+    const r = this.renderer;
+    if (r === null || width <= 0 || height <= 0) return null;
+    const c = node as Container;
+    const parent = c.parent;
+    const index = parent === null ? -1 : parent.getChildIndex(c);
+    const saved = { m: c.localTransform.clone(), visible: c.visible, alpha: c.alpha };
+    const holder = new Container();
+    const target = RenderTexture.create({ width, height, resolution: 1 });
+    try {
+      holder.addChild(c);
+      c.setFromMatrix(new Matrix(...matrix));
+      c.visible = true;
+      c.alpha = 1;
+      r.render({ container: holder, target, clear: true, clearColor: [0, 0, 0, 0] });
+      const { pixels } = r.extract.pixels(target);
+      const out = new Uint8ClampedArray(pixels.length);
+      for (let i = 0; i < pixels.length; i += 4) {
+        const a = pixels[i + 3];
+        out[i + 3] = a;
+        if (a === 0) continue;
+        out[i] = (pixels[i] * 255) / a;
+        out[i + 1] = (pixels[i + 1] * 255) / a;
+        out[i + 2] = (pixels[i + 2] * 255) / a;
+      }
+      return out;
+    } finally {
+      holder.removeChild(c);
+      c.setFromMatrix(saved.m);
+      c.visible = saved.visible;
+      c.alpha = saved.alpha;
+      if (parent !== null) parent.addChildAt(c, Math.min(index, parent.children.length));
+      target.destroy(true);
+      holder.destroy();
+    }
+  }
+
   /** A Bitmap: one Sprite child at the node origin whose texture holds a copy of the pixels; replaced on each change. */
   setBitmap(node: NodeHandle, bitmap: BitmapDraw | null): void {
     const c = node as Container;
