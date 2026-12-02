@@ -50,4 +50,15 @@ describe('function expressions', () => {
     const c = planTranslate([{ className: 'K', source: src }], sc, tsSyntaxCheck).classes[0];
     expect(c.diagnostics.filter((d) => d.message.includes('inside a function expression')).map((d) => d.line)).toEqual([5]);
   });
+
+  it('a local function declaration is a const arrow at the top of its function, nested ones too', () => {
+    const src = 'package {\n import flash.events.Event;\n public class K {\n  public var n:int;\n  public function f(a:int):int {\n   var r:int = twice(a);\n   addHandler();\n   return r;\n   function twice(x:int):int { return x * 2 + n; }\n   function addHandler():void { var e:Event = null; n = helper(1); function helper(y:int):int { return y; } }\n  }\n }\n}\n';
+    const sc = { formatVersion: 1, rootSymbolId: 0, symbols: { '0': { type: 'sprite', frames: [], labels: {}, className: 'K' } } } as unknown as SceneJson;
+    const c = planTranslate([{ className: 'K', source: src }], sc, tsSyntaxCheck).classes[0];
+    expect(c.diagnostics.filter((d) => d.kind !== 'loose-type')).toEqual([]);
+    expect(c.text).toContain("import { Event } from '../shim';");
+    expect(c.text).toMatch(/public f\(a: number\): number \{\s*const twice = \(x: number\) => \{\s*return x \* 2 \+ this\.n;\s*\};\s*const addHandler = \(\) => \{\s*const helper = /);
+    expect(c.text).toMatch(/var r: number = twice\(a\);\s*addHandler\(\);\s*return r;/);
+    expect(tsSyntaxCheck(c.text)).toEqual([]);
+  });
 });

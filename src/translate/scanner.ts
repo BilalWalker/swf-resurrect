@@ -149,7 +149,7 @@ export interface AccessorNode extends FunctionLike {
 
 export type StmtKind =
   | 'block' | 'if' | 'for' | 'forIn' | 'while' | 'do'
-  | 'return' | 'throw' | 'break' | 'continue' | 'var' | 'expr' | 'empty' | 'switch' | 'try';
+  | 'return' | 'throw' | 'break' | 'continue' | 'var' | 'expr' | 'empty' | 'switch' | 'try' | 'function';
 
 /** One `case x:` (test set) or `default:` (test null) of a switch, with the statements up to the next label. */
 export interface SwitchCase {
@@ -199,6 +199,8 @@ export interface StatementNode extends NodeBase {
   /** try: the catch clauses in order and the finally block (the try block is `body`). */
   catches?: CatchClause[];
   finallyBody?: Body | null;
+  /** function: a local function declaration (`function f(...) {...}` as a statement); its name is `fn.name`. */
+  fn?: FunctionExprNode;
 }
 
 /** Every statement list directly under a statement: its body, else branch, switch cases, catch clauses and finally. */
@@ -209,6 +211,7 @@ export function childBodies(n: StatementNode): Body[] {
   for (const c of n.cases ?? []) out.push(c.body);
   for (const c of n.catches ?? []) out.push(c.body);
   if (n.finallyBody !== undefined && n.finallyBody !== null) out.push(n.finallyBody);
+  // A local function's body is a scope of its own: not listed here (its locals are not the enclosing function's).
   return out;
 }
 
@@ -1074,6 +1077,19 @@ class Scanner {
     const startP = this.p;
     const t = this.peek() as Token;
     if (t.kind === 'id') {
+      // `function name(...) {...}` as a statement: a local function, read like a function expression.
+      if (t.text === 'function' && this.peek(1)?.kind === 'id') {
+        const end = this.functionExpr(startP);
+        if (end > 0) {
+          const node = this.fnExprs.get(this.sig[startP]) as FunctionExprNode;
+          this.p = end;
+          if (this.isP(this.peek(), ';')) this.p++;
+          const n = this.emptyStmt(this.mkBase(startP, this.p), 'function');
+          n.fn = node;
+          n.headEndLine = node.body.openLine;
+          return n;
+        }
+      }
       if (UNSUPPORTED_KEYWORDS.has(t.text)) return this.unsupportedSkip(startP, `"${t.text}" is not supported`);
       if (t.text === 'default' && this.isId(this.peek(1), 'xml')) {
         return this.unsupportedSkip(startP, '"default xml namespace" is not supported');

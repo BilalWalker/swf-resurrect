@@ -106,6 +106,7 @@ export function collectFunctionLocals(params: readonly Param[], body: readonly N
       if (n.kind !== 'statement') continue;
       if (n.decl !== null) for (const d of n.decl.declarators) out.add(d.name);
       for (const c of n.catches ?? []) out.add(c.name);
+      if (n.fn !== undefined) out.add(n.fn.name);
       for (const b of childBodies(n)) walk(b.nodes);
     }
   };
@@ -122,6 +123,7 @@ export function collectFunctionLocalTypes(params: readonly Param[], body: readon
       if (n.kind !== 'statement') continue;
       if (n.decl !== null) for (const d of n.decl.declarators) out.set(d.name, d.typeText ?? '');
       for (const c of n.catches ?? []) out.set(c.name, c.typeText ?? '');
+      if (n.fn !== undefined) out.set(n.fn.name, 'Function');
       for (const b of childBodies(n)) walk(b.nodes);
     }
   };

@@ -319,6 +319,8 @@ export function visitRanges(nodes: readonly Node[], fn: (r: TokRange) => void): 
           }
         }
         for (const r of [n.expr, n.init, n.step, n.lhs, n.iterable, ...extraRanges(n)]) if (r !== null) fn(r);
+        // A local function declaration: its whole text (parameters, types and body) as one range.
+        if (n.fn !== undefined) fn({ from: n.fn.range.from, to: n.fn.range.to });
         for (const b of childBodies(n)) visitRanges(b.nodes, fn);
         break;
       }

@@ -70,6 +70,15 @@ export interface RewriteResult {
   unsupported?: string;
 }
 
+/**
+ * A function body with its local function declarations first: AS3 hoists them to the top of the function, and they
+ * are written as `const name = (...) => {...}`, which is defined only from its line on.
+ */
+function hoistFunctions(nodes: readonly Node[]): readonly Node[] {
+  const fns = nodes.filter((n) => n.kind === 'statement' && n.stmt === 'function');
+  return fns.length === 0 ? nodes : [...fns, ...nodes.filter((n) => !fns.includes(n))];
+}
+
 /** Members of an AS3 Array (and of Object); any other `a.name` read makes `a` a bag of named values. */
 const ARRAY_MEMBERS: ReadonlySet<string> = new Set([
   'length', 'push', 'pop', 'shift', 'unshift', 'slice', 'splice', 'concat', 'join', 'reverse', 'sort', 'sortOn',
@@ -839,7 +848,7 @@ class Emitter {
       this.push(d, `${head}(${params})${ret === '' ? '' : ': ' + ret} {`);
       this.span(n.startLine, n.body.openLine, 'translated');
       if (plan !== null) this.bodyItems(plan, d + 1);
-      else this.nodeList(n.body.nodes, d + 1, cls);
+      else this.nodeList(hoistFunctions(n.body.nodes), d + 1, cls);
       this.push(d, '}');
       this.span(n.body.closeLine, n.body.closeLine, 'structural');
     } finally {
@@ -928,7 +937,7 @@ class Emitter {
         hasValueReturn: this.hasValueReturn(node.body.nodes),
       };
       const params = node.params.map((p) => this.paramText(p)).join(', ');
-      this.nodeList(node.body.nodes, d + 1, null);
+      this.nodeList(hoistFunctions(node.body.nodes), d + 1, null);
       const inner = this.lines;
       const text = `(${params}) => {` + (inner.length > 0 ? '\n' + inner.join('\n') : '') + '\n' + this.ind(d) + '}';
       return { text, end: this.tokens[node.endToken] };
@@ -1050,6 +1059,12 @@ class Emitter {
       }
       case 'try':
         return this.tryStatement(n, d, p);
+      case 'function': {
+        const fx = this.functionExpr(this.tokens[(n.fn as FunctionExprNode).range.from]);
+        if (fx === null) throw new UnsupportedSignal('local function');
+        this.push(d, `${p}const ${(n.fn as FunctionExprNode).name} = ${fx.text};`);
+        return whole();
+      }
       case 'if':
         return this.ifStatement(n, d, p);
       default:
