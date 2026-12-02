@@ -656,6 +656,20 @@ describe('AsBroadcaster.initialize', () => {
     expect(t.errors).toEqual([]);
     expect(t.lines).toEqual(['true', 'ping 3', '1']);
   });
+  it('a broadcaster whose _listeners was deleted throws nothing: add keeps nothing, remove and broadcast give false', () => {
+    const t = run(sceneOf(sprite([[]])), [
+      frameUnit('f1', 'root', 1, (_self, s, rt) => {
+        const o = rt.construct(s.Object, []);
+        s.AsBroadcaster.initialize(o);
+        rt.del(o, '_listeners');
+        s.trace(o.addListener({}));
+        s.trace(o.removeListener({}));
+        s.trace(o.broadcastMessage('onX'));
+      }),
+    ]);
+    expect(t.errors).toEqual([]);
+    expect(t.lines).toEqual(['true', 'false', 'false']);
+  });
 });
 
 describe('rt.callPath', () => {

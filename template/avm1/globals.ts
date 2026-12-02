@@ -101,19 +101,24 @@ function initBroadcaster(e: Avm1Engine, o: Avm1Object): void {
   hidden(o, '_listeners', []);
   hidden(o, 'addListener', function (this: Avm1Object, l: unknown): boolean {
     // mouse_listeners: adding a listener twice keeps one entry; null and numbers are listeners too; always true.
-    const list = this['_listeners'] as unknown[];
-    if (!list.includes(l)) list.push(l);
+    // A `_listeners` that is gone or no array (a tween kit deletes it when it lets go of a target) takes no listener;
+    // AVM1 throws nothing there (Ruffle as_broadcaster: only an object list is changed).
+    const list = this['_listeners'];
+    if (Array.isArray(list) && !list.includes(l)) list.push(l);
     return true;
   });
   hidden(o, 'removeListener', function (this: Avm1Object, l: unknown): boolean {
-    const list = this['_listeners'] as unknown[];
+    const list = this['_listeners'];
+    if (!Array.isArray(list)) return false;
     const i = list.indexOf(l);
     if (i < 0) return false;
     list.splice(i, 1);
     return true;
   });
   hidden(o, 'broadcastMessage', function (this: Avm1Object, name: unknown, ...args: unknown[]): boolean {
-    const list = (this['_listeners'] as unknown[]).slice();
+    const own = this['_listeners'];
+    if (!Array.isArray(own)) return false;
+    const list = own.slice();
     const method = e.values.toString(name);
     for (const l of list) {
       if (typeof l !== 'object' && typeof l !== 'function') continue;
