@@ -10,7 +10,7 @@
 import { canonicalClassPath, relativeSpecifier, shimSpecifier } from '../convert/qualifiedName';
 import type { QualifiedName } from '../convert/qualifiedName';
 import type { ImportDecl, ImportPlan } from './importPlan';
-import { splitAngleTokens } from './scanner';
+import { childBodies, extraRanges, splitAngleTokens } from './scanner';
 import type { ClassNode, InterfaceNode, Node, TokRange } from './scanner';
 import type { Token } from './tokenizer';
 import type { MemberContext, RewriteContext, RewriteResult, Rewriter, TokenSlice } from './emitTs';
@@ -317,9 +317,8 @@ export function visitRanges(nodes: readonly Node[], fn: (r: TokRange) => void): 
             if (d.init !== null) fn(d.init);
           }
         }
-        for (const r of [n.expr, n.init, n.step, n.lhs, n.iterable]) if (r !== null) fn(r);
-        if (n.body !== null) visitRanges(n.body.nodes, fn);
-        if (n.elseBody !== null) visitRanges(n.elseBody.nodes, fn);
+        for (const r of [n.expr, n.init, n.step, n.lhs, n.iterable, ...extraRanges(n)]) if (r !== null) fn(r);
+        for (const b of childBodies(n)) visitRanges(b.nodes, fn);
         break;
       }
       default:
@@ -380,7 +379,7 @@ function declaresDictionary(nodes: readonly Node[]): boolean {
           break;
         case 'statement':
           if (n.decl !== null && n.decl.declarators.some((d) => isDict(d.typeText))) return true;
-          if ((n.body !== null && walk(n.body.nodes)) || (n.elseBody !== null && walk(n.elseBody.nodes))) return true;
+          if (childBodies(n).some((b) => walk(b.nodes))) return true;
           break;
         default:
           break;

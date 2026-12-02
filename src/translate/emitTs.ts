@@ -16,7 +16,7 @@
 
 import { normalizeNewlines, tokenize } from './tokenizer';
 import type { Token } from './tokenizer';
-import { scan } from './scanner';
+import { childBodies, scan } from './scanner';
 import { collectFunctionLocals, collectFunctionLocalTypes } from './implicitThis';
 import type {
   AccessorNode, Body, ClassNode, Declarator, FieldNode, InterfaceNode, MethodNode, Node, Param,
@@ -336,8 +336,7 @@ class Emitter {
     for (const n of nodes) {
       if (n.kind === 'statement') {
         if (n.stmt === 'return' && n.expr !== null) return true;
-        if (n.body !== null && this.hasValueReturn(n.body.nodes)) return true;
-        if (n.elseBody !== null && this.hasValueReturn(n.elseBody.nodes)) return true;
+        if (childBodies(n).some((b) => this.hasValueReturn(b.nodes))) return true;
       } else if (n.kind === 'unsupported') {
         // Conservative: a return with a value inside commented-out code still counts.
         for (let i = n.range.from; i < n.range.to; i++) {
@@ -939,11 +938,72 @@ class Emitter {
         this.closer(b);
         return;
       }
+      case 'switch': {
+        this.push(d, `${p}switch (${this.expr(n.expr as TokRange)}) {`);
+        this.span(n.startLine, n.headEndLine, 'translated');
+        for (const c of n.cases ?? []) {
+          this.push(d + 1, c.test === null ? 'default:' : `case ${this.expr(c.test)}:`);
+          this.span(c.line, c.line, 'translated');
+          this.nodeList(c.body.nodes, d + 2, null);
+        }
+        this.push(d, '}');
+        this.span(n.endLine, n.endLine, 'structural');
+        return;
+      }
+      case 'try':
+        return this.tryStatement(n, d, p);
       case 'if':
         return this.ifStatement(n, d, p);
       default:
         return;
     }
+  }
+
+  /**
+   * `try` with its catch clauses and finally. One catch of Error, `*` or no type catches everything, as in AS3 when
+   * nothing else is thrown; several clauses become one JavaScript catch that tests the types in order with instanceof
+   * and throws on when none matches.
+   */
+  private tryStatement(n: StatementNode, d: number, p: string): void {
+    const b = n.body as Body;
+    this.push(d, `${p}try {`);
+    this.span(n.startLine, b.openLine, 'translated');
+    this.bodyNodes(b, d);
+    const catches = n.catches ?? [];
+    const catchAll = (t: string | null): boolean => t === null || t === '*' || t === 'Error' || t === 'Object';
+    if (catches.length === 1 && catchAll(catches[0].typeText)) {
+      const c = catches[0];
+      this.push(d, `} catch (${c.name}: any) {`);
+      this.span(c.line, c.body.openLine, 'translated');
+      this.bodyNodes(c.body, d);
+    } else if (catches.length > 0) {
+      this.push(d, '} catch ($caught: any) {');
+      let k = 0;
+      let all = false;
+      for (const c of catches) {
+        const test = catchAll(c.typeText) ? '' : `if ($caught instanceof ${c.typeText}) `;
+        this.push(d + 1, `${k === 0 ? '' : '} else '}${test}{`);
+        this.span(c.line, c.body.openLine, 'translated');
+        this.push(d + 2, `var ${c.name}: any = $caught;`);
+        this.bodyNodes(c.body, d + 1);
+        k++;
+        if (test === '') {
+          all = true;
+          break;
+        }
+      }
+      if (!all) {
+        this.push(d + 1, '} else {');
+        this.push(d + 2, 'throw $caught;');
+      }
+      this.push(d + 1, '}');
+    }
+    if (n.finallyBody !== undefined && n.finallyBody !== null) {
+      this.push(d, '} finally {');
+      this.bodyNodes(n.finallyBody, d);
+    }
+    this.push(d, '}');
+    this.span(n.endLine, n.endLine, 'structural');
   }
 
   private ifStatement(n: StatementNode, d: number, p: string): void {

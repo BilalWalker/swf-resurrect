@@ -15,7 +15,7 @@ import { buildMemberTables, emittedMemberName, orderByDeclaration } from './memb
 import { SHIM_MEMBER_TABLE } from './shimMembers.generated';
 import type { ImportPlan } from './importPlan';
 import { collectReferences, createImportLines, createRewriter } from './rewrite';
-import { scan } from './scanner';
+import { childBodies, scan } from './scanner';
 import type { ClassNode, InterfaceNode, MethodNode, Node } from './scanner';
 import { declareUnwrittenRegisters } from './registers';
 import { normalizeNewlines, tokenize } from './tokenizer';
@@ -81,8 +81,7 @@ function statementsIn(nodes: readonly Node[], out: Node[] = []): Node[] {
   for (const n of nodes) {
     if (n.kind !== 'statement') continue;
     out.push(n);
-    if (n.body !== null) statementsIn(n.body.nodes, out);
-    if (n.elseBody !== null) statementsIn(n.elseBody.nodes, out);
+    for (const b of childBodies(n)) statementsIn(b.nodes, out);
   }
   return out;
 }

@@ -7,6 +7,7 @@
 import type { QualifiedName } from '../convert/qualifiedName';
 import { chainEnd, lookupMember, lookupStatic } from './memberTables';
 import type { MemberKindFound, MemberTables } from './memberTables';
+import { childBodies } from './scanner';
 import type { Node, Param } from './scanner';
 import type { Token } from './tokenizer';
 import type { Diagnostic } from './types';
@@ -104,8 +105,8 @@ export function collectFunctionLocals(params: readonly Param[], body: readonly N
     for (const n of nodes) {
       if (n.kind !== 'statement') continue;
       if (n.decl !== null) for (const d of n.decl.declarators) out.add(d.name);
-      if (n.body !== null) walk(n.body.nodes);
-      if (n.elseBody !== null) walk(n.elseBody.nodes);
+      for (const c of n.catches ?? []) out.add(c.name);
+      for (const b of childBodies(n)) walk(b.nodes);
     }
   };
   walk(body);
@@ -120,8 +121,8 @@ export function collectFunctionLocalTypes(params: readonly Param[], body: readon
     for (const n of nodes) {
       if (n.kind !== 'statement') continue;
       if (n.decl !== null) for (const d of n.decl.declarators) out.set(d.name, d.typeText ?? '');
-      if (n.body !== null) walk(n.body.nodes);
-      if (n.elseBody !== null) walk(n.elseBody.nodes);
+      for (const c of n.catches ?? []) out.set(c.name, c.typeText ?? '');
+      for (const b of childBodies(n)) walk(b.nodes);
     }
   };
   walk(body);

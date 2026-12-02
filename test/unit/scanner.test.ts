@@ -15,12 +15,13 @@ describe('scanner and emitTs', () => {
     expect(tsSyntaxCheck(out.text)).toEqual([]);
   });
 
-  it('keeps try/catch/finally as one unsupported span', () => {
-    const out = emitFromSource(wrap('      try\n      {\n        a();\n      }\n      catch(e:Error)\n      {\n      }\n      finally\n      {\n      }\n      b();'));
+  // try/catch and switch are translated (switchTry.test.ts); `with` is still a statement the scanner refuses.
+  it('keeps an unsupported statement with its block as one unsupported span', () => {
+    const out = emitFromSource(wrap('      with (o)\n      {\n        a();\n      }\n      b();'));
     const unsupported = out.diagnostics.filter((d) => d.kind === 'unsupported-construct');
     expect(unsupported).toHaveLength(1);
     expect(unsupported[0].line).toBe(7);
-    expect(out.text).toContain('// AS3: try');
+    expect(out.text).toContain('// AS3: with');
     expect(out.text).toContain('b();');
     expect(tsSyntaxCheck(out.text)).toEqual([]);
   });
@@ -32,7 +33,7 @@ describe('scanner and emitTs', () => {
   });
 
   it('gives two statements on one line separate nodes without duplicating text', () => {
-    const out = emitFromSource(wrap('      a(); try { b(); } catch(e) {}'));
+    const out = emitFromSource(wrap('      a(); with (o) { b(); }'));
     expect(out.text.split('a()').length).toBe(2);
     expect(out.diagnostics).toHaveLength(1);
   });

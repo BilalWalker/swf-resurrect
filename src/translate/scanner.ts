@@ -149,7 +149,23 @@ export interface AccessorNode extends FunctionLike {
 
 export type StmtKind =
   | 'block' | 'if' | 'for' | 'forIn' | 'while' | 'do'
-  | 'return' | 'throw' | 'break' | 'continue' | 'var' | 'expr' | 'empty';
+  | 'return' | 'throw' | 'break' | 'continue' | 'var' | 'expr' | 'empty' | 'switch' | 'try';
+
+/** One `case x:` (test set) or `default:` (test null) of a switch, with the statements up to the next label. */
+export interface SwitchCase {
+  test: TokRange | null;
+  line: number;
+  body: Body;
+}
+
+/** One `catch (name:Type)` clause of a try statement. */
+export interface CatchClause {
+  name: string;
+  /** The type as written (`Error`, `TypeError`, `*`), or null without one. */
+  typeText: string | null;
+  line: number;
+  body: Body;
+}
 
 export interface StatementNode extends NodeBase {
   kind: 'statement';
@@ -178,6 +194,27 @@ export interface StatementNode extends NodeBase {
   headEndLine: number;
   /** `name:` in front of the statement, or the target of `break name` / `continue name`. */
   label?: string;
+  /** switch: the cases in order (the discriminant is `expr`). */
+  cases?: SwitchCase[];
+  /** try: the catch clauses in order and the finally block (the try block is `body`). */
+  catches?: CatchClause[];
+  finallyBody?: Body | null;
+}
+
+/** Every statement list directly under a statement: its body, else branch, switch cases, catch clauses and finally. */
+export function childBodies(n: StatementNode): Body[] {
+  const out: Body[] = [];
+  if (n.body !== null) out.push(n.body);
+  if (n.elseBody !== null) out.push(n.elseBody);
+  for (const c of n.cases ?? []) out.push(c.body);
+  for (const c of n.catches ?? []) out.push(c.body);
+  if (n.finallyBody !== undefined && n.finallyBody !== null) out.push(n.finallyBody);
+  return out;
+}
+
+/** The expression ranges of a statement besides `expr`, `init`, `step`, `lhs` and `iterable`: the switch case tests. */
+export function extraRanges(n: StatementNode): TokRange[] {
+  return (n.cases ?? []).flatMap((c) => (c.test === null ? [] : [c.test]));
 }
 
 export interface UnsupportedNode extends NodeBase {
@@ -239,7 +276,7 @@ const MODIFIERS: ReadonlySet<string> = new Set([
 ]);
 
 const UNSUPPORTED_KEYWORDS: ReadonlySet<string> = new Set([
-  'try', 'switch', 'with', 'namespace', 'use', 'include', 'function',
+  'with', 'namespace', 'use', 'include', 'function',
 ]);
 
 const OPEN_TO_CLOSE: Readonly<Record<string, string>> = { '(': ')', '[': ']', '{': '}' };
@@ -991,6 +1028,8 @@ class Scanner {
         return this.unsupportedSkip(startP, 'labels are not supported');
       }
       switch (t.text) {
+        case 'switch': return this.switchStmt();
+        case 'try': return this.tryStmt();
         case 'if': return this.ifStmt();
         case 'while': return this.whileStmt();
         case 'do': return this.doStmt();
@@ -1068,6 +1107,108 @@ class Scanner {
     if (close < 0) throw new Bail('unclosed brace or bracket');
     this.p = close;
     return { a: open + 1, b: close - 1, endLine: this.line(close - 1) };
+  }
+
+  /** `switch (x) { case a: ... default: ... }`. */
+  private switchStmt(): Node {
+    const startP = this.p;
+    this.p++;
+    const h = this.parenHeader();
+    const reason = this.ownUnsupported(h.a, h.b);
+    const disc = this.rangeOf(h.a, h.b);
+    if (disc === null) throw new Bail('empty switch expression');
+    if (!this.isP(this.peek(), '{')) throw new Bail('switch without "{"');
+    const openLine = (this.peek() as Token).line;
+    this.p++;
+    const cases: SwitchCase[] = [];
+    const isLabel = (): boolean => this.isId(this.peek(), 'case') || (this.isId(this.peek(), 'default') && this.isP(this.peek(1), ':'));
+    for (;;) {
+      if (this.atEnd) throw new Bail('unclosed brace');
+      if (this.isP(this.peek(), '}')) break;
+      if (!isLabel()) throw new Bail('statement before the first case');
+      const labelPos = this.p;
+      let test: TokRange | null = null;
+      if (this.isId(this.peek(), 'case')) {
+        this.p++;
+        const a = this.p;
+        // The `:` that ends the test, at depth 0 and not the one of a `?:`.
+        let depth = 0;
+        let ternary = 0;
+        let q = a;
+        for (; q < this.sig.length; q++) {
+          const u = this.tk(q) as Token;
+          if (u.kind !== 'punct') continue;
+          if (u.text === '(' || u.text === '[' || u.text === '{') depth++;
+          else if (u.text === ')' || u.text === ']' || u.text === '}') depth--;
+          else if (depth === 0 && u.text === '?') ternary++;
+          else if (depth === 0 && u.text === ':') {
+            if (ternary === 0) break;
+            ternary--;
+          }
+        }
+        if (q >= this.sig.length || q === a) throw new Bail('case without ":"');
+        const r = this.ownUnsupported(a, q);
+        if (r !== null) throw new Bail(r);
+        test = this.rangeOf(a, q);
+        this.p = q + 1;
+      } else {
+        this.p += 2; // default :
+      }
+      const nodes: Node[] = [];
+      for (;;) {
+        this.gatherComments(nodes, false);
+        if (this.atEnd || this.isP(this.peek(), '}') || isLabel()) break;
+        nodes.push(this.statementGuarded());
+      }
+      const line = this.line(labelPos);
+      const last = nodes.length === 0 ? line : this.tokens[nodes[nodes.length - 1].range.to - 1].endLine;
+      cases.push({ test, line, body: { nodes, braced: false, openLine: line, closeLine: last } });
+    }
+    const closeLine = (this.peek() as Token).line;
+    this.p++; // }
+    if (reason !== null) return this.unsupportedRange(startP, this.p, reason);
+    const n = this.emptyStmt(this.mkBase(startP, this.p), 'switch');
+    n.expr = disc;
+    n.cases = cases;
+    n.headEndLine = openLine;
+    n.body = { nodes: [], braced: true, openLine, closeLine };
+    return n;
+  }
+
+  /** `try { ... } catch (e:Type) { ... } ... finally { ... }`. */
+  private tryStmt(): Node {
+    const startP = this.p;
+    this.p++;
+    if (!this.isP(this.peek(), '{')) throw new Bail('try without "{"');
+    const body = this.block();
+    const catches: CatchClause[] = [];
+    let finallyBody: Body | null = null;
+    while (this.isId(this.peek(), 'catch')) {
+      const line = this.line(this.p);
+      this.p++;
+      const h = this.parenHeader();
+      const nameTok = this.tk(h.a);
+      if (nameTok === undefined || nameTok.kind !== 'id' || h.b <= h.a) throw new Bail('catch without a name');
+      let typeText: string | null = null;
+      if (h.b > h.a + 1) {
+        if (!this.isP(this.tk(h.a + 1), ':') || h.b <= h.a + 2) throw new Bail('unexpected tokens in catch');
+        typeText = this.joinText(h.a + 2, h.b);
+      }
+      if (!this.isP(this.peek(), '{')) throw new Bail('catch without "{"');
+      catches.push({ name: nameTok.text, typeText, line, body: this.block() });
+    }
+    if (this.isId(this.peek(), 'finally')) {
+      this.p++;
+      if (!this.isP(this.peek(), '{')) throw new Bail('finally without "{"');
+      finallyBody = this.block();
+    }
+    if (catches.length === 0 && finallyBody === null) throw new Bail('try without catch or finally');
+    const n = this.emptyStmt(this.mkBase(startP, this.p), 'try');
+    n.body = body;
+    n.catches = catches;
+    n.finallyBody = finallyBody;
+    n.headEndLine = body.openLine;
+    return n;
   }
 
   private ifStmt(): Node {
