@@ -3,7 +3,7 @@ import { ManualClock } from '../../template/runtime/clock';
 import { Player } from '../../template/runtime/player';
 import type { SceneJson, SpriteSymbol } from '../../template/runtime/scene';
 import { Event, MouseEvent } from '../../template/shim/events';
-import { attachRoot } from '../../template/shim/internal';
+import { attachRoot, withFutureParent } from '../../template/shim/internal';
 import { MovieClip } from '../../template/shim/MovieClip';
 import { Sprite } from '../../template/shim/Sprite';
 import { Stage } from '../../template/shim/Stage';
@@ -37,6 +37,35 @@ describe('root and loaderInfo of a display object', () => {
     expect(info.bytesTotal).toBeGreaterThan(0);
     // The pattern of a timeline preloader: this.root.loaderInfo.bytesLoaded against bytesTotal.
     expect(child.root?.loaderInfo.bytesLoaded === child.root?.loaderInfo.bytesTotal).toBe(true);
+  });
+});
+
+describe('root and stage inside the constructor of a timeline child', () => {
+  it('answer for the clip the child is being created for, once, and not after it is built', () => {
+    // Flash places a timeline child before its constructor runs; a preloader clip reads this.root there.
+    const { stage, root, child } = tree();
+    let seenRoot: unknown = 'unset';
+    let seenStage: unknown = 'unset';
+    let inner: Sprite | null = null;
+    class Reader extends Sprite {
+      constructor() {
+        super();
+        seenRoot = this.root;
+        seenStage = this.stage;
+        // What the constructor creates itself is not a timeline child of that clip.
+        inner = new Sprite();
+      }
+    }
+    const made = withFutureParent(child, () => new Reader());
+    expect(seenRoot).toBe(root);
+    expect(seenStage).toBe(stage);
+    expect((inner as Sprite | null)?.root).toBeNull();
+    made._futureParent = null;
+    expect([made.root, made.stage]).toEqual([null, null]);
+    child.addChild(made);
+    expect(made.root).toBe(root);
+    // Outside such a creation a new object has neither.
+    expect([new Sprite().root, new Sprite().stage]).toEqual([null, null]);
   });
 });
 

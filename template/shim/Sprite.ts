@@ -12,6 +12,7 @@ import {
   stepTops,
   takeConstructionContext,
   takeInstanceNumber,
+  withFutureParent,
   type ClipScripts,
   type ConstructionContext,
 } from './internal';
@@ -160,7 +161,9 @@ export class Sprite extends DisplayObjectContainer {
   _addTimelineChild(entry: DisplayListEntry, events: boolean): void {
     const ctx = this._ctx;
     if (ctx === null) return;
-    const child = ctx.hooks.createChild(entry);
+    // The child's constructor may ask for root or stage: it is created for this clip (withFutureParent).
+    const child = withFutureParent(this, () => ctx.hooks.createChild(entry));
+    child._futureParent = null;
     ctx.hooks.entryUpdated?.(child, entry);
     ctx.hooks.applyMatrix(child, entry.matrix);
     ctx.hooks.applyColorTransform(child, entry.colorTransform);

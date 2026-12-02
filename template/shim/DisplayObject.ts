@@ -1,6 +1,6 @@
 import type { Graphics } from './Graphics';
 import { EventDispatcher, type Event } from './events';
-import { classNameOf, getPointerPosition, globalToLocal, registerClassName } from './internal';
+import { classNameOf, getPointerPosition, globalToLocal, registerClassName, takeFutureParent } from './internal';
 import type { DisplayObjectContainer } from './Sprite';
 import type { Box } from '../runtime/affine';
 import type { ShapeJson } from '../runtime/shapeJson';
@@ -28,6 +28,13 @@ export class DisplayObject extends EventDispatcher {
   _shapeJson: ShapeJson | null = null;
   /** Maintained by DisplayObjectContainer only. */
   _parent: ParentNode | null = null;
+
+  /**
+   * While a timeline child is being constructed: the clip it is created for and will be attached to (internal.ts,
+   * withFutureParent). `root` and `stage` follow it when there is no parent yet, as they answer in a Flash
+   * constructor of a timeline child. Null again once the child is built.
+   */
+  _futureParent: ParentNode | null = takeFutureParent() as ParentNode | null;
 
   /** Set by the Player on the root clip only. A clip is on the stage when its parent chain ends at such a root. */
   _isStageRoot = false;
@@ -128,7 +135,7 @@ export class DisplayObject extends EventDispatcher {
   }
   /** The Stage_Object when this object is on the stage (itself excluded unless it is the Stage), else null. */
   get stage(): Stage | null {
-    for (let p: DisplayObject | ParentNode | null = this; p !== null; p = p._parent) if (isStage(p)) return p;
+    for (let p: DisplayObject | ParentNode | null = this; p !== null; p = isStage(p) ? null : (p._parent ?? p._futureParent)) if (isStage(p)) return p;
     return null;
   }
   get parent(): ParentNode | null {
@@ -140,7 +147,7 @@ export class DisplayObject extends EventDispatcher {
    * here, where Flash gives the Stage.
    */
   get root(): DisplayObject | null {
-    for (let p: DisplayObject | ParentNode | null = this; p !== null; p = p._parent) {
+    for (let p: DisplayObject | ParentNode | null = this; p !== null; p = p._parent ?? p._futureParent) {
       if (isStage(p)) return null;
       if (p._isStageRoot) return p;
     }

@@ -325,3 +325,28 @@ export function stepTops(tops: readonly Sprite[]): void {
 export function step(mc: Sprite): void {
   stepTops([mc]);
 }
+
+let futureParent: object | null = null;
+
+/**
+ * The parent a timeline child is being created for. Flash places a timeline child before its constructor runs, so
+ * `root` and `stage` already answer there; here the child is attached after it is built. The parent clip sets itself
+ * for the time of the creation, and the display object under construction takes it once (so that what the child's
+ * own constructor creates does not see it).
+ */
+export function withFutureParent<T>(parent: object, fn: () => T): T {
+  const previous = futureParent;
+  futureParent = parent;
+  try {
+    return fn();
+  } finally {
+    futureParent = previous;
+  }
+}
+
+/** Taken by the DisplayObject constructor; null outside the creation of a timeline child. */
+export function takeFutureParent(): object | null {
+  const p = futureParent;
+  futureParent = null;
+  return p;
+}
