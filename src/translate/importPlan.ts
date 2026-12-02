@@ -115,6 +115,19 @@ export function planFileImports(input: ImportPlanInput): ImportPlan {
   for (const name of bareNames) {
     if (declared.has(name)) continue;
     let cands = levelCandidates(name);
+    if (cands.length === 0 && !shimNames.has(name)) {
+      // FFDec sometimes leaves out the import of a class that only an initialiser uses. A name that is the simple name
+      // of exactly one class of the file's project is bound to it.
+      const only = [...known].filter((qn) => simpleOf(qn) === name && usable(qn));
+      if (only.length === 1) {
+        diagnostics.push({
+          kind: 'loose-type',
+          line: input.bare.get(name) as number,
+          message: `"${name}" has no import; ${only[0]}, the only class of that name, is imported`,
+        });
+        cands = only;
+      }
+    }
     if (cands.length === 0) continue; // a Shim name or unresolved: not a class import
     if (cands.length > 1) {
       // FFDec lists every import of the script after the package too, for the helper classes there; the package

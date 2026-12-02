@@ -141,9 +141,18 @@ describe("planFileImports root package precedence", () => {
     const plan = planFileImports(input({ selfQualified: "a.b.C", declared: new Set(["C"]), known: new Set(["Test", "a.b.Test", "a.b.C"]), bare }));
     expect(plan.bindingOfBare.get("Test")).toBe("a.b.Test");
   });
-  it("leaves the name unbound when no level has the class", () => {
+  it("binds the only class of the name when no level has it (an import FFDec left out), and says so", () => {
     const plan = planFileImports(input({ known: new Set(["lib.Test"]), bare }));
+    expect(plan.bindingOfBare.get("Test")).toBe("lib.Test");
+    expect(plan.diagnostics.map((d) => d.kind)).toEqual(["loose-type"]);
+  });
+  it("leaves the name unbound when no level has the class and two classes have its name", () => {
+    const plan = planFileImports(input({ known: new Set(["lib.Test", "other.Test"]), bare }));
     expect(plan.bindingOfBare.has("Test")).toBe(false);
+  });
+  it("never binds a Shim name that way", () => {
+    const plan = planFileImports(input({ known: new Set(["lib.Sprite"]), bare: new Map([["Sprite", 1]]) }));
+    expect(plan.bindingOfBare.has("Sprite")).toBe(false);
   });
 });
 
