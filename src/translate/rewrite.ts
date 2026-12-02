@@ -57,6 +57,11 @@ const PRIMITIVE_IS_TYPES: ReadonlySet<string> = new Set([
 /** Classes whose `new` gives a primitive in AS3 (see newPrimitive). */
 const NEW_PRIMITIVE_TYPES: ReadonlySet<string> = new Set(['Number', 'Boolean', 'String', 'int', 'uint']);
 
+/** Types `x as T` stays a plain TS cast for: primitives and the types instanceof cannot test the AS3 way. */
+const AS_CAST_ONLY_TYPES: ReadonlySet<string> = new Set([
+  ...PRIMITIVE_IS_TYPES, 'Class', 'Function', 'Vector', '*', 'XML', 'XMLList',
+]);
+
 /** The static constants of int and uint. */
 const INT_CONSTANTS: Readonly<Record<string, string>> = {
   'int.MAX_VALUE': '2147483647',
@@ -1223,6 +1228,20 @@ class ExprRewriter {
       const from = this.operandStart(i, lo);
       if (from >= i) throw new ExprError(`"${word} ${this.toks[i + 1].text}" without an operand`);
       return { text: '', next: rhs.next, wrap: { from, before: 'isInstanceOf(', after: `, ${this.toks[i + 1].text})` } };
+    }
+    const asName = this.toks[i + 1].text;
+    if (word === 'as' && rhs.next === i + 2 && this.toks[i + 1].kind === 'id' && rhs.text === asName && !AS_CAST_ONLY_TYPES.has(asName) && !this.locals.has(asName)) {
+      // AS3 `x as C` is null when x is no C (`if (getChildAt(i) as Body)` skips a plain Shape); a TS cast is not.
+      const from = this.operandStart(i, lo);
+      if (from >= i) throw new ExprError(`"as ${rhs.text}" without an operand`);
+      let value = rhs.text;
+      const target = this.env.targetOfBinding.get(value);
+      if (target !== undefined) {
+        this.noteUse(target);
+        if (this.env.cut.has(target)) value = cutRead(target);
+      }
+      const before = `((v: any): ${rhs.text} => (v instanceof ${value} ? v : null))(`;
+      return { text: '', next: rhs.next, wrap: { from, before, after: ')' } };
     }
     const kw = word === 'as' ? 'as' : 'instanceof';
     let text = rhs.text;

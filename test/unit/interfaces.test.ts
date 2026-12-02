@@ -358,11 +358,11 @@ describe('implements registration through translate() (Requirement 27.2, 27.3, 2
     expect(r.text).not.toContain('declareImplements');
   });
 
-  it('x as I stays a plain cast (decision D33: no run-time check, no null on mismatch)', () => {
+  it('x as I is checked at run time: null when x does not implement I (D33 reversed)', () => {
     const r = translate('package p { public class C { public function f(x:Object):void { var y:I = x as I; } } }', {
       shimNames: SHIM_AS3_NAMES, selfQualified: 'p.C', siblingClasses: new Set(['p.I', 'p.C']) as never, syntaxCheck: tsSyntaxCheck,
     });
-    expect(r.text).toContain('var y: I | null = x as I;');
+    expect(r.text).toContain('var y: I | null = ((v: any): I => (v instanceof I ? v : null))(x);');
   });
 });
 // The local copy of slider_component (Requirement 23.6, 27.5); skipped with a reason when Java, FFDec or the copy is absent.

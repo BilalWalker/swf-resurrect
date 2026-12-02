@@ -78,6 +78,16 @@ describe('rewrite: expressions', () => {
     expect(tsSyntaxCheck(out.text)).toEqual([]);
   });
 
+  it('x as C is null when x is no C; a primitive, Class or Vector target stays a cast', () => {
+    const { out } = run(fn('      var s:Sprite = this.getChildAt(0) as Sprite;\n      var n:Number = o as Number;\n      var k:Class = o as Class;'));
+    expect(out.text).toContain('((v: any): Sprite => (v instanceof Sprite ? v : null))(this.getChildAt(0))');
+    expect(out.text).toContain('o as number');
+    expect(out.text).toContain('o as any');
+    const isC = (v: any): Sprite => (v instanceof Sprite ? v : null) as Sprite;
+    class Sprite {}
+    expect([isC(new Sprite()) !== null, isC({}), isC(null)]).toEqual([true, null, null]);
+  });
+
   it('makes int used as a value unsupported', () => {
     // int.MAX_VALUE is a number (labelsIntConstants.test.ts); the class itself as a value is still refused.
     const { out } = run(fn('      var a:* = int;\n      b();'));
@@ -88,7 +98,7 @@ describe('rewrite: expressions', () => {
   it('maps is/as and refuses instanceof with a primitive right-hand type', () => {
     const { out } = run(fn('      var a:* = x is Sprite;\n      var b:* = x as Sprite;\n      var c:* = x instanceof int;'));
     expect(out.text).toContain('x instanceof Sprite');
-    expect(out.text).toContain('x as Sprite');
+    expect(out.text).toContain('((v: any): Sprite => (v instanceof Sprite ? v : null))(x)');
     expect(out.diagnostics.filter((d) => d.kind === 'unsupported-construct')).toHaveLength(1);
   });
 
