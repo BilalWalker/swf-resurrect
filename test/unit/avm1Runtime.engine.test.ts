@@ -295,6 +295,40 @@ describe('mouse', () => {
     t.player.dispatchClick(150, 150);
     expect(t.lines).toEqual([]);
   });
+  it('a frame with clip actions of its own for a kept child starts a new instance with those actions', () => {
+    // The same symbol at the same depth in frames 1 to 3; frame 1 places it with onClipEvent(load), frame 3 places it
+    // again with on(press) (a start button at the end of a fade-in). The handler of frame 3 has to answer the click.
+    const scene = sceneOf(sprite([[entry(1, 2)], [entry(1, 2)], [entry(1, 2)]]), { '2': sprite([[entry(1, 1)], [entry(1, 1)]]) });
+    const t = run(scene, [
+      clipEventUnit('a1', 'root', 1, 1, ['load'], (self, s) => s.trace(`load 1 ${s._name}`)),
+      clipEventUnit('a1u', 'root', 1, 1, ['unload'], (self, s) => s.trace(`unload 1 ${s._name}`)),
+      clipEventUnit('c3l', 'root', 3, 1, ['load'], (self, s) => s.trace(`load 3 ${s._name} frame ${s._currentframe}`)),
+      clipEventUnit('c3p', 'root', 3, 1, ['press'], (self, s) => s.trace(`press ${s._name}`)),
+      frameUnit('f3', 'root', 3, (self, s) => s.stop()),
+    ]);
+    t.player.dispatchClick(5, 5);
+    expect(t.lines).toEqual(['load 1 instance1']);
+    t.step();
+    t.player.dispatchClick(5, 5);
+    expect(t.lines).toEqual(['load 1 instance1']);
+    t.step();
+    expect(t.lines).toEqual(['load 1 instance1', 'unload 1 instance1', 'load 3 instance2 frame 1']);
+    t.player.dispatchClick(5, 5);
+    expect(t.lines.at(-1)).toBe('press instance2');
+    // Staying on the frame places nothing again.
+    t.step();
+    expect(t.lines.filter((l) => l.startsWith('load 3'))).toHaveLength(1);
+  });
+  it('a goto straight to that frame gives the instance the clip actions of that frame', () => {
+    const scene = sceneOf(sprite([[entry(1, 2)], [entry(1, 2)], [entry(1, 2)]]), { '2': sprite([[entry(1, 1)]]) });
+    const t = run(scene, [
+      frameUnit('f1', 'root', 1, (self, s) => s.gotoAndStop(3)),
+      clipEventUnit('a1', 'root', 1, 1, ['press'], (self, s) => s.trace('press 1')),
+      clipEventUnit('c3p', 'root', 3, 1, ['press'], (self, s) => s.trace('press 3')),
+    ]);
+    t.player.dispatchClick(5, 5);
+    expect(t.lines).toEqual(['press 3']);
+  });
   it('startDrag follows the pointer and stopDrag ends it', () => {
     const scene = sceneOf(sprite([[entry(1, 2, 'c')]]), { '2': sprite([[entry(1, 1)]]) });
     const t = run(scene, [frameUnit('f1', 'root', 1, (self, s) => s.c.startDrag(true))]);

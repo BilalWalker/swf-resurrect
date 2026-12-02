@@ -393,21 +393,39 @@ export class Avm1Engine {
   /**
    * The frame of the PlaceObject that created the timeline child at `depth`: the first frame of the run of frames up to
    * `frame` that hold the same symbol at that depth. Scene_JSON keeps no tag order, so a symbol removed and placed again
-   * at the same depth in consecutive frames reads as one placement (Named_Limit-free approximation, noted in the report).
+   * at the same depth in consecutive frames reads as one placement, with one exception that can be told: a frame of
+   * the run that has clip actions of its own for this depth. Clip actions exist only on a PlaceObject that places a
+   * new character, so that frame starts a new instance and the walk back stops there.
    */
-  private placementFrame(symbol: SpriteSymbol, frame: number, depth: number, symbolId: number): number {
+  private placementFrame(symbol: SpriteSymbol, frame: number, depth: number, symbolId: number, parentKey: string): number {
     let f = frame;
-    while (f > 1 && (symbol.frames[f - 2] ?? []).some((e) => e.depth === depth && e.symbolId === symbolId)) f--;
+    while (f > 1 && !this.placementUnits.has(`${parentKey}|${f}|${depth}`) && (symbol.frames[f - 2] ?? []).some((e) => e.depth === depth && e.symbolId === symbolId)) f--;
     return f;
+  }
+
+  private parentKeyOf(parent: Sprite): string {
+    return parent === this.player.root ? 'root' : String(parent._ctx?.symbolId ?? '?');
+  }
+
+  /**
+   * The clip actions a frame gives the timeline child `d` when that frame places a new instance over the one that is
+   * there (same symbol, same depth): the units registered for exactly this parent, frame and depth, unless they are
+   * the ones the record already runs. Null when the frame places nothing new at that depth.
+   */
+  private replacingActions(d: DisplayObject, frame: number, running: readonly Avm1Unit[]): readonly Avm1Unit[] | null {
+    const te = this.timelineEntry(d);
+    if (te === null) return null;
+    const units = this.placementUnits.get(`${this.parentKeyOf(te.parent)}|${frame}|${te.depth}`);
+    return units === undefined || units === running ? null : units;
   }
 
   private placementActions(d: DisplayObject): { name: string | null; actions: Avm1Unit[]; symbolId: number | null } {
     const te = this.timelineEntry(d);
     const ownSymbol = d instanceof Sprite ? (d._ctx?.symbolId ?? null) : null;
     if (te === null) return { name: null, actions: [], symbolId: ownSymbol };
-    const parentKey = te.parent === this.player.root ? 'root' : String(te.parent._ctx?.symbolId ?? '?');
+    const parentKey = this.parentKeyOf(te.parent);
     const sym = te.parent._ctx?.symbol;
-    const frame = sym === undefined ? 1 : this.placementFrame(sym, this.frameOf(te.parent), te.depth, te.entry.symbolId);
+    const frame = sym === undefined ? 1 : this.placementFrame(sym, this.frameOf(te.parent), te.depth, te.entry.symbolId, parentKey);
     const actions = this.placementUnits.get(`${parentKey}|${frame}|${te.depth}`) ?? [];
     return { name: te.entry.name === '' ? null : te.entry.name, actions, symbolId: te.entry.symbolId };
   }
@@ -532,9 +550,25 @@ export class Avm1Engine {
     const changed = frame !== rec.lastFrame;
     const added = current.filter((d) => !rec.known.includes(d) && this.records.get(d) === undefined);
     const early = mode === 'goto' ? added.filter((d) => !this.placedInFrame(rec, d, frame)) : [];
+    // A child that stays (same symbol, same depth) but for which this frame has clip actions of its own was removed
+    // and placed again by the original: the old instance is unloaded, and the display object starts over as the new
+    // one, at its first frame, with the new clip actions (a start button often gets its on(press) this way, on the
+    // last frame of a fade-in).
+    const replaced: DisplayObject[] = [];
+    if (changed) {
+      for (const d of current) {
+        const r = this.records.get(d);
+        if (r === undefined || r.removed || !rec.known.includes(d)) continue;
+        if (this.replacingActions(d, frame, r.clipActions) === null) continue;
+        this.unloadSubtree(r);
+        if (d instanceof MovieClip) MovieClip.prototype.gotoAndPlay.call(d, 1);
+        replaced.push(d);
+      }
+    }
     rec.lastFrame = frame;
     for (const d of early) this.instantiate(d, {});
     if (changed && runActions) this.queueFrame(rec, frame);
+    for (const d of replaced) this.instantiate(d, {});
     for (const d of added) if (!early.includes(d)) this.instantiate(d, {});
     rec.known = current;
   }
