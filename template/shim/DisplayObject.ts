@@ -4,7 +4,9 @@ import { classNameOf, getPointerPosition, globalToLocal, registerClassName, take
 import type { DisplayObjectContainer } from './Sprite';
 import type { Box } from '../runtime/affine';
 import type { ShapeJson } from '../runtime/shapeJson';
-import { containerSize, contentBounds, setContentSize } from './bounds';
+import { concatenatedAffine, containerSize, contentBounds, setContentSize } from './bounds';
+import { applyAffine, invert } from '../runtime/affine';
+import { Point } from './Point';
 import { namedLimit } from './errorSink';
 import type { Rectangle } from './Rectangle';
 import { isStage, type ParentNode, type Stage } from './Stage';
@@ -225,6 +227,21 @@ export class DisplayObject extends EventDispatcher {
    */
   getBounds(targetCoordinateSpace: DisplayObject | Stage | null = null): Rectangle {
     return contentBounds(this, targetCoordinateSpace);
+  }
+  /** Maps a point in this object's coordinate space to stage coordinates, through this object and its parent chain. */
+  localToGlobal(point: Point): Point {
+    const [x, y] = applyAffine(concatenatedAffine(this), Number(point.x), Number(point.y));
+    return new Point(x, y);
+  }
+  /**
+   * Maps a point in stage coordinates to this object's coordinate space. Gives (0, 0) when a scale on the parent
+   * chain is 0, since the mapping has no inverse (the same choice as mouseX and mouseY).
+   */
+  globalToLocal(point: Point): Point {
+    const into = invert(concatenatedAffine(this));
+    if (into === null) return new Point(0, 0);
+    const [x, y] = applyAffine(into, Number(point.x), Number(point.y));
+    return new Point(x, y);
   }
   /** Pointer x in this object's coordinate space; 0 when a scale on the parent chain is 0. */
   get mouseX(): number {
