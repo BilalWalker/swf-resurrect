@@ -21,11 +21,10 @@ describe('parseStructure character ids of non-shape definitions (task 3.3)', () 
     expect(s.unsupported).toEqual([]);
   });
 
-  it('records dynamic text with its id and the not-rendered message', () => {
+  it('reads dynamic text as a text field with its id, without an observation', () => {
     const s = parseStructure(dump(['<item type="DefineEditTextTag" characterID="10" fontId="2"/>']));
-    expect(s.unsupported).toEqual([
-      { kind: 'text', tagName: 'DefineEditTextTag', characterId: 10, message: 'dynamic text (DefineEditText) is not rendered' },
-    ]);
+    expect(s.unsupported).toEqual([]);
+    expect(s.editTexts.map((f) => f.id)).toEqual([10]);
     expect(s.staticTextIds).toEqual([]);
   });
 

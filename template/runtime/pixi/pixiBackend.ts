@@ -426,8 +426,21 @@ export class PixiBackend implements RenderBackend {
       c.addChild(t);
     }
     t.visible = true;
-    t.text = text.text;
+    // Flash ends a line with \r (and \n); a single-line field draws only up to the first line end.
+    const lines = text.text.replace(/\r\n?/g, '\n');
+    t.text = text.multiline === true ? lines : lines.split('\n')[0]!;
     t.style.fill = text.color;
+    t.style.fontSize = text.size ?? 12;
+    // An embedded font is not loaded in the page: the name is tried first, then a sans-serif face.
+    t.style.fontFamily = text.font !== undefined ? [text.font, 'Arial', 'sans-serif'] : 'Times New Roman';
+    const align = text.align === 'justify' ? 'left' : (text.align ?? 'left');
+    t.style.align = align;
+    t.style.wordWrap = text.wordWrap === true;
+    t.style.wordWrapWidth = Math.max(1, text.width - 4);
+    // The 2 px gutter of Flash, inside the box; an aligned line is placed against its edge or centre of the box.
+    const x = (text.x ?? 0) + 2;
+    t.anchor.set(align === 'right' ? 1 : align === 'center' ? 0.5 : 0, 0);
+    t.position.set(align === 'right' ? x + text.width - 4 : align === 'center' ? x + (text.width - 4) / 2 : x, (text.y ?? 0) + 2);
   }
   /** A loaded image (Loader): one Sprite child at the node origin, at the image's own size. */
   setImage(node: NodeHandle, image: ImageDraw | null): void {

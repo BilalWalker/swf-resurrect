@@ -133,6 +133,7 @@ export async function readUnpacked(unpacked: UnpackResult): Promise<TagsModel> {
     staticTextIds: structure.staticTextIds,
     bitmapIds: structure.bitmapIds,
     buttons: structure.buttons,
+    editTexts: structure.editTexts,
     scenes: structure.scenes,
     shapeAssets,
     textAssets,

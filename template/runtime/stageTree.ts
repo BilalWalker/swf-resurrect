@@ -5,7 +5,7 @@ import { TextField } from '../shim/TextField';
 import { LoadedImage } from '../shim/Loader';
 import type { DisplayObjectContainer } from '../shim/Sprite';
 import { isStage, type Stage } from '../shim/Stage';
-import type { NodeHandle, RenderBackend, ShapeBounds } from './backend';
+import type { NodeHandle, RenderBackend, ShapeBounds, TextDraw } from './backend';
 import type { HitArea, HitNode } from './hitTest';
 import { namedLimit } from '../shim/errorSink';
 import { planGraphics } from './graphicsPlan';
@@ -70,6 +70,21 @@ interface NodeRecord {
   textKey: string | null;
   /** A loaded image was pushed (its image never changes). */
   imagePushed: boolean;
+}
+
+/** What a TextField asks the backend to draw; the layout fields only when they differ from a script-made field. */
+function textDraw(obj: TextField): TextDraw {
+  const d: TextDraw = { text: obj.text, color: obj.textColor, width: obj.width, height: obj.height };
+  if (obj._box.x !== 0 || obj._box.y !== 0) {
+    d.x = obj._box.x;
+    d.y = obj._box.y;
+  }
+  if (obj._size !== 12) d.size = obj._size;
+  if (obj._align !== 'left') d.align = obj._align;
+  if (obj._font !== '') d.font = obj._font;
+  if (obj._multiline) d.multiline = true;
+  if (obj._wordWrap) d.wordWrap = true;
+  return d;
 }
 
 /** Maps display objects to backend nodes and remembers what was last pushed to each. */
@@ -144,10 +159,10 @@ export class NodeRegistry {
       backend.setGraphics(r.node, gfx._prims.length === 0 ? null : planGraphics(gfx._prims));
     }
     if (obj instanceof TextField) {
-      const key = JSON.stringify([obj.text, obj.textColor, obj.width, obj.height]);
+      const key = JSON.stringify([obj.text, obj.textColor, obj.width, obj.height, obj._box, obj._size, obj._align, obj._font, obj._multiline, obj._wordWrap]);
       if (key !== r.textKey) {
         r.textKey = key;
-        backend.setText(r.node, obj.text === '' ? null : { text: obj.text, color: obj.textColor, width: obj.width, height: obj.height });
+        backend.setText(r.node, obj.text === '' ? null : textDraw(obj));
       }
     }
     if (obj instanceof LoadedImage && !r.imagePushed) {
@@ -209,7 +224,7 @@ export function buildHitView(obj: DisplayObject, isMask: (o: DisplayObject) => b
   if (areas.length > 0) view.children.unshift({ source: obj, gfxOf: obj, x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 0, visible: true, children: [], areas });
   if (obj instanceof ShapeObject) return { ...view, bounds: obj.bounds };
   // A TextField is hit over its whole box, empty or not (Ruffle: the box is the hit area).
-  if (obj instanceof TextField) return { ...view, bounds: { x: 0, y: 0, width: obj.width, height: obj.height } };
+  if (obj instanceof TextField) return { ...view, bounds: { x: obj._box.x, y: obj._box.y, width: obj.width, height: obj.height } };
   // A loaded image is hit over its whole box; it is no InteractiveObject, so the Loader above it is the target.
   if (obj instanceof LoadedImage) return { ...view, bounds: { x: 0, y: 0, width: obj._image.width, height: obj._image.height } };
   return view;

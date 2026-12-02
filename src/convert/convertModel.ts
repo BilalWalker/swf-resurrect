@@ -1,14 +1,14 @@
 // PURE: TagsModel -> ConvertResult (design, "Converter pure part").
 // No fs, child_process, clock, randomness or locale-dependent calls.
 import { DEFAULT_SCENE_NAME, validateScene } from '../../template/runtime/scene';
-import type { ButtonSymbol, DisplayListEntry, SceneJson, ShapeSymbol, SpriteSymbol } from '../../template/runtime/scene';
+import type { ButtonSymbol, DisplayListEntry, SceneJson, ShapeSymbol, SpriteSymbol, TextSymbol } from '../../template/runtime/scene';
 import { printShapeJson } from '../../template/runtime/shapeJson';
 import { sortUnsupported } from '../pipeline/unsupported';
 import type { UnsupportedFeatureEntry } from '../pipeline/unsupported';
 import { buildButton } from './buttons';
 import { buildClassLinks } from './classLinks';
 import { MalformedFrameDataError, ShapeExportError, SymbolCycleError, UnknownSymbolError } from './errors';
-import type { TagsModel, TimelineModel, UnsupportedKind } from './model';
+import type { EditTextModel, TagsModel, TimelineModel, UnsupportedKind } from './model';
 import { resolveMasks } from './masks';
 import { resolveTimeline } from './resolveTimeline';
 import type { DroppedPlacement } from './resolveTimeline';
@@ -138,6 +138,76 @@ function rootScenes(
   }
   return kept.length > 0 ? kept : [{ name: DEFAULT_SCENE_NAME, firstFrame: 1 }];
 }
+/** Scale factor of a placement matrix: the square root of the area it scales by (1 without a matrix). */
+function matrixScale(m: { a: number; b: number; c: number; d: number } | undefined): number {
+  if (m === undefined) return 1;
+  return Math.sqrt(Math.abs(m.a * m.d - m.b * m.c));
+}
+
+/**
+ * The smallest scale each character is placed at directly, over every timeline and button record. A move without a
+ * character changes the scale of the character at that depth. Nesting is not followed: a shape inside a sprite that is
+ * itself enlarged counts with the scale of its own placement only. Used for strokes thinner than one pixel.
+ */
+export function placementScales(model: TagsModel): Map<number, number> {
+  const out = new Map<number, number>();
+  const note = (id: number, scale: number): void => {
+    if (!Number.isFinite(scale) || scale <= 0) return;
+    const was = out.get(id);
+    if (was === undefined || scale < was) out.set(id, scale);
+  };
+  for (const tl of [model.root, ...model.sprites]) {
+    const atDepth = new Map<number, number>();
+    for (const op of tl.ops) {
+      if (op.kind === 'remove') atDepth.delete(op.depth);
+      if (op.kind !== 'place') continue;
+      if (op.characterId !== undefined) atDepth.set(op.depth, op.characterId);
+      const id = op.characterId ?? atDepth.get(op.depth);
+      if (id !== undefined && (op.characterId !== undefined || op.matrix !== undefined)) note(id, matrixScale(op.matrix));
+    }
+  }
+  for (const b of model.buttons ?? []) for (const r of b.records) note(r.characterId, matrixScale(r.matrix));
+  return out;
+}
+
+/** The Scene_JSON symbol of a text field. Lengths stay in px; -0 is written as 0. */
+export function textSymbol(f: EditTextModel): TextSymbol {
+  const z = (n: number): number => (n === 0 ? 0 : n);
+  const sym: TextSymbol = {
+    type: 'text',
+    box: { x: z(f.bounds.xMin), y: z(f.bounds.yMin), width: z(Math.max(0, f.bounds.xMax - f.bounds.xMin)), height: z(Math.max(0, f.bounds.yMax - f.bounds.yMin)) },
+    text: f.text,
+    size: z(f.size),
+    color: f.color,
+    align: f.align,
+  };
+  if (f.variable !== '') sym.variable = f.variable;
+  if (f.font !== '') sym.font = f.font;
+  if (!f.readOnly) sym.input = true;
+  if (f.html) sym.html = true;
+  if (f.multiline) sym.multiline = true;
+  if (f.wordWrap) sym.wordWrap = true;
+  if (f.password) sym.password = true;
+  if (f.selectable) sym.selectable = true;
+  if (f.border) sym.border = true;
+  if (f.maxLength !== undefined) sym.maxChars = f.maxLength;
+  return sym;
+}
+
+/** Named_Limits of one text field: what it has that is not drawn or not kept as written. */
+function textFieldLimits(f: EditTextModel): string[] {
+  const out = [`text field ${f.id}: drawn with a browser font${f.font === '' ? '' : ` in place of "${f.font}"`}; glyph shapes and metrics differ from Flash`];
+  if (f.html) out.push(`text field ${f.id}: HTML text is drawn as plain text; its tags and per-run formats are not kept`);
+  if (f.password) out.push(`text field ${f.id}: password field is drawn as plain text`);
+  if (f.border) out.push(`text field ${f.id}: border and background are not drawn`);
+  if (f.maxLength !== undefined) out.push(`text field ${f.id}: maxChars is not enforced`);
+  if (f.alpha < 1) out.push(`text field ${f.id}: text colour alpha is not drawn`);
+  if (f.leading !== 0 || f.indent !== 0 || f.leftMargin !== 0 || f.rightMargin !== 0) {
+    out.push(`text field ${f.id}: leading, indent and margins are not drawn`);
+  }
+  return out;
+}
+
 export function convertModel(model: TagsModel): ConvertResult {
   validateModel(model);
   const warnings: string[] = [];
@@ -173,13 +243,14 @@ export function convertModel(model: TagsModel): ConvertResult {
   }
 
   // Shapes.
-  const symbols: Record<string, ShapeSymbol | SpriteSymbol | ButtonSymbol> = {};
+  const symbols: Record<string, ShapeSymbol | SpriteSymbol | ButtonSymbol | TextSymbol> = {};
   const shapeFiles: ShapeFile[] = [];
   const images = new Map<number, ImageFile>();
+  const scales = placementScales(model);
   const addShape = (id: number, asset: TagsModel['shapeAssets'][number], kind: 'shape' | 'text', label: string): void => {
     if (asset.svg === null) throw new ShapeExportError(id, 'missing');
     if (asset.svg === '') throw new ShapeExportError(id, 'empty');
-    const built = svgToShapeJson(asset.svg.replace(/\r\n?/g, '\n'), kind);
+    const built = svgToShapeJson(asset.svg.replace(/\r\n?/g, '\n'), kind, undefined, scales.get(id) ?? 1);
     shapeFiles.push({ fileName: `${id}.shape.json`, content: printShapeJson(built.shape) });
     for (const img of built.images) {
       if (!images.has(img.bitmapId)) {
@@ -220,6 +291,18 @@ export function convertModel(model: TagsModel): ConvertResult {
       id: asset.id,
       message: 'glyph shapes come from the embedded font outlines; the original font hinting is not reproduced',
     });
+  }
+
+  // Text fields: dynamic and input DefineEditText (static ones are drawn above as text shapes).
+  const textIds = new Set<number>();
+  for (const f of [...(model.editTexts ?? [])].sort((a, b) => a.id - b.id)) {
+    if (!isId(f.id)) malformed(`invalid text field id ${String(f.id)}`);
+    if (textIds.has(f.id) || symbols[String(f.id)] !== undefined || spriteById.has(f.id) || f.id === 0) {
+      malformed(`character id ${f.id} defined twice`);
+    }
+    symbols[String(f.id)] = textSymbol(f);
+    textIds.add(f.id);
+    for (const message of textFieldLimits(f)) unsupported.push({ kind: 'text', id: f.id, message });
   }
 
   // Unsupported observations and morph shapes.
@@ -433,7 +516,7 @@ export function convertModel(model: TagsModel): ConvertResult {
   }
 
   const scene: SceneJson = {
-    formatVersion: buttonIds.size > 0 ? 4 : 3,
+    formatVersion: buttonIds.size > 0 || textIds.size > 0 ? 4 : 3,
     stage: {
       width: model.header.widthPx,
       height: model.header.heightPx,

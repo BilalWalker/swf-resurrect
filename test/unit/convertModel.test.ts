@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { convertModel } from '../../src/convert/convertModel';
+import { convertModel, placementScales } from '../../src/convert/convertModel';
 import { UnknownSymbolError } from '../../src/convert/errors';
 import type { TagsModel, TimelineOp } from '../../src/convert/model';
 import { readDumpHeader } from '../../src/convert/ffdecXml';
@@ -208,5 +208,29 @@ describe('convertModel', () => {
 
   it('still throws UnknownSymbolError for an id nobody defines', () => {
     expect(() => convertModel(modelWith([place(1, 77)], {}))).toThrow(UnknownSymbolError);
+  });
+});
+
+describe('placementScales', () => {
+  const m = (a: number, d: number, b = 0, c = 0) => ({ a, b, c, d, txTwips: 0, tyTwips: 0 });
+  it('takes the smallest direct scale of each character, moves included, buttons too', () => {
+    const model = {
+      root: {
+        declaredFrameCount: 2,
+        ops: [
+          { kind: 'place', depth: 1, characterId: 5, move: false, matrix: m(21, 21) },
+          { kind: 'place', depth: 2, characterId: 6, move: false },
+          { kind: 'showFrame' },
+          { kind: 'place', depth: 1, move: true, matrix: m(3, 12) },
+        ] as TimelineOp[],
+      },
+      sprites: [{ id: 9, declaredFrameCount: 1, ops: [{ kind: 'place', depth: 1, characterId: 7, move: false, matrix: m(0, 0, 2, -2) }] as TimelineOp[] }],
+      buttons: [{ id: 10, records: [{ up: true, over: false, down: false, hit: false, characterId: 7, depth: 1, matrix: m(1.5, 1.5), hasBlendMode: false, hasFilterList: false }] }],
+    } as unknown as TagsModel;
+    const s = placementScales(model);
+    expect(s.get(5)).toBe(6);
+    expect(s.get(6)).toBe(1);
+    expect(s.get(7)).toBe(1.5);
+    expect(s.has(8)).toBe(false);
   });
 });

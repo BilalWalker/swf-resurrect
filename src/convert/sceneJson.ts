@@ -7,9 +7,9 @@ import type { SceneJson, SpriteSymbol } from '../../template/runtime/scene';
 
 export { parseScene };
 
-/** Writes formatVersion 4 when the scene holds a button symbol and 3 otherwise, with the root's scenes (one scene at frame 1 when it has none). */
+/** Writes formatVersion 4 when the scene holds a button or text symbol and 3 otherwise, with the root's scenes (one scene at frame 1 when it has none). */
 export function serialiseScene(input: SceneJson): string {
-  const formatVersion = Object.values(input.symbols).some((s) => s.type === 'button') ? 4 : 3;
+  const formatVersion = Object.values(input.symbols).some((s) => s.type === 'button' || s.type === 'text') ? 4 : 3;
   const root = input.symbols[String(input.rootSymbolId)] as SpriteSymbol | undefined;
   const scene: SceneJson =
     root !== undefined && root.type === 'sprite'

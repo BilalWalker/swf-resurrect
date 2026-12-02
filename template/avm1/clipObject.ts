@@ -108,6 +108,8 @@ export function makeClipObject(e: Avm1Engine, rec: Avm1Record, proto: Avm1Object
       if (path.found) return path.value;
       const child = e.childByName(rec, name);
       if (child !== undefined) return child.obj;
+      const field = e.textFields.childByName(rec, name);
+      if (field !== undefined) return field;
       const p = displayProp(name);
       if (p !== undefined) return p.get(e, rec);
       if (fold && !(name in target)) {
@@ -141,6 +143,7 @@ export function makeClipObject(e: Avm1Engine, rec: Avm1Record, proto: Avm1Object
       if (ownKey(target, name) !== undefined) return true;
       if (pathValue(name).found) return true;
       if (e.childByName(rec, name) !== undefined) return true;
+      if (e.textFields.childByName(rec, name) !== undefined) return true;
       if (displayProp(name) !== undefined) return true;
       return fold ? keyIn(target, name, true) !== undefined : Reflect.has(target, name);
     },
@@ -266,7 +269,8 @@ export function buildPrototypes(e: Avm1Engine): Prototypes {
       const r = self(this).rec;
       if (!live(r)) return;
       const other = e.recordOfObject(target);
-      const depth = other !== undefined ? e.depthOf(other.display) : v.toNumber(target);
+      const field = other === undefined ? e.textFields.fieldOfObject(target) : undefined;
+      const depth = other !== undefined ? e.depthOf(other.display) : field !== undefined ? e.depthOf(field) : v.toNumber(target);
       if (!Number.isFinite(depth)) return;
       e.swapDepth(r, Math.trunc(depth));
     },
@@ -322,6 +326,13 @@ export function buildPrototypes(e: Avm1Engine): Prototypes {
     // remove_movie_clip: only depths 0 to 2130690031 are removed; a timeline clip (negative depth) stays.
     removeMovieClip(this: unknown, ...args: unknown[]) {
       const { rec, global } = self(this);
+      // A text field, as target or as `this`: removed under the same depth rule as a clip.
+      const field = e.textFields.fieldOfObject(global ? args[0] : this);
+      if (field !== undefined) {
+        const depth = e.depthOf(field);
+        if (depth >= 0 && depth <= 2130690031) e.removeDisplay(field);
+        return;
+      }
       if (!live(rec)) return;
       const target = global ? e.targetRecord(rec, args[0]) : rec;
       if (!live(target) || target === e.root) return;
