@@ -10,7 +10,7 @@ export { DisplayObjectContainer, Sprite } from './Sprite';
 export { SimpleButton } from './SimpleButton';
 export { Stage } from './Stage';
 export { StageScaleMode } from './StageScaleMode';
-export { FrameLabel, MovieClip } from './MovieClip';
+export { FrameLabel, MovieClip, Scene } from './MovieClip';
 export { Dictionary } from './Dictionary';
 export { Shape } from './Shape';
 export { Rectangle } from './Rectangle';

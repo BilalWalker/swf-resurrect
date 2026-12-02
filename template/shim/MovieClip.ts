@@ -2,7 +2,7 @@ import type { DisplayListEntry } from '../runtime/scene';
 import type { DisplayObject } from './DisplayObject';
 import { registerClassName, type ClipScripts } from './internal';
 import { Sprite } from './Sprite';
-import { nearestLabel, ONE_SCENE, resolveGotoTarget, sceneRelativeFrame } from './timelineLookup';
+import { nearestLabel, ONE_SCENE, resolveGotoTarget, sceneIndexOf, sceneRelativeFrame } from './timelineLookup';
 
 function sameNumbers(a: readonly number[], b: readonly number[]): boolean {
   if (a.length !== b.length) return false;
@@ -59,7 +59,7 @@ ext_frame, movie_clip.rs line 840: only when the current frame is below the fram
   }
   /** Scene-relative (`frame - firstFrame + 1` of the scene that holds the frame); one scene at frame 1 gives the frame. */
   get currentFrame(): number {
-    return sceneRelativeFrame(this.scenes(), this.frame);
+    return sceneRelativeFrame(this._sceneList(), this.frame);
   }
   /** The nearest label at or before the current frame, else null (Ruffle `get_current_label`). */
   get currentLabel(): string | null {
@@ -72,6 +72,25 @@ ext_frame, movie_clip.rs line 840: only when the current frame is below the fram
 
   get currentLabels(): ReadonlyArray<FrameLabel> {
     return (this._ctx?.symbol.labels ?? []).map((l) => new FrameLabel(l.name, l.frame));
+  }
+
+  /**
+   * The scenes of the timeline, in order, as new objects each time. A timeline without scene data (every clip but
+   * the root, and a root of one scene) gives one scene, "Scene 1", over all its frames. A label is listed in the
+   * scene that holds its frame, with the frame counted from the start of that scene.
+   */
+  get scenes(): Scene[] {
+    const list = this._sceneList();
+    const labels = this._ctx?.symbol.labels ?? [];
+    return list.map((sc, i) => {
+      const end = i + 1 < list.length ? list[i + 1]!.firstFrame - 1 : this.totalFrames;
+      const own = labels.filter((l) => l.frame >= sc.firstFrame && l.frame <= end);
+      return new Scene(sc.name, own.map((l) => new FrameLabel(l.name, l.frame - sc.firstFrame + 1)), Math.max(0, end - sc.firstFrame + 1));
+    });
+  }
+  /** The scene that holds the current frame. */
+  get currentScene(): Scene {
+    return this.scenes[sceneIndexOf(this._sceneList(), this.frame)]!;
   }
 
   /** Pairs of (0-based frame index, function). An invalid pair warns and is ignored. */
@@ -197,7 +216,7 @@ ext_frame, movie_clip.rs line 840: only when the current frame is below the fram
 
   /** Validates, moves to the frame and renders. Returns false (state unchanged, one warning) if invalid. */
   private goto(frame: number | string, scene?: string): boolean {
-    const target = resolveGotoTarget(frame, scene, this.scenes(), this._ctx?.symbol.labels ?? [], this.frame, this.totalFrames);
+    const target = resolveGotoTarget(frame, scene, this._sceneList(), this._ctx?.symbol.labels ?? [], this.frame, this.totalFrames);
     if (target === null) {
       console.warn(`MovieClip: invalid frame or label: ${String(frame)}`);
       return false;
@@ -219,7 +238,7 @@ ext_frame, movie_clip.rs line 840: only when the current frame is below the fram
     return true;
   }
 
-  private scenes(): ReadonlyArray<{ name: string; firstFrame: number }> {
+  private _sceneList(): ReadonlyArray<{ name: string; firstFrame: number }> {
     return this._ctx?.symbol.scenes ?? ONE_SCENE;
   }
 }
@@ -231,3 +250,9 @@ export class FrameLabel {
   constructor(readonly name: string, readonly frame: number) {}
 }
 registerClassName(FrameLabel, 'FrameLabel');
+
+/** `flash.display.Scene`: the name, the labels (frames counted from the scene's start) and the frame count of one scene. */
+export class Scene {
+  constructor(readonly name: string, readonly labels: FrameLabel[], readonly numFrames: number) {}
+}
+registerClassName(Scene, 'Scene');
