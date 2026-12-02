@@ -84,6 +84,7 @@ function textDraw(obj: TextField): TextDraw {
   if (obj._font !== '') d.font = obj._font;
   if (obj._multiline) d.multiline = true;
   if (obj._wordWrap) d.wordWrap = true;
+  if (obj._caret) d.caret = true;
   return d;
 }
 
@@ -159,10 +160,10 @@ export class NodeRegistry {
       backend.setGraphics(r.node, gfx._prims.length === 0 ? null : planGraphics(gfx._prims));
     }
     if (obj instanceof TextField) {
-      const key = JSON.stringify([obj.text, obj.textColor, obj.width, obj.height, obj._box, obj._size, obj._align, obj._font, obj._multiline, obj._wordWrap]);
+      const key = JSON.stringify([obj.text, obj.textColor, obj.width, obj.height, obj._box, obj._size, obj._align, obj._font, obj._multiline, obj._wordWrap, obj._caret]);
       if (key !== r.textKey) {
         r.textKey = key;
-        backend.setText(r.node, obj.text === '' ? null : textDraw(obj));
+        backend.setText(r.node, obj.text === '' && !obj._caret ? null : textDraw(obj));
       }
     }
     if (obj instanceof LoadedImage && !r.imagePushed) {

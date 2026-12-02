@@ -1,5 +1,6 @@
 // Pure planning step of the Translate stage (design 3). No node:* imports.
 
+import { replaceEscapedNames } from '../convert/ffdecNames';
 import type { SceneJson } from '../../template/runtime/scene';
 import { symbolClassNames } from '../../template/runtime/scene';
 import { qualifiedFromScriptPath } from '../convert/qualifiedName';
@@ -111,7 +112,10 @@ export function planTranslate(
   /** Which classes seed the closure (D-E2). Default: the symbols, then the names their code holds. */
   seedRule: SeedRule = 'symbols-and-names',
 ): TranslateArtifact {
-  const sorted = [...sources].sort((a, b) => compareCodeUnits(a.className, b.className));
+  // Names FFDec escaped (`§class§`, `§[U§`) become identifiers first, the same in every file (ffdecNames.ts).
+  const sorted = [...sources]
+    .map((s) => ({ ...s, source: replaceEscapedNames(s.source) }))
+    .sort((a, b) => compareCodeUnits(a.className, b.className));
   const siblingClasses: ReadonlySet<string> = new Set(sorted.map((s) => s.className));
 
   // First pass: scan every source and build the member tables once (design 18.6).
@@ -121,7 +125,7 @@ export function planTranslate(
   );
 
   const translated = new Map<string, TranslatedClass>();
-  const translateOne = (s: ScriptSource, cuts?: ReadonlySet<string>): TranslatedClass => {
+  const translateOne = (s: ScriptSource, cuts?: ReadonlySet<string>, selfRegister = false): TranslatedClass => {
     const dot = s.className.lastIndexOf('.');
     const pathPackage = dot < 0 ? '' : s.className.slice(0, dot);
     const simple = s.className.slice(dot + 1);
@@ -133,6 +137,7 @@ export function planTranslate(
       childNames: childNamesByClass?.get(s.className),
       syntaxCheck,
       ...(cuts !== undefined ? { cuts } : {}),
+      ...(selfRegister ? { selfRegister } : {}),
     });
     const info = r.classes.find((c) => c.name === simple) ?? r.classes[0];
     const diagnostics = r.diagnostics;
@@ -207,7 +212,12 @@ export function planTranslate(
   const cutsOf = new Map<string, Set<string>>();
   for (const c of hazards.cuts) cutsOf.set(c.from, (cutsOf.get(c.from) ?? new Set<string>()).add(c.to));
   const sourceOf = new Map(sorted.map((s) => [s.className, s]));
-  for (const [name, cuts] of cutsOf) translated.set(name, translateOne(sourceOf.get(name) as ScriptSource, cuts));
+  // A cut target registers itself when its module is evaluated, so the cut reads work during module evaluation too.
+  const cutTargets = new Set(hazards.cuts.map((c) => c.to));
+  for (const name of [...new Set([...cutsOf.keys(), ...cutTargets])].sort(compareCodeUnits)) {
+    if (!sourceOf.has(name)) continue;
+    translated.set(name, translateOne(sourceOf.get(name) as ScriptSource, cutsOf.get(name), cutTargets.has(name)));
+  }
 
   return {
     importCycles: hazards.problems,

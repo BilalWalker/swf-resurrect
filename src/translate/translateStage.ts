@@ -5,7 +5,8 @@ import { join, relative } from 'node:path';
 import type { ConvertedArtifact } from '../convert/writeConverted';
 import type { UnpackResult } from '../unpack/unpack';
 import { ScriptsDirError } from './errors';
-import { keyScriptPaths, planTranslate } from './planTranslate';
+import { childNamesByClass, keyScriptPaths, planTranslate } from './planTranslate';
+import { renameEscapedInScene } from './escapedScene';
 import type { ScriptSource, SeedRule, TranslateArtifact } from './planTranslate';
 import { tsSyntaxCheck } from './tsSyntaxCheck';
 
@@ -45,6 +46,10 @@ export async function translateStage(
   const sources: ScriptSource[] = [];
   for (const k of keyed) {
     sources.push({ className: k.qualified, source: await readFile(rels.get(k.path) as string, 'utf8') });
+  }
+  // Classes and instances whose names FFDec escaped get the identifiers the translated code uses for them.
+  if (renameEscapedInScene(artifact.scene, [...rels.keys()], sources.map((s) => s.source))) {
+    childNames = childNamesByClass(artifact.scene);
   }
   if (skipped.length > 0) {
     console.warn(`translate: skipped ${skipped.length} script(s) with no valid class name: ${skipped.join(', ')}`);

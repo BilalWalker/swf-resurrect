@@ -9,8 +9,9 @@ import type { Avm1Engine, Avm1Record } from './engine';
 import { scopeInfo } from './scope';
 import type { Avm1Object } from './types';
 import { buildColorTransform, buildMatrix, buildPoint, buildRectangle } from './geom';
-import { setPropFlags } from './propFlags';
+import { hideOnHostPrototype, isHostPrototype, setPropFlags } from './propFlags';
 import { unwatchProperty, watchProperty } from './watch';
+import { buildSharedObject } from './sharedObject';
 import { buildXml } from './xml';
 
 export interface GlobalState {
@@ -233,6 +234,7 @@ function installObjectExtras(): void {
       get: getter as () => unknown,
       set: typeof setter === 'function' ? (setter as (v: unknown) => void) : () => undefined,
     });
+    if (isHostPrototype(this)) hideOnHostPrototype(this, key);
     return true;
   });
   // isPropertyEnumerable: an own property that for..in visits (as_set_prop_flags).
@@ -697,10 +699,12 @@ export function buildGlobals(e: Avm1Engine): { global: Avm1Object; state: Global
 
   // ---- not implemented: every use is reported by name ----
   for (const name of [
-    'XMLSocket', 'LoadVars', 'SharedObject', 'LocalConnection', 'NetConnection', 'NetStream',
+    'XMLSocket', 'LoadVars', 'LocalConnection', 'NetConnection', 'NetStream',
     'Video', 'Camera', 'Microphone', 'TextField', 'TextFormat', 'TextSnapshot', 'ContextMenu', 'ContextMenuItem', 'PrintJob',
     'MovieClipLoader', 'CustomActions', 'ExternalInterface',
   ]) def(name, stubClass(name));
+  // SharedObject.getLocal: local saves in localStorage (sharedObject.ts).
+  def('SharedObject', buildSharedObject());
 
   // Error: `message` (default "Error"), `name` "Error", toString gives the message (documented).
   const ErrorCtor = function (this: Avm1Object, message?: unknown): void {
