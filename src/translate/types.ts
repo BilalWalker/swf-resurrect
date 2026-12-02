@@ -29,6 +29,12 @@ export interface TranslateOptions {
   childNames?: ReadonlySet<string>;
   /** Qualified_Names of imports the file reads through `getDefinitionByName` (import-cycle cut, Requirement 37.3). */
   cuts?: ReadonlySet<string>;
+  /**
+   * The class is the target of a cut: its module registers it with `registerDefinitions` as soon as it is defined, so
+   * a cut read works while modules are still being evaluated (a static initialiser that builds an instance whose
+   * field initialiser reads the class through the registry). Requirement 37.3.
+   */
+  selfRegister?: boolean;
   /** Injected parser (decision D4). */
   syntaxCheck: SyntaxCheck;
 }

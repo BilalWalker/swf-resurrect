@@ -2,7 +2,9 @@
 // no Math.random, no localeCompare.
 //
 // A class C that extends a translated base S is a hazard when S reaches C through value imports: whichever
-// module the page enters first, a module in the cycle can run `class C extends S` before S is defined.
+// module the page enters first, a module in the cycle can run `class C extends S` before S is defined. The same holds
+// for a class S that C uses while its module is evaluated (a static initialiser or top-level code, an import that is
+// not cuttable): `static zero = new S()` in C throws when the page entered S first and S's imports reach C.
 // The cut is an import whose every use is inside a method body or an instance field initialiser, so the
 // use can be read through `getDefinitionByName` at run time and the import removed.
 
@@ -83,9 +85,18 @@ export function findImportCuts(input: HazardInput): HazardResult {
     return { fwd, rev };
   };
 
-  for (const c of [...input.bases.keys()].sort(cmp)) {
-    const s = input.bases.get(c) as string;
-    if (s === c) continue;
+  // Each class C with each class S it needs defined when its module is evaluated: its base, then every class its
+  // static initialisers or top-level code use (the imports that are not cuttable).
+  const needs = new Map<string, Set<string>>();
+  const need = (c: string, s: string): void => {
+    if (c !== s) needs.set(c, (needs.get(c) ?? new Set<string>()).add(s));
+  };
+  for (const [c, s] of input.bases) need(c, s);
+  for (const e of input.edges) if (!e.cuttable) need(e.from, e.to);
+  const pairs: Array<[string, string]> = [];
+  for (const c of [...needs.keys()].sort(cmp)) for (const s of [...(needs.get(c) as Set<string>)].sort(cmp)) pairs.push([c, s]);
+
+  for (const [c, s] of pairs) {
     for (let guard = 0; guard <= cuttable.size; guard++) {
       const { fwd, rev } = graphs();
       const fromS = distances(s, fwd);

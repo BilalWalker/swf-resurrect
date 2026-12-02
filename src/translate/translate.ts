@@ -351,6 +351,8 @@ export function translateCore(source: string, options: TranslateOptions): Transl
   const shimUsed = [...refs.bare.keys()].filter(
     (n) => !refs.declared.has(n) && options.shimNames.has(n) && !plan.bindingOfBare.has(n),
   );
+  const selfRegister = options.selfRegister === true && options.shimNames.has('registerDefinitions') && !refs.declared.has('registerDefinitions');
+  if (selfRegister && !shimUsed.includes('registerDefinitions')) shimUsed.push('registerDefinitions');
   // A translated interface file names the token factory and the token type (design 21.5).
   if (findInterfaces(nodes).length > 0) {
     for (const n of ['AS3InterfaceToken', 'defineInterface']) if (!shimUsed.includes(n)) shimUsed.push(n);
@@ -453,8 +455,14 @@ export function translateCore(source: string, options: TranslateOptions): Transl
       : [...out.diagnostics, ...plan.diagnostics].sort(
           (a, b) => a.line - b.line || cmp(a.kind, b.kind) || cmp(a.message, b.message),
         );
+  // A cut target registers itself right after its module defines it (see TranslateOptions.selfRegister).
+  const selfClass = selfRegister ? classes.find((c) => c.name === selfSimple) : undefined;
+  const text =
+    selfClass === undefined
+      ? out.text
+      : `${out.text}${out.text.endsWith('\n') ? '' : '\n'}registerDefinitions({ ${JSON.stringify(options.selfQualified)}: ${selfSimple} });\n`;
   return {
-    text: out.text,
+    text,
     diagnostics,
     spans: out.spans,
     classes,

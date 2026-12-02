@@ -35,7 +35,10 @@ const graphArb: fc.Arbitrary<Graph> = fc
     return { n, bases, edges };
   });
 
-/** ES module evaluation: imports first (depth first, in order), then the body; `extends` needs an evaluated base. */
+/**
+ * ES module evaluation: imports first (depth first, in order), then the body; `extends` needs an evaluated base, and
+ * so does every class the body uses at once (an import that is not cuttable: a static initialiser or top-level code).
+ */
 function loadsWithoutError(g: Graph, removed: ReadonlySet<string>, entryOrder: number[]): boolean {
   const imports = new Map<string, string[]>();
   for (const e of g.edges) {
@@ -49,6 +52,7 @@ function loadsWithoutError(g: Graph, removed: ReadonlySet<string>, entryOrder: n
     for (const dep of imports.get(m) ?? []) if (!visit(dep)) return false;
     const base = g.bases.get(m);
     if (base !== undefined && state.get(base) !== 'done') return false;
+    for (const e of g.edges) if (e.from === m && !e.cuttable && e.to !== m && state.get(e.to) !== 'done') return false;
     state.set(m, 'done');
     return true;
   };

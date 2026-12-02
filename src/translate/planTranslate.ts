@@ -121,7 +121,7 @@ export function planTranslate(
   );
 
   const translated = new Map<string, TranslatedClass>();
-  const translateOne = (s: ScriptSource, cuts?: ReadonlySet<string>): TranslatedClass => {
+  const translateOne = (s: ScriptSource, cuts?: ReadonlySet<string>, selfRegister = false): TranslatedClass => {
     const dot = s.className.lastIndexOf('.');
     const pathPackage = dot < 0 ? '' : s.className.slice(0, dot);
     const simple = s.className.slice(dot + 1);
@@ -133,6 +133,7 @@ export function planTranslate(
       childNames: childNamesByClass?.get(s.className),
       syntaxCheck,
       ...(cuts !== undefined ? { cuts } : {}),
+      ...(selfRegister ? { selfRegister } : {}),
     });
     const info = r.classes.find((c) => c.name === simple) ?? r.classes[0];
     const diagnostics = r.diagnostics;
@@ -207,7 +208,12 @@ export function planTranslate(
   const cutsOf = new Map<string, Set<string>>();
   for (const c of hazards.cuts) cutsOf.set(c.from, (cutsOf.get(c.from) ?? new Set<string>()).add(c.to));
   const sourceOf = new Map(sorted.map((s) => [s.className, s]));
-  for (const [name, cuts] of cutsOf) translated.set(name, translateOne(sourceOf.get(name) as ScriptSource, cuts));
+  // A cut target registers itself when its module is evaluated, so the cut reads work during module evaluation too.
+  const cutTargets = new Set(hazards.cuts.map((c) => c.to));
+  for (const name of [...new Set([...cutsOf.keys(), ...cutTargets])].sort(compareCodeUnits)) {
+    if (!sourceOf.has(name)) continue;
+    translated.set(name, translateOne(sourceOf.get(name) as ScriptSource, cutsOf.get(name), cutTargets.has(name)));
+  }
 
   return {
     importCycles: hazards.problems,
