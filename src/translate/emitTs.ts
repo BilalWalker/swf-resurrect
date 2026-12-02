@@ -628,6 +628,13 @@ class Emitter {
   }
 
   private fieldNode(n: FieldNode, d: number): void {
+    if (this.curClass === null) {
+      // A package-level constant or variable: a module export of the same name.
+      const kw = n.decl.isConst ? 'const' : 'let';
+      this.push(d, `export ${kw} ${n.decl.declarators.map((x) => this.declaratorText(x, 'local')).join(', ')};`);
+      this.span(n.startLine, n.endLine, 'translated');
+      return;
+    }
     const mods = this.modifiers(n.modifiers, n.decl.isConst);
     const isStatic = n.modifiers.indexOf('static') >= 0;
     const savedMember = this.member;
@@ -718,7 +725,9 @@ class Emitter {
         : this.type(n.returnType, n.startLine, n.kind === 'accessor' ? 'accessor' : 'return');
       const name = isCtor ? 'constructor' : (n.kind === 'accessor' ? n.accessor + ' ' : '') + (isCtor || n.modifiers.indexOf('static') >= 0 ? n.name : this.emitName(false, n.name));
       this.blankBefore();
-      this.push(d, `${this.modifiers(n.modifiers, false)}${name}(${params})${ret === '' ? '' : ': ' + ret} {`);
+      // A package-level function: a module export of the same name.
+      const head = this.curClass === null && n.kind === 'method' ? `export function ${n.name}` : `${this.modifiers(n.modifiers, false)}${name}`;
+      this.push(d, `${head}(${params})${ret === '' ? '' : ': ' + ret} {`);
       this.span(n.startLine, n.body.openLine, 'translated');
       if (plan !== null) this.bodyItems(plan, d + 1);
       else this.nodeList(n.body.nodes, d + 1, cls);

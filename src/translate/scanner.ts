@@ -519,6 +519,9 @@ class Scanner {
     const modifiers = this.takeModifiers();
     if (this.isId(this.peek(), 'class')) return this.classNode(startP, modifiers);
     if (this.isId(this.peek(), 'interface') && this.peek(1)?.kind === 'id') return this.interfaceNode(startP, modifiers);
+    // A package-level constant, variable or function (`package a { public const x:T = ...; }`), read as a member is.
+    if (level === 'package' && (this.isId(this.peek(), 'var') || this.isId(this.peek(), 'const'))) return this.fieldNode(startP, modifiers);
+    if (level === 'package' && this.isId(this.peek(), 'function') && this.peek(1)?.kind === 'id') return this.functionNode(startP, modifiers);
     throw new Bail(this.describe(startP));
   }
 
