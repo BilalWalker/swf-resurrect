@@ -305,6 +305,13 @@ describe('AS2 classes (scope item e)', () => {
     expect(c).toContain('$p.addProperty?.("Listener", rt.fn(self, s, function (this: any) {}), $p.__set__Listener);');
   });
 
+  it('super.m() in a class without extends looks m up on Object.prototype instead of refusing the class', () => {
+    const src = 'class Lone\n{\n   function Lone()\n   {\n   }\n   function tick()\n   {\n      super.doEnterFrame();\n      trace("tick");\n   }\n}\n';
+    const c = ok(translateAvm1Unit(cls('Lone', src), { swfVersion: 8 }));
+    expect(c).toContain('s.Object?.prototype?.doEnterFrame?.call(this);');
+    expect(run([cls('Lone', src), unit('var l = new Lone();\nl.tick();\n')])).toEqual(['tick']);
+  });
+
   it('refuses a class file whose class is not the exported one', () => {
     expect(translateAvm1Unit(cls('Other', SUPER), { swfVersion: 8 })).toEqual({
       ok: false, problems: [{ construct: 'class-name', line: 1, text: 'the file defines Super, expected Other' }],

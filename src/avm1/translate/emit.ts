@@ -505,6 +505,11 @@ export class Emitter {
       return `$sup?.call(this${args.length > 0 ? `, ${this.args(ctx, args)}` : ''})`;
     }
     if (callee.type === 'Member' && callee.object.type === 'Super') {
+      // A class without `extends` has Object as its superclass in AS2: super.m() looks m up on Object.prototype (a
+      // method the class does not inherit gives undefined, as in Flash) instead of refusing the class.
+      if (ctx.cls !== null && !ctx.cls.hasSuper && !ctx.isStaticMethod && ctx.inFunction) {
+        return `${this.prop('s.Object?.prototype', callee.prop, true)}?.call(this${args.length > 0 ? `, ${this.args(ctx, args)}` : ''})`;
+      }
       if (ctx.cls === null || !ctx.cls.hasSuper || ctx.isStaticMethod || !ctx.inFunction) {
         this.problem('super-call', line, `super.${callee.prop}(...) outside an instance method of a class that extends another`);
         return 'undefined';
