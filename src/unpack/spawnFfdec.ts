@@ -17,17 +17,25 @@ export interface SpawnOutput {
   stderr: string;
 }
 
+/**
+ * JVM options of every FFDec run. FFDec decompiles nested code recursively; a deeply nested ActionScript 1/2
+ * function overflowed the default thread stack (java.lang.StackOverflowError), and whether it did depended on the
+ * run, so the same file was sometimes refused as damaged. 64 MiB is reserved address space per thread, committed only
+ * as it is used; with it the file that showed this decompiles with no overflow.
+ */
+export const FFDEC_JVM_OPTIONS: readonly string[] = ['-Xss64m'];
+
 /** Runs one FFDec invocation. Injectable so error paths can be tested without Java. */
 export type FfdecSpawner = (req: SpawnRequest) => Promise<SpawnOutput>;
 
 /**
- * Spawns `java -jar <jar> ...args` without a shell. Output is ANSI-stripped.
+ * Spawns `java -Xss64m -jar <jar> ...args` (FFDEC_JVM_OPTIONS) without a shell. Output is ANSI-stripped.
  * @throws JavaNotFoundError on ENOENT, FfdecTimeoutError after timeoutMs (child is killed),
  *         FfdecExitError on a non-zero exit code.
  */
 export const spawnFfdec: FfdecSpawner = (req) =>
   new Promise<SpawnOutput>((resolve, reject) => {
-    const child = spawn(req.javaCommand, ['-jar', req.jarPath, ...req.args], { shell: false });
+    const child = spawn(req.javaCommand, [...FFDEC_JVM_OPTIONS, '-jar', req.jarPath, ...req.args], { shell: false });
     track(child);
     let stdout = '';
     let stderr = '';
