@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { GAME_SOURCES, type FetchDeps } from "../../src/samples/fetchedSample";
+import { FETCHED_GAME_SOURCES, FREE_GAME_SOURCES, GAME_SOURCES, candidateUrl, type FetchDeps } from "../../src/samples/fetchedSample";
 import { fetchGames } from "../../scripts/fetch-games";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -21,6 +21,24 @@ describe("GAME_SOURCES", () => {
       expect(s.targetPath).toBe(`.work/samples/${s.name}/test.swf`);
     });
   }
+});
+
+describe("FREE_GAME_SOURCES", () => {
+  for (const s of FREE_GAME_SOURCES) {
+    it(`${s.name} matches samples/${s.name}/PROVENANCE.md, with an allow-listed licence and no committed SWF`, () => {
+      const text = readFileSync(join(root, "samples", s.name, "PROVENANCE.md"), "utf8");
+      expect(text).toContain(s.sha256);
+      expect(text).toContain(s.url ?? candidateUrl(s.repo, s.commit, s.repoPath));
+      expect(text).toMatch(/\|\s*Licence\s*\|\s*MIT\s*\|/);
+      expect(s.targetPath).toBe(`.work/samples/${s.name}/test.swf`);
+      expect(existsSync(join(root, "samples", s.name, "test.swf"))).toBe(false);
+    });
+  }
+  it("fetch:games covers both lists, each name once", () => {
+    const names = FETCHED_GAME_SOURCES.map((s) => s.name);
+    expect(names).toEqual([...FREE_GAME_SOURCES, ...GAME_SOURCES].map((s) => s.name));
+    expect(new Set(names).size).toBe(names.length);
+  });
 });
 
 describe("fetchGames", () => {
@@ -40,10 +58,10 @@ describe("fetchGames", () => {
     };
     const r = await fetchGames(deps);
     expect(r.ok).toEqual([]);
-    expect(r.skipped).toEqual(GAME_SOURCES.map((s) => s.name));
-    for (const s of GAME_SOURCES) {
+    expect(r.skipped).toEqual(FETCHED_GAME_SOURCES.map((s) => s.name));
+    for (const s of FETCHED_GAME_SOURCES) {
       expect(err).toContain(`warning: sample ${s.name} skipped (download-failed)`);
     }
-    expect(out.at(-1)).toBe(`fetch:games: 0 ready, ${GAME_SOURCES.length} skipped`);
+    expect(out.at(-1)).toBe(`fetch:games: 0 ready, ${FETCHED_GAME_SOURCES.length} skipped`);
   });
 });

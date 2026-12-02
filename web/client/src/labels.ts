@@ -74,7 +74,7 @@ export function uploadLimits(maxMb: number, timeoutSeconds: number): string {
 }
 
 /** The samples that are whole games; the yard lists them first and marks them. */
-export const GAME_SAMPLES: readonly string[] = ['entity_game', 'spacer'];
+export const GAME_SAMPLES: readonly string[] = ['entity_game', 'spacer', 'mofle'];
 
 export function isGameSample(name: string): boolean {
   return GAME_SAMPLES.includes(name);

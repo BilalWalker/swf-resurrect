@@ -196,6 +196,7 @@ const SAMPLE_NOTES: Readonly<Record<string, string>> = {
   entity_game: 'A small game: steer a ship and shoot drifting rocks',
   gradients: 'Two linear colour gradients',
   mask_reapply: 'Two shapes cut out by masks',
+  mofle: 'A small platform game with levels and a timer',
   radial: 'A radial colour gradient',
   slider_component: 'A Flash slider you drag',
   spacer: 'A small top-down shooter game',

@@ -1,14 +1,14 @@
-// Edge: fetches the third-party freeware game samples (GAME_SOURCES) into .work/samples/<name>/test.swf.
+// Edge: fetches the game samples that are not committed (FETCHED_GAME_SOURCES) into .work/samples/<name>/test.swf.
 // Each download is checked against its pinned SHA-256. A failure only skips that sample, with a warning, and the
 // exit code stays 0, so an image build never fails because the Internet Archive is slow or down.
 import { pathToFileURL } from 'node:url';
-import { GAME_SOURCES, fetchSample, type FetchDeps } from '../src/samples/fetchedSample';
+import { FETCHED_GAME_SOURCES, fetchSample, type FetchDeps } from '../src/samples/fetchedSample';
 import { realDeps } from './fetch-static-text';
 
 export async function fetchGames(deps: FetchDeps): Promise<{ ok: string[]; skipped: string[] }> {
   const ok: string[] = [];
   const skipped: string[] = [];
-  for (const source of GAME_SOURCES) {
+  for (const source of FETCHED_GAME_SOURCES) {
     let outcome: string;
     try {
       outcome = await fetchSample(deps, source, {});

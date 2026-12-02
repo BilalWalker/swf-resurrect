@@ -69,7 +69,7 @@ ENV NODE_ENV=production \
 # Unprivileged user (uid 1000, as Hugging Face Spaces expects).
 USER node
 
-# Fetch the third-party freeware game samples (never committed; a failed download only skips that sample).
+# Fetch the game samples that are not committed (a failed download only skips that sample).
 RUN npm run fetch:games
 
 # Convert every bundled sample now, so the image starts with the gallery ready. Fails the build

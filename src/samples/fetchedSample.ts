@@ -74,6 +74,24 @@ export const GAME_SOURCES: ReadonlyArray<FetchSource & { readonly name: string }
   },
 ];
 
+/**
+ * Free-licence games whose SWF still may not be committed because of what it embeds (samples/mofle/PROVENANCE.md:
+ * MIT game, font outlines with no established licence). Fetched like the others.
+ */
+export const FREE_GAME_SOURCES: ReadonlyArray<FetchSource & { readonly name: string }> = [
+  {
+    name: 'mofle',
+    repo: 'sindresorhus/moflegame',
+    commit: 'c1adaf3bab85ae8024c35a89820685d9b53fbee3',
+    repoPath: 'mofle.swf',
+    sha256: 'ea9dfc7c510f2d8810888d3d89c6e1cf44a6a4009c52ece08e9b869c1cce8791',
+    targetPath: '.work/samples/mofle/test.swf',
+  },
+];
+
+/** Every game `npm run fetch:games` downloads: the free-licence ones first. */
+export const FETCHED_GAME_SOURCES: ReadonlyArray<FetchSource & { readonly name: string }> = [...FREE_GAME_SOURCES, ...GAME_SOURCES];
+
 export type Sha256Check = { ok: true } | { ok: false; actual: string; expected: string };
 
 export async function sha256Hex(bytes: Uint8Array): Promise<string> {
