@@ -915,8 +915,11 @@ export class Emitter {
       for (const [key, p] of props) {
         const name = key.slice(key.indexOf(':') + 1);
         const holder = p.isStatic ? '$C' : '$p';
-        const getter = p.get ? this.prop(holder, `__get__${name}`, false) : 'null';
-        const setter = p.set ? this.prop(holder, `__set__${name}`, false) : 'null';
+        // The Flash compiler passes an empty function for a missing getter or setter (read in the bytecode of a real
+        // file: `DefineFunction "" 0 {}`, which FFDec prints as null). A null getter would make addProperty fail.
+        const empty = 'rt.fn(self, s, function (this: any) {})';
+        const getter = p.get ? this.prop(holder, `__get__${name}`, false) : empty;
+        const setter = p.set ? this.prop(holder, `__set__${name}`, false) : empty;
         inner.push(`${holder}.addProperty?.(${JSON.stringify(name)}, ${getter}, ${setter});`);
       }
       inner.push('s.ASSetPropFlags?.($p, null, 1);');

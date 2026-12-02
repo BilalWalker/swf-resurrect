@@ -27,6 +27,8 @@ export interface TextDraw {
   font?: string;
   multiline?: boolean;
   wordWrap?: boolean;
+  /** The field has the typing focus: a caret is drawn after the text. */
+  caret?: boolean;
 }
 /** A decoded image that a Loader loaded (shim Loader.ts `LoadedImage`); `source` is what the page decoded. */
 export interface ImageDraw {

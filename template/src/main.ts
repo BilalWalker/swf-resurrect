@@ -23,6 +23,8 @@ declare global {
       click(x: number, y: number): void;
       /** One pointer event at a stage point: a held button needs `down` and `up` apart. */
       mouse(type: 'move' | 'down' | 'up', x: number, y: number): void;
+      /** Types text into the focused input field (no key events), as the page does for printable keys. */
+      type(text: string): void;
       inspect(): Inspection;
       errors(): Array<{ site: string; message: string }>;
       /** Ids of the Named_Limits raised so far (each once). */
@@ -114,6 +116,16 @@ async function boot(): Promise<void> {
 
   // Keyboard (as3-coverage D4): the listener is on window, not the canvas. Each browser repeat is a further keyDown.
   const onKey = (type: typeof KeyboardEvent.KEY_DOWN | typeof KeyboardEvent.KEY_UP) => (ev: globalThis.KeyboardEvent): void => {
+    // An input field with the typing focus takes the characters and the editing keys; the key event is sent as well.
+    if (type === KeyboardEvent.KEY_DOWN && player.textInput.focused !== null && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
+      if (ev.key === 'Backspace' || ev.key === 'Enter') {
+        ev.preventDefault();
+        player.textInput.key(ev.key);
+      } else if (ev.key.length === 1 || (ev.key.length === 2 && ev.key.codePointAt(0)! > 0xffff)) {
+        ev.preventDefault();
+        player.textInput.type(ev.key);
+      }
+    }
     const code = flashKeyCode(ev);
     if (code === null) return;
     if (preventsDefault(code)) ev.preventDefault();
@@ -151,6 +163,7 @@ async function boot(): Promise<void> {
         else if (type === 'down') player.dispatchMouseDown(x, y);
         else player.dispatchMouseUp(x, y);
       },
+      type: (text: string): void => player.textInput.type(text),
       inspect: (): Inspection => player.inspect(),
       errors: (): Array<{ site: string; message: string }> => errors.slice(),
       namedLimits: (): string[] => {

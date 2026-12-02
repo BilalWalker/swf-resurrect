@@ -1,6 +1,6 @@
 // The `rt` helpers of contract point 3: exact names, AVM1 semantics.
 import type { Avm1Engine } from './engine';
-import { isDontDelete } from './propFlags';
+import { avm1HiddenNames, isDontDelete, isHostPrototype, setOnHostPrototype } from './propFlags';
 import { deleteWatched } from './watch';
 import { keyIn, makeScope, scopeInfo } from './scope';
 import type { Avm1Object, Avm1Runtime, Avm1Scope } from './types';
@@ -100,6 +100,11 @@ export function makeRuntime(e: Avm1Engine): Avm1Runtime {
         Object.setPrototypeOf(target, null);
         return value;
       }
+      // A new property of a JavaScript built-in prototype stays out of the page's for..in (propFlags.ts).
+      if (isHostPrototype(target as object)) {
+        setOnHostPrototype(target as object, String(key), value);
+        return value;
+      }
       // A read-only property (ASSetPropFlags 4) keeps its value without an error.
       Reflect.set(target as object, String(key), value);
       return value;
@@ -135,7 +140,7 @@ export function makeRuntime(e: Avm1Engine): Avm1Runtime {
       // inherited names before the own ones, leaving out the names the object has itself (prototype_enumerate:
       // "d a b e c"). The translator makes literal properties last to first, so a literal reads in written order.
       const enumerate = (o: object, depth: number): string[] => {
-        const own = Object.keys(o).reverse();
+        const own = [...Object.keys(o), ...avm1HiddenNames(o)].reverse();
         const proto = depth < 64 ? (Object.getPrototypeOf(o) as object | null) : null;
         if (proto === null) return own;
         const ownSet = new Set(own);

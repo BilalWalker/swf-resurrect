@@ -45,6 +45,7 @@ import { hitTestAll, resolveHitTarget, type TargetNode } from './hitTest';
 import type { ButtonSymbol, ColorTransform8, DisplayListEntry, SceneJson, SpriteSymbol, TextSymbol } from './scene';
 import { symbolClassNames } from './scene';
 import { ScriptQueue } from './scriptQueue';
+import { isInputField, TextInput } from './textInput';
 import { buildHitView, decomposeMatrix, NodeRegistry, ShapeObject } from './stageTree';
 
 /** A class a symbol can be linked to: a clip class, or a class that extends SimpleButton for a button symbol. */
@@ -80,6 +81,8 @@ export interface PointerOutcome {
 export interface Avm1PlayerHooks {
   /** After each frame step of `update()` (the timelines have advanced, exitFrame has been broadcast). */
   afterFrameStep(): void;
+  /** After the text of an input field was changed by typing (the VARIABLE of the field is written). */
+  textEdited?(field: TextField): void;
   /**
    * After a pointer entry has been dispatched, with its Hit_Target. `under` is every display object with a shape
    * under the pointer, topmost first: an ActionScript 1/2 movie picks the first button (or clip that acts as one)
@@ -309,6 +312,15 @@ export class Player {
   setAvm1Hooks(hooks: Avm1PlayerHooks | null): void {
     this.avm1Hooks = hooks;
   }
+  /** Typing into input text fields: the focused field, characters and editing keys (see textInput.ts). */
+  readonly textInput: TextInput = (() => {
+    const t = new TextInput();
+    t.onEdited = (f) => {
+      this.avm1Hooks?.textEdited?.(f);
+      this.syncAll();
+    };
+    return t;
+  })();
   private avm1Hooks: Avm1PlayerHooks | null = null;
   /** The display objects with a shape under the pointer at the last pointer entry, topmost first (AVM1 hooks only). */
   private under: readonly DisplayObject[] = [];
@@ -336,6 +348,11 @@ export class Player {
   /** Button pressed: records the Pressed_Target and dispatches `mouseDown` at the Hit_Target. */
   dispatchMouseDown(x: number, y: number): void {
     const target = this.pointerEntry(x, y, false, true);
+    // A press over an input field gives it the typing focus; a press anywhere else takes the focus away. In an
+    // ActionScript 1/2 movie a clip that is no button does not take the mouse from a text field below it (Ruffle
+    // mouse_pick_avm1 picks text fields), so the topmost input field under the pointer is taken.
+    const field = isInputField(target) ? target : this.avm1Hooks !== null ? this.under.find(isInputField) : undefined;
+    this.textInput.focus(field ?? null);
     if (!this.buttonDown) {
       this.buttonDown = true;
       this.pressed = target;
