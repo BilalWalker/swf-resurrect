@@ -32,6 +32,8 @@ import type { ParentNode } from './Stage';
 export class DisplayObjectContainer extends InteractiveObject {
   _children: DisplayObject[] = [];
   mouseChildren = true;
+  /** Kept and read back; the tab key does not move the focus. */
+  tabChildren = true;
 
   get numChildren(): number {
     return this._children.length;

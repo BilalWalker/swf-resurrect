@@ -103,6 +103,18 @@ describe('Stage size, mouse event coordinates and stored input properties', () =
     expect(seen).toEqual([20, 5, 120, 45]);
     setPointerPosition(0, 0);
   });
+  it('tabChildren is kept and read back on a container and on the Stage, with stageFocusRect and focus', () => {
+    const s = new Sprite();
+    expect([s.tabChildren, s.mouseChildren]).toEqual([true, true]);
+    s.tabChildren = false;
+    expect(s.tabChildren).toBe(false);
+    const stage = new Stage();
+    expect([stage.tabChildren, stage.stageFocusRect, stage.focus]).toEqual([true, true, null]);
+    stage.tabChildren = false;
+    stage.stageFocusRect = false;
+    stage.focus = s;
+    expect([stage.tabChildren, stage.stageFocusRect, stage.focus]).toEqual([false, false, s]);
+  });
   it('contextMenu, tabEnabled, tabIndex, doubleClickEnabled and focusRect are kept and read back', () => {
     const s = new Sprite();
     expect([s.contextMenu, s.tabEnabled, s.tabIndex, s.doubleClickEnabled, s.focusRect]).toEqual([null, false, -1, false, null]);

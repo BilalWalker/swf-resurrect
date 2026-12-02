@@ -33,6 +33,9 @@ export class Stage extends EventDispatcher {
   set focus(v: InteractiveObject | Stage | null) {
     this._focus = v;
   }
+  /** Kept and read back only: the tab key does not move the focus, and no focus rectangle is drawn. */
+  tabChildren = true;
+  stageFocusRect = true;
   /** The size of the movie in pixels. The Player sets both from Scene_JSON `stage`; 0 with no Player. */
   stageWidth = 0;
   stageHeight = 0;
