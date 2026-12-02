@@ -43,6 +43,25 @@ function tracePath(g: Graphics, cmds: readonly PathCmd[]): void {
   }
 }
 
+/** True when the path draws at least one line or curve; a path of moves and closes only has no area and no outline. */
+export function hasSegment(cmds: readonly PathCmd[]): boolean {
+  return cmds.some((c) => c[0] === 'L' || c[0] === 'Q' || c[0] === 'C');
+}
+
+/**
+ * Looks at the last instruction of `g`, which the caller just added with fill() or stroke(): true when its path gave
+ * PixiJS at least one shape primitive. One that gave none draws nothing and is removed, and the answer is false.
+ */
+function keepIfDrawn(g: Graphics, action: 'fill' | 'stroke'): boolean {
+  const list = g.context.instructions as unknown as Array<{ action?: string; data?: { path?: { shapePath?: { shapePrimitives?: unknown[] } } } }>;
+  const last = list[list.length - 1];
+  if (last === undefined || last.action !== action) return false;
+  const primitives = last.data?.path?.shapePath?.shapePrimitives;
+  if (Array.isArray(primitives) && primitives.length > 0) return true;
+  list.pop();
+  return false;
+}
+
 const WRAP_MODE = { pad: 'clamp-to-edge', reflect: 'mirror-repeat', repeat: 'repeat' } as const;
 
 /** '#rrggbb' and an alpha in 0..1 as '#rrggbbaa', which Pixi's Color reads. */
@@ -188,9 +207,18 @@ function drawFill(g: Graphics, path: ShapePath, textures: BitmapTextures): void 
   else if (fill.kind === 'gradient') style = fill.type === 'linear' ? linearGradient(fill) : radialGradient(fill);
   else style = bitmapPattern(fill, textures);
   for (const contour of path.contours) {
+    // An outline without a segment fills nothing, and PixiJS builds no primitive for it: a hole cut into that
+    // throws when the batches are built, on every frame, which blanks the whole stage. Such a contour is passed over.
+    if (!hasSegment(contour.outer)) continue;
     tracePath(g, contour.outer);
     g.fill(style);
+    // The same throw comes from an outline that has segments and still gives PixiJS no primitive (a degenerate
+    // one). Whether the fill just added has one is asked of PixiJS itself. One without is taken out again: it draws
+    // nothing, and left in, a later cut() can reach it (cut also gives the hole to the instruction before the last
+    // when the last already has one) and throw all the same.
+    if (!keepIfDrawn(g, 'fill')) continue;
     for (const hole of contour.holes) {
+      if (!hasSegment(hole)) continue;
       tracePath(g, hole);
       g.cut();
     }
@@ -204,11 +232,12 @@ function drawStroke(g: Graphics, path: ShapePath): void {
     tracePath(g, contour.outer);
     for (const hole of contour.holes) tracePath(g, hole);
     g.stroke({ width: s.width, color: s.color, alpha: s.alpha, cap: s.cap, join: s.join, miterLimit: s.miterLimit });
+    keepIfDrawn(g, 'stroke');
   }
 }
 
 /** Draws every path in order: its fill (outer contours with holes cut), then its stroke. */
-function drawShape(shape: ShapeJson, textures: BitmapTextures): Graphics {
+export function drawShape(shape: ShapeJson, textures: BitmapTextures): Graphics {
   const g = new Graphics();
   shape.paths.forEach((path) => {
     drawFill(g, path, textures);
