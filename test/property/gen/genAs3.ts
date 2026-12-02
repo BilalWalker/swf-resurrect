@@ -69,8 +69,10 @@ interface ProgramPlan {
 const simpleForms: SimpleForm[] = [
   "assign", "trace", "varInt", "varUint", "isOp", "asOp", "parent", "vector", "ternary", "call",
 ];
+// try, try/finally, switch and local functions are translated now (switchTry.test.ts, functionExpr.test.ts); their
+// line forms stay in unsupportedLines for reference but are no longer generated as unsupported statements.
 const unsupportedForms: UnsupportedForm[] = [
-  "try", "tryFinally", "switch", "with", "delete", "nestedFn", "e4x",
+  "with", "delete", "e4x",
 ];
 const compoundForms: CompoundForm[] = ["if", "while", "for", "forEach"];
 

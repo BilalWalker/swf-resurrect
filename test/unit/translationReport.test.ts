@@ -25,8 +25,9 @@ describe('Translation_Report names the commented-out construct, class and line',
   const cases: Array<[string, string]> = [
     ['delete', method('      delete k;')],
     ['flash_proxy', '    flash_proxy override function getProperty(name:*):* { return 1; }'],
-    ['is Array', method('      switch (x)\n      {\n        case 1:\n          var b:Boolean = k is Array;\n      }')],
-    ['Dictionary', method('      try\n      {\n        var d:Dictionary = null;\n      }\n      catch (e:Error)\n      {\n      }')],
+    // switch and try are translated now; `with` is the statement that still holds these words unsupported.
+    ['is Array', method('      with (x)\n      {\n        var b:Boolean = k is Array;\n      }')],
+    ['Dictionary', method('      with (x)\n      {\n        var d:Dictionary = null;\n      }')],
     ['Class', method('      with (x)\n      {\n        var c:Class = k;\n      }')],
   ];
   for (const [word, members] of cases) {
