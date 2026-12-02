@@ -39,8 +39,11 @@ const stages: PipelineStages = {
   translate: translateStage,
   emit,
   gate: (files) => typeCheckProject({ files, repoRoot }),
-  async typeCheck() {
-    throw new Error('the gate runs inside Emit');
+  // The AVM1 branch type-checks in the gate stage (not inside Emit), from the files on disk, as the CLI does.
+  async typeCheck(outputDir: string, files: readonly string[]) {
+    const map = new Map<string, string>();
+    for (const f of files) map.set(f, await readFile(join(outputDir, ...f.split('/')), 'utf8'));
+    return typeCheckProject({ files: map, repoRoot });
   },
   verify: verifyStage,
 };
