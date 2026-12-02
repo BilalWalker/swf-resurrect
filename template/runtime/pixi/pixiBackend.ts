@@ -387,6 +387,9 @@ export class PixiBackend implements RenderBackend {
    */
   setColorOffset(node: NodeHandle, ct: Readonly<ColorTransform8> | null): void {
     const c = node as Container;
+    // A script can still hold a Color of a clip that was removed; its node is destroyed and takes no filter (PixiJS
+    // throws on the effects list it no longer has).
+    if (c.destroyed) return;
     if (ct === null) {
       c.filters = null;
       return;

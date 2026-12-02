@@ -153,3 +153,13 @@ describe('drawShape: outlines that give no geometry', () => {
     expect(list.some((i) => i.data.hole !== undefined)).toBe(true);
   });
 });
+
+describe('setColorOffset on a destroyed node', () => {
+  it('does nothing: a script may still hold a Color of a clip that was removed', () => {
+    const b = new PixiBackend();
+    const node = b.createContainer() as { destroy(): void; destroyed: boolean };
+    node.destroy();
+    expect(node.destroyed).toBe(true);
+    expect(() => b.setColorOffset(node, [1, 1, 1, 1, 10, 0, 0, 0])).not.toThrow();
+  });
+});
