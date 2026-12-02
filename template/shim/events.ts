@@ -125,7 +125,10 @@ interface Registration {
 
 export class EventDispatcher implements IEventDispatcher {
   /** Per type, sorted by descending priority and, inside one priority, by insertion order (Ruffle DispatchList). */
-  private readonly listeners = new Map<string, Registration[]>();
+  private get listeners(): Map<string, Registration[]> {
+    return this.#listeners;
+  }
+  #listeners: Map<string, Registration[]> = new Map<string, Registration[]>();
 
   /**
    * Registers once per (type, listener) at any priority: a listener already present is ignored, as in Ruffle

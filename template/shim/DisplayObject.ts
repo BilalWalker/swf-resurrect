@@ -12,37 +12,139 @@ import { movieLoaderInfo, type MovieLoaderInfo } from './movieInfo';
 import { Transform } from './Transform';
 
 export class DisplayObject extends EventDispatcher {
-  x = 0;
-  y = 0;
-  scaleX = 1;
-  scaleY = 1;
+  get x(): number {
+    return this.#x;
+  }
+  set x(v: number) {
+    this.#x = v;
+  }
+  #x: number = 0;
+  get y(): number {
+    return this.#y;
+  }
+  set y(v: number) {
+    this.#y = v;
+  }
+  #y: number = 0;
+  get scaleX(): number {
+    return this.#scaleX;
+  }
+  set scaleX(v: number) {
+    this.#scaleX = v;
+  }
+  #scaleX: number = 1;
+  get scaleY(): number {
+    return this.#scaleY;
+  }
+  set scaleY(v: number) {
+    this.#scaleY = v;
+  }
+  #scaleY: number = 1;
   /** Degrees. */
-  rotation = 0;
-  visible = true;
-  name = '';
+  get rotation(): number {
+    return this.#rotation;
+  }
+  set rotation(v: number) {
+    this.#rotation = v;
+  }
+  #rotation: number = 0;
+  get visible(): boolean {
+    return this.#visible;
+  }
+  set visible(v: boolean) {
+    this.#visible = v;
+  }
+  #visible: boolean = true;
+  get name(): string {
+    return this.#name;
+  }
+  set name(v: string) {
+    this.#name = v;
+  }
+  #name: string = '';
 
   /** Unscaled content size, set by the runtime from backend bounds. Not part of the AS3 surface. */
-  _intrinsicWidth = 0;
-  _intrinsicHeight = 0;
+  get _intrinsicWidth(): number {
+    return this.#_intrinsicWidth;
+  }
+  set _intrinsicWidth(v: number) {
+    this.#_intrinsicWidth = v;
+  }
+  #_intrinsicWidth: number = 0;
+  get _intrinsicHeight(): number {
+    return this.#_intrinsicHeight;
+  }
+  set _intrinsicHeight(v: number) {
+    this.#_intrinsicHeight = v;
+  }
+  #_intrinsicHeight: number = 0;
   /** Set by the runtime on shape symbols only: the bounds and the parsed Shape_JSON (read by getBounds and pixelsOverlap). */
-  _shapeBounds: Box | null = null;
-  _shapeJson: ShapeJson | null = null;
+  get _shapeBounds(): Box | null {
+    return this.#_shapeBounds;
+  }
+  set _shapeBounds(v: Box | null) {
+    this.#_shapeBounds = v;
+  }
+  #_shapeBounds: Box | null = null;
+  get _shapeJson(): ShapeJson | null {
+    return this.#_shapeJson;
+  }
+  set _shapeJson(v: ShapeJson | null) {
+    this.#_shapeJson = v;
+  }
+  #_shapeJson: ShapeJson | null = null;
   /** Maintained by DisplayObjectContainer only. */
-  _parent: ParentNode | null = null;
+  get _parent(): ParentNode | null {
+    return this.#_parent;
+  }
+  set _parent(v: ParentNode | null) {
+    this.#_parent = v;
+  }
+  #_parent: ParentNode | null = null;
 
   /**
    * While a timeline child is being constructed: the clip it is created for and will be attached to (internal.ts,
    * withFutureParent). `root` and `stage` follow it when there is no parent yet, as they answer in a Flash
    * constructor of a timeline child. Null again once the child is built.
    */
-  _futureParent: ParentNode | null = takeFutureParent() as ParentNode | null;
+  get _futureParent(): ParentNode | null {
+    return this.#_futureParent;
+  }
+  set _futureParent(v: ParentNode | null) {
+    this.#_futureParent = v;
+  }
+  #_futureParent: ParentNode | null = takeFutureParent() as ParentNode | null;
 
   /** Set by the Player on the root clip only. A clip is on the stage when its parent chain ends at such a root. */
-  _isStageRoot = false;
+  get _isStageRoot(): boolean {
+    return this.#_isStageRoot;
+  }
+  set _isStageRoot(v: boolean) {
+    this.#_isStageRoot = v;
+  }
+  #_isStageRoot: boolean = false;
   /** The Graphics of a Sprite or Shape, created on first use of graphics; the runtime reads it. */
-  _gfx: Graphics | null = null;
-  private _alpha = 1;
-  private _filters: object[] = [];
+  get _gfx(): Graphics | null {
+    return this.#_gfx;
+  }
+  set _gfx(v: Graphics | null) {
+    this.#_gfx = v;
+  }
+  #_gfx: Graphics | null = null;
+  private get _alpha(): number {
+    return this.#_alpha;
+  }
+  private set _alpha(v: number) {
+    this.#_alpha = v;
+  }
+  #_alpha: number = 1;
+  private get _filters(): object[] {
+    return this.#_filters;
+  }
+  private set _filters(v: object[]) {
+    this.#_filters = v;
+  }
+  #_filters: object[] = [];
   /** A copy of the stored list (Requirement 16.1, 16.4). Filters are stored, not drawn. */
   get filters(): object[] {
     return this._filters.slice();
@@ -154,7 +256,13 @@ export class DisplayObject extends EventDispatcher {
     }
     return null;
   }
-  private _transform: Transform | null = null;
+  private get _transform(): Transform | null {
+    return this.#_transform;
+  }
+  private set _transform(v: Transform | null) {
+    this.#_transform = v;
+  }
+  #_transform: Transform | null = null;
   /**
    * `transform` (Transform.ts): made on first use and kept. It is the root's transform, with a
    * PerspectiveProjection from the start, when this object is the root clip at that first use.

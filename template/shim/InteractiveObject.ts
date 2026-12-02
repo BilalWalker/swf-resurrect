@@ -8,15 +8,51 @@ import { DisplayObject } from './DisplayObject';
  */
 export class InteractiveObject extends DisplayObject {
   /** False makes the object ignore the pointer: it is not a Hit_Target and the hit propagates to its parent. */
-  mouseEnabled = true;
+  get mouseEnabled(): boolean {
+    return this.#mouseEnabled;
+  }
+  set mouseEnabled(v: boolean) {
+    this.#mouseEnabled = v;
+  }
+  #mouseEnabled: boolean = true;
   /** Kept and read back. The right-click menu is the browser's, so it changes nothing. */
-  contextMenu: object | null = null;
+  get contextMenu(): object | null {
+    return this.#contextMenu;
+  }
+  set contextMenu(v: object | null) {
+    this.#contextMenu = v;
+  }
+  #contextMenu: object | null = null;
   /** Kept and read back; the tab key does not move the focus. */
-  tabEnabled = false;
-  tabIndex = -1;
+  get tabEnabled(): boolean {
+    return this.#tabEnabled;
+  }
+  set tabEnabled(v: boolean) {
+    this.#tabEnabled = v;
+  }
+  #tabEnabled: boolean = false;
+  get tabIndex(): number {
+    return this.#tabIndex;
+  }
+  set tabIndex(v: number) {
+    this.#tabIndex = v;
+  }
+  #tabIndex: number = -1;
   /** Kept and read back; `doubleClick` is not dispatched. */
-  doubleClickEnabled = false;
+  get doubleClickEnabled(): boolean {
+    return this.#doubleClickEnabled;
+  }
+  set doubleClickEnabled(v: boolean) {
+    this.#doubleClickEnabled = v;
+  }
+  #doubleClickEnabled: boolean = false;
   /** Kept and read back; no focus rectangle is drawn. */
-  focusRect: boolean | null = null;
+  get focusRect(): boolean | null {
+    return this.#focusRect;
+  }
+  set focusRect(v: boolean | null) {
+    this.#focusRect = v;
+  }
+  #focusRect: boolean | null = null;
 }
 registerClassName(InteractiveObject, 'InteractiveObject');

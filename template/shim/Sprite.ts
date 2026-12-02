@@ -31,10 +31,28 @@ import {
 import type { ParentNode } from './Stage';
 
 export class DisplayObjectContainer extends InteractiveObject {
-  _children: DisplayObject[] = [];
-  mouseChildren = true;
+  get _children(): DisplayObject[] {
+    return this.#_children;
+  }
+  set _children(v: DisplayObject[]) {
+    this.#_children = v;
+  }
+  #_children: DisplayObject[] = [];
+  get mouseChildren(): boolean {
+    return this.#mouseChildren;
+  }
+  set mouseChildren(v: boolean) {
+    this.#mouseChildren = v;
+  }
+  #mouseChildren: boolean = true;
   /** Kept and read back; the tab key does not move the focus. */
-  tabChildren = true;
+  get tabChildren(): boolean {
+    return this.#tabChildren;
+  }
+  set tabChildren(v: boolean) {
+    this.#tabChildren = v;
+  }
+  #tabChildren: boolean = true;
 
   get numChildren(): number {
     return this._children.length;
@@ -125,23 +143,47 @@ export interface TimelineChild {
  */
 export class Sprite extends DisplayObjectContainer {
   /** Stored only: there is no cursor. */
-  buttonMode = false;
-  useHandCursor = true;
+  get buttonMode(): boolean {
+    return this.#buttonMode;
+  }
+  set buttonMode(v: boolean) {
+    this.#buttonMode = v;
+  }
+  #buttonMode: boolean = false;
+  get useHandCursor(): boolean {
+    return this.#useHandCursor;
+  }
+  set useHandCursor(v: boolean) {
+    this.#useHandCursor = v;
+  }
+  #useHandCursor: boolean = true;
   get graphics(): Graphics {
     return (this._gfx ??= new Graphics());
   }
   /** The context this instance was built from; null for a Sprite made by plain script. */
-  readonly _ctx: ConstructionContext | null;
+  get _ctx(): ConstructionContext | null {
+    return this.#_ctx;
+  }
+  #_ctx: ConstructionContext | null;
   /** False until frame 1 has been built or rendered; later renders announce `added` / `removed`. */
-  _rendered = false;
+  get _rendered(): boolean {
+    return this.#_rendered;
+  }
+  set _rendered(v: boolean) {
+    this.#_rendered = v;
+  }
+  #_rendered: boolean = false;
   /** Children created from the timeline, by depth. Children added by script are not in here. */
-  readonly _timelineChildren = new Map<number, TimelineChild>();
+  get _timelineChildren(): Map<number, TimelineChild> {
+    return this.#_timelineChildren;
+  }
+  #_timelineChildren: Map<number, TimelineChild> = new Map<number, TimelineChild>();
 
   constructor() {
     super();
     // Read once, at construction (the active context is consumed). With none active, the Player's hooks may find
     // the symbol of `new.target` or of its nearest registered ancestor (D39); otherwise this is an empty Sprite.
-    this._ctx = takeConstructionContext(new.target);
+    this.#_ctx = takeConstructionContext(new.target);
     const ctx = this._ctx;
     // Default_Instance_Name (Requirement 28.2, D35): taken before the Construction_Bind creates the children, so the
     // numbering is depth-first. The root consumes a number and the Player then names it root1; a named placement takes
@@ -174,7 +216,13 @@ export class Sprite extends DisplayObjectContainer {
    * frame-1 script is queued. The first build queues every clip itself and clears it; later the frame step (phase D)
    * or the goto that created the clip queues it, after the script of the clip that holds it.
    */
-  _frameOnePending = false;
+  get _frameOnePending(): boolean {
+    return this.#_frameOnePending;
+  }
+  set _frameOnePending(v: boolean) {
+    this.#_frameOnePending = v;
+  }
+  #_frameOnePending: boolean = false;
 
   /** Moves a clip one frame on. A Sprite has one frame and never advances. Returns whether the frame changed. */
   _advance(): boolean {

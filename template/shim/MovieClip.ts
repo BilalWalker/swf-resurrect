@@ -19,12 +19,33 @@ export class MovieClip extends Sprite {
   [key: string]: any;
 
   /** Frame scripts keyed by 1-based frame number (addFrameScript converts its 0-based index). */
-  readonly frameScripts = new Map<number, () => void>();
+  get frameScripts(): Map<number, () => void> {
+    return this.#frameScripts;
+  }
+  #frameScripts: Map<number, () => void> = new Map<number, () => void>();
 
-  private frame = 1;
-  private isPlaying = true;
+  private get frame(): number {
+    return this.#frame;
+  }
+  private set frame(v: number) {
+    this.#frame = v;
+  }
+  #frame: number = 1;
+  private get isPlaying(): boolean {
+    return this.#isPlaying;
+  }
+  private set isPlaying(v: boolean) {
+    this.#isPlaying = v;
+  }
+  #isPlaying: boolean = true;
   /** Entries of a backward move whose creation waits for phase C. */
-  private pendingAdds: DisplayListEntry[] = [];
+  private get pendingAdds(): DisplayListEntry[] {
+    return this.#pendingAdds;
+  }
+  private set pendingAdds(v: DisplayListEntry[]) {
+    this.#pendingAdds = v;
+  }
+  #pendingAdds: DisplayListEntry[] = [];
 
   // No constructor: the Sprite constructor consumes the ConstructionContext and builds frame 1 (_ctx, D24).
 
