@@ -33,6 +33,9 @@ export class Stage extends EventDispatcher {
   set focus(v: InteractiveObject | Stage | null) {
     this._focus = v;
   }
+  /** The size of the movie in pixels. The Player sets both from Scene_JSON `stage`; 0 with no Player. */
+  stageWidth = 0;
+  stageHeight = 0;
   /** Frames per second of the movie. The Player sets it from Scene_JSON `stage.frameRate`. */
   frameRate = 0;
   private _scaleMode: string = StageScaleMode.SHOW_ALL;

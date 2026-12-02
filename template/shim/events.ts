@@ -1,6 +1,7 @@
 import { registerBroadcastListener } from '../runtime/broadcast';
 import { listenerSite, messageOf } from '../runtime/errorReport';
 import { namedLimit, reportCaughtError } from './errorSink';
+import { getPointerPosition } from './pointerState';
 import { declareImplements, defineInterface, type AS3InterfaceToken } from './interfaces';
 
 /**
@@ -83,6 +84,16 @@ export class MouseEvent extends Event {
   static readonly ROLL_OUT = 'rollOut';
   /** Lines scrolled by a wheel event; 0 for every other type. The Player does not dispatch the wheel (Named_Limit). */
   delta = 0;
+  /** The pointer in stage coordinates when the event was made (the Player makes it at the pointer's position). */
+  readonly stageX: number = getPointerPosition().x;
+  readonly stageY: number = getPointerPosition().y;
+  /** The pointer in the coordinates of the target, read from the target when asked; the stage value with no target. */
+  get localX(): number {
+    return (this.target as { mouseX?: number } | null)?.mouseX ?? this.stageX;
+  }
+  get localY(): number {
+    return (this.target as { mouseY?: number } | null)?.mouseY ?? this.stageY;
+  }
 }
 
 /** Key events bubble by default, as in Flash (Requirement 4.1). `keyCode` is a Flash key code (see `Keyboard`). */

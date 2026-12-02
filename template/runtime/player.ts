@@ -212,6 +212,8 @@ export class Player {
         constructFrameOne: (mc) => this.constructFrameOne(mc),
       };
       this.stage.frameRate = options.scene.stage.frameRate;
+      this.stage.stageWidth = options.scene.stage.width;
+      this.stage.stageHeight = options.scene.stage.height;
       this.lastNow = this.clock.now();
       setTimeSource(() => this.clock.now());
       bindTimerClock(() => this.clock.now());

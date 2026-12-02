@@ -13,6 +13,9 @@ export type GfxPrim =
   | { k: 'moveTo'; x: number; y: number }
   | { k: 'lineTo'; x: number; y: number };
 
+/** Straight segments per curve; an ellipse uses six times as many. */
+const CURVE_STEPS = 8;
+
 const num = (v: unknown, fallback = 0): number => (typeof v === 'number' && Number.isFinite(v) ? v : fallback);
 
 /**
@@ -27,6 +30,8 @@ export class Graphics {
   /** A fill is open, and it already has a segment or circle (a further subpath makes Named_Limit `fill-multiple-subpaths`). */
   private _fillOpen = false;
   private _fillHasShape = false;
+  /** Where the last moveTo or lineTo ended: a curve starts there. (0, 0) at first and after clear. */
+  private _pen = { x: 0, y: 0 };
 
   lineStyle(thickness?: number, color = 0, ..._ignored: unknown[]): void {
     // Flash reads alpha, pixelHinting, scaleMode, caps, joints and miterLimit too (Requirement 14.12).
@@ -60,14 +65,74 @@ export class Graphics {
 
   moveTo(x: number, y: number): void {
     this._noteSubpath(false);
+    this._pen = { x: num(x), y: num(y) };
     this._prims.push({ k: 'moveTo', x: num(x), y: num(y) });
     this.version++;
   }
 
   lineTo(x: number, y: number): void {
     if (this._fillOpen) this._fillHasShape = true;
+    this._pen = { x: num(x), y: num(y) };
     this._prims.push({ k: 'lineTo', x: num(x), y: num(y) });
     this.version++;
+  }
+
+  /** The four sides as lines, from (x, y) and back to it. */
+  drawRect(x: number, y: number, width: number, height: number): void {
+    const [l, t, r, b] = [num(x), num(y), num(x) + num(width), num(y) + num(height)];
+    this.moveTo(l, t);
+    this.lineTo(r, t);
+    this.lineTo(r, b);
+    this.lineTo(l, b);
+    this.lineTo(l, t);
+  }
+
+  /** Drawn as drawRect: the corners are not rounded (Named_Limit `drawRoundRect-corners`). */
+  drawRoundRect(x: number, y: number, width: number, height: number, _ellipseWidth = 0, _ellipseHeight = 0): void {
+    namedLimit('drawRoundRect-corners', 'drawRoundRect: the corners are drawn square');
+    this.drawRect(x, y, width, height);
+  }
+
+  /** The ellipse inside the box. A circle is drawn as one; another ellipse as 48 straight segments. */
+  drawEllipse(x: number, y: number, width: number, height: number): void {
+    const rx = num(width) / 2;
+    const ry = num(height) / 2;
+    const cx = num(x) + rx;
+    const cy = num(y) + ry;
+    if (rx === ry) {
+      this.drawCircle(cx, cy, rx);
+      return;
+    }
+    this.moveTo(cx + rx, cy);
+    for (let i = 1; i <= CURVE_STEPS * 6; i++) {
+      const a = (i / (CURVE_STEPS * 6)) * Math.PI * 2;
+      this.lineTo(cx + rx * Math.cos(a), cy + ry * Math.sin(a));
+    }
+  }
+
+  /** A quadratic curve from the pen to the anchor, drawn as 8 straight segments. */
+  curveTo(controlX: number, controlY: number, anchorX: number, anchorY: number): void {
+    const { x: x0, y: y0 } = this._pen;
+    const [cx, cy, ax, ay] = [num(controlX), num(controlY), num(anchorX), num(anchorY)];
+    for (let i = 1; i <= CURVE_STEPS; i++) {
+      const t = i / CURVE_STEPS;
+      const u = 1 - t;
+      this.lineTo(u * u * x0 + 2 * u * t * cx + t * t * ax, u * u * y0 + 2 * u * t * cy + t * t * ay);
+    }
+  }
+
+  /** A cubic curve from the pen to the anchor, drawn as 8 straight segments. */
+  cubicCurveTo(controlX1: number, controlY1: number, controlX2: number, controlY2: number, anchorX: number, anchorY: number): void {
+    const { x: x0, y: y0 } = this._pen;
+    const [x1, y1, x2, y2, x3, y3] = [num(controlX1), num(controlY1), num(controlX2), num(controlY2), num(anchorX), num(anchorY)];
+    for (let i = 1; i <= CURVE_STEPS; i++) {
+      const t = i / CURVE_STEPS;
+      const u = 1 - t;
+      this.lineTo(
+        u * u * u * x0 + 3 * u * u * t * x1 + 3 * u * t * t * x2 + t * t * t * x3,
+        u * u * u * y0 + 3 * u * u * t * y1 + 3 * u * t * t * y2 + t * t * t * y3,
+      );
+    }
   }
 
   /** A moveTo or circle inside a fill that already has a shape starts another subpath: drawn separately, no hole cut. */
@@ -97,6 +162,7 @@ export class Graphics {
   clear(): void {
     this._fillOpen = false;
     this._fillHasShape = false;
+    this._pen = { x: 0, y: 0 };
     this._prims = [];
     this.version++;
   }

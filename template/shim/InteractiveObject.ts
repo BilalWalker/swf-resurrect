@@ -9,5 +9,14 @@ import { DisplayObject } from './DisplayObject';
 export class InteractiveObject extends DisplayObject {
   /** False makes the object ignore the pointer: it is not a Hit_Target and the hit propagates to its parent. */
   mouseEnabled = true;
+  /** Kept and read back. The right-click menu is the browser's, so it changes nothing. */
+  contextMenu: object | null = null;
+  /** Kept and read back; the tab key does not move the focus. */
+  tabEnabled = false;
+  tabIndex = -1;
+  /** Kept and read back; `doubleClick` is not dispatched. */
+  doubleClickEnabled = false;
+  /** Kept and read back; no focus rectangle is drawn. */
+  focusRect: boolean | null = null;
 }
 registerClassName(InteractiveObject, 'InteractiveObject');
