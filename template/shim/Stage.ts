@@ -5,6 +5,7 @@ import { ArgumentError, IllegalOperationError } from './errors';
 import { EventDispatcher } from './events';
 import { classNameOf, registerClassName } from './classNames';
 import { namedLimit } from './errorSink';
+import { movieLoaderInfo, type MovieLoaderInfo } from './movieInfo';
 import { getPointerPosition } from './pointerState';
 import type { SimpleButton } from './SimpleButton';
 import type { DisplayObjectContainer } from './Sprite';
@@ -32,6 +33,10 @@ export class Stage extends EventDispatcher {
   }
   set focus(v: InteractiveObject | Stage | null) {
     this._focus = v;
+  }
+  /** `stage.loaderInfo`: the one of the movie, as for every display object (movieInfo.ts). */
+  get loaderInfo(): MovieLoaderInfo {
+    return movieLoaderInfo;
   }
   /** Kept and read back only: the tab key does not move the focus, and no focus rectangle is drawn. */
   tabChildren = true;

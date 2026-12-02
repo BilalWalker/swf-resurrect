@@ -39,6 +39,12 @@ describe('root and loaderInfo of a display object', () => {
     // The pattern of a timeline preloader: this.root.loaderInfo.bytesLoaded against bytesTotal.
     expect(child.root?.loaderInfo.bytesLoaded === child.root?.loaderInfo.bytesTotal).toBe(true);
   });
+  it('stage.loaderInfo is the same object, so stage.loaderInfo.url answers', () => {
+    const { root } = tree();
+    expect(root.stage).not.toBeNull();
+    expect(root.stage!.loaderInfo).toBe(root.loaderInfo);
+    expect(root.stage!.loaderInfo.url.split('/')[2]).toBe('');
+  });
   it('loaderInfo.url is a local file URL, so the host part that a site lock reads is the empty string', () => {
     const { root } = tree();
     takeNamedLimits();
