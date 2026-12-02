@@ -122,6 +122,7 @@ export function makeRuntime(e: Avm1Engine): Avm1Runtime {
     },
     typeOf: (x) => v.typeOf(x),
     instanceOf,
+    cast: (c, value) => (instanceOf(value, c) ? value : null),
     construct(ctor, args) {
       if (typeof ctor !== 'function') return undefined;
       if (isAvm1Function(ctor)) {

@@ -9,6 +9,11 @@ import { Avm1ParseError, parseClassFile, parseEventScript, parseProgram } from '
 
 export interface Avm1TranslateOptions {
   swfVersion: number;
+  /**
+   * The AS2 classes of the file, by full name (`a.b.C`). FFDec prints a cast (CastOp) as a call, `C(value)`; a call
+   * with one argument whose callee is exactly one of these names is translated as the cast.
+   */
+  classNames?: ReadonlySet<string>;
 }
 
 function byLine(a: Avm1Problem, b: Avm1Problem): number {
@@ -51,7 +56,7 @@ export function translateAvm1Unit(unit: Avm1ScriptUnit, opts: Avm1TranslateOptio
     const line = unit.source.slice(0, placeholder.index).split('\n').length;
     return { ok: false, problems: [{ construct: 'ffdec-not-decompiled', line, text: `FFDec could not decompile this script (${placeholder[1]})` }] };
   }
-  const em = new Emitter();
+  const em = new Emitter(opts.classNames);
   let lines: string[];
   try {
     if (unit.kind === 'class') {

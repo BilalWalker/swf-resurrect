@@ -15,5 +15,6 @@ export interface Avm1Translation {
 
 export async function avm1TranslateStage(workDir: string, structureDumpPath: string, opts: { swfVersion: number }): Promise<Avm1Translation> {
   const { units, exports } = await readAvm1Model(workDir, structureDumpPath);
-  return { units, results: units.map((u) => translateAvm1Unit(u, opts)), exports };
+  const classNames = new Set(units.flatMap((u) => (u.kind === 'class' && u.className !== null ? [u.className] : [])));
+  return { units, results: units.map((u) => translateAvm1Unit(u, { ...opts, classNames })), exports };
 }

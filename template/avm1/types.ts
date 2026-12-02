@@ -56,6 +56,8 @@ export interface Avm1Runtime {
   typeOf(v: unknown): string;
   /** AVM1 `instanceof`, with the interfaces of `rt.implements`. */
   instanceOf(v: unknown, c: unknown): boolean;
+  /** AS2 cast `Type(value)` (CastOp): the value when it is an instance of the class (or implements it), else null. */
+  cast(c: unknown, v: unknown): unknown;
   /** AVM1 `new`. */
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   construct(ctor: unknown, args: unknown[]): any;

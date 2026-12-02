@@ -29,13 +29,13 @@ function code(source: string, kind: Avm1ScriptUnit['kind'] = 'frame', swfVersion
 }
 
 /** Runs units in order on one clip with the stand-in runtime and returns the trace lines. */
-function run(units: Avm1ScriptUnit[], clip: Avm1Object = {}): string[] {
+function run(units: Avm1ScriptUnit[], clip: Avm1Object = {}, classNames?: ReadonlySet<string>): string[] {
   const lines: string[] = [];
   const global: Avm1Object = { trace: (v: unknown) => lines.push(String(v)), Object, Array, Math, ASSetPropFlags: () => undefined };
   const rt = makeRt();
   const s = makeScope(clip, global);
   for (const u of units) {
-    const body = ok(translateAvm1Unit(u, { swfVersion: 8 }));
+    const body = ok(translateAvm1Unit(u, { swfVersion: 8, classNames }));
     const mod = evalTranslated(renderAvm1UnitFile(u, body), { '../../avm1/registry': {} });
     (mod.default as (self: Avm1Object, s: unknown, rt: unknown) => void)(clip, s, rt);
   }
@@ -310,6 +310,23 @@ describe('AS2 classes (scope item e)', () => {
     const c = ok(translateAvm1Unit(cls('Lone', src), { swfVersion: 8 }));
     expect(c).toContain('s.Object?.prototype?.doEnterFrame?.call(this);');
     expect(run([cls('Lone', src), unit('var l = new Lone();\nl.tick();\n')])).toEqual(['tick']);
+  });
+
+  it('a one-argument call of a class of the file is the AS2 cast: the value when it is an instance, else null', () => {
+    const names = new Set(['Lvl', 'a.b.Other']);
+    const LVL = 'class Lvl\n{\n   function Lvl()\n   {\n   }\n}\n';
+    const use = unit('var list = [new Lvl(), 5];\nvar first = Lvl(list.shift());\ntrace(first instanceof Lvl);\ntrace(Lvl(list.shift()));\n');
+    const c = ok(translateAvm1Unit(use, { swfVersion: 8, classNames: names }));
+    expect(c).toContain('rt.cast(s.Lvl, ');
+    expect(ok(translateAvm1Unit(unit('var o = a.b.Other(x);\n'), { swfVersion: 8, classNames: names }))).toContain('rt.cast(s.a?.b?.Other, s.x)');
+    expect(run([cls('Lvl', LVL), use], {}, names)).toEqual(['true', 'null']);
+  });
+
+  it('without the class list, or for a local of that name, or with two arguments, it stays a call', () => {
+    const names = new Set(['Lvl']);
+    expect(ok(translateAvm1Unit(unit('var o = Lvl(x);\n'), { swfVersion: 8 }))).not.toContain('rt.cast');
+    expect(ok(translateAvm1Unit(unit('function f(Lvl)\n{\n   return Lvl(1);\n}\n'), { swfVersion: 8, classNames: names }))).not.toContain('rt.cast');
+    expect(ok(translateAvm1Unit(unit('var o = Lvl(1, 2);\n'), { swfVersion: 8, classNames: names }))).not.toContain('rt.cast');
   });
 
   it('refuses a class file whose class is not the exported one', () => {

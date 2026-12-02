@@ -80,6 +80,19 @@ interface Shared {
 export class Emitter {
   readonly shared: Shared = { problems: [], limits: [], counter: 0 };
 
+  /** `classNames`: the AS2 classes of the file (see Avm1TranslateOptions.classNames). */
+  constructor(private readonly classNames: ReadonlySet<string> = new Set()) {}
+
+  /** The dotted name of a callee made of plain names (`a.b.C`), or null. */
+  private pathOf(e: Expr): string | null {
+    if (e.type === 'Ident') return e.name;
+    if (e.type === 'Member') {
+      const base = this.pathOf(e.object);
+      return base === null ? null : `${base}.${e.prop}`;
+    }
+    return null;
+  }
+
   problem(construct: string, line: number, text: string): void {
     this.shared.problems.push({ construct, line, text });
   }
@@ -503,6 +516,12 @@ export class Emitter {
         return 'undefined';
       }
       return `$sup?.call(this${args.length > 0 ? `, ${this.args(ctx, args)}` : ''})`;
+    }
+    // An AS2 cast prints as a call of the class (FFDec writes CastOp as `C(value)`): the value or null, never a call.
+    const path = args.length === 1 ? this.pathOf(callee) : null;
+    const root = callee.type === 'Ident' ? callee.name : null;
+    if (path !== null && this.classNames.has(path) && (root === null || this.localName(ctx, root) === null)) {
+      return `rt.cast(${this.expr(ctx, callee)}, ${this.expr(ctx, args[0]!)})`;
     }
     if (callee.type === 'Member' && callee.object.type === 'Super') {
       // A class without `extends` has Object as its superclass in AS2: super.m() looks m up on Object.prototype (a

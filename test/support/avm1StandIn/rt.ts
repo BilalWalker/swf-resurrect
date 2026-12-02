@@ -16,6 +16,7 @@ export interface Avm1Runtime {
   del(target: any, key: any): boolean;
   typeOf(v: any): string;
   instanceOf(v: any, c: any): boolean;
+  cast(c: any, v: any): any;
   construct(ctor: any, args: any[]): any;
   keys(v: any): string[];
   withScope(s: Avm1Scope, obj: any): Avm1Scope;
@@ -71,6 +72,9 @@ export function makeRt(): Avm1Runtime {
         if (ctor !== undefined && implementsIface(ctor, c)) return true;
       }
       return false;
+    },
+    cast(c, v) {
+      return this.instanceOf(v, c) ? v : null;
     },
     construct(ctor, args) {
       if (typeof ctor !== 'function') return undefined;
