@@ -177,6 +177,7 @@ export const FLASH_API_TABLE: readonly FlashApiEntry[] = [
       method('send', 'void', null, { params: [['connectionName', 'String'], ['methodName', 'String'], ['...args', '*']] }),
       method('close', 'void', null),
       method('allowDomain', 'void', null, { params: [['...domains', '*']] }),
+      method('allowInsecureDomain', 'void', null, { params: [['...domains', '*']] }),
       getter('domain', 'String', ''),
       field('client', 'Object', null),
     ],

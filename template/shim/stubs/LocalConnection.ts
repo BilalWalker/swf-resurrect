@@ -30,6 +30,11 @@ export class LocalConnection extends EventDispatcher {
     stubCall("LocalConnection.allowDomain", null);
   }
 
+  allowInsecureDomain(...domains: any[]): void {
+    stubNoEvent("LocalConnection", "LocalConnection delivers no message and dispatches no event: a game that waits for one keeps waiting");
+    stubCall("LocalConnection.allowInsecureDomain", null);
+  }
+
   get domain(): string {
     stubNoEvent("LocalConnection", "LocalConnection delivers no message and dispatches no event: a game that waits for one keeps waiting");
     return stubCall("LocalConnection.domain", "");

@@ -171,8 +171,11 @@ describe('generated stubs (task 14.2)', () => {
       c.connect('x');
       c.send('x', 'm', 1);
       c.close();
+      c.allowDomain('*');
+      c.allowInsecureDomain('*', 'localhost');
     }).not.toThrow();
     expect(c.domain).toBe('');
+    expect(ids()).toContain('api-stub:LocalConnection.allowInsecureDomain');
   });
 
   it('SoundTransform starts at volume 1 and pan 0 (AS3 documentation default, not measured) and stores its arguments', () => {
