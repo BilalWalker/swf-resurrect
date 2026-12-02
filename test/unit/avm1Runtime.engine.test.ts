@@ -295,6 +295,24 @@ describe('mouse', () => {
     t.player.dispatchClick(150, 150);
     expect(t.lines).toEqual([]);
   });
+  it('a clip that acts as a button takes the mouse from a button inside it, unless the clip is disabled', () => {
+    // root > c (onPress) > b (a button with on(press)). AVM1 picks from the root down: c wins.
+    const scene = sceneOf(sprite([[entry(1, 2, 'c')]]), { '2': sprite([[entry(1, 3, 'b')]]), '3': button([entry(1, 1)]) });
+    const t = run(scene, [
+      frameUnit('f1', 'root', 1, (self, s, rt) => {
+        rt.set(s.c, 'onPress', rt.fn(self, s, function (this: any) {
+          s.trace('clip');
+        }));
+      }),
+      buttonUnit('bp', 3, ['press'], (self, s) => s.trace('button')),
+    ]);
+    t.player.dispatchClick(5, 5);
+    expect(t.lines).toEqual(['clip']);
+    t.lines.length = 0;
+    t.engine.root.obj['c'].enabled = false;
+    t.player.dispatchClick(5, 5);
+    expect(t.lines).toEqual(['button']);
+  });
   it('a frame with clip actions of its own for a kept child starts a new instance with those actions', () => {
     // The same symbol at the same depth in frames 1 to 3; frame 1 places it with onClipEvent(load), frame 3 places it
     // again with on(press) (a start button at the end of a fade-in). The handler of frame 3 has to answer the click.

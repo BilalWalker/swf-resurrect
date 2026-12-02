@@ -841,16 +841,23 @@ export class Avm1Engine {
 
   // ---- input ----
 
-  /** The AVM1 mouse target for a Hit_Target: the nearest button, or clip with a button handler, up the parent chain. */
+  /**
+   * The AVM1 mouse target for a Hit_Target: the outermost enabled button, or clip with a button handler, up the
+   * parent chain. The pick goes from the root down and stops at the first clip that acts as a button (Ruffle
+   * `mouse_pick_avm1`, read), so a button inside such a clip does not get the mouse: the clip does. A disabled one
+   * is passed over, which lets what is inside it be picked.
+   */
   private mouseTarget(target: PointerTarget): Avm1Record | null {
     if (isStage(target)) return null;
+    let found: Avm1Record | null = null;
     for (let d: DisplayObject | undefined = target as DisplayObject; d !== undefined; d = this.parentDisplay(d)) {
       const rec = this.records.get(d);
       if (rec === undefined || !this.alive(rec)) continue;
-      if (rec.kind === 'button') return (d as SimpleButton).enabled ? rec : null;
-      if (this.hasButtonHandlers(rec)) return rec.obj['enabled'] === false ? null : rec;
+      if (rec.kind === 'button') {
+        if ((d as SimpleButton).enabled) found = rec;
+      } else if (this.hasButtonHandlers(rec) && rec.obj['enabled'] !== false) found = rec;
     }
-    return null;
+    return found;
   }
 
   /**
