@@ -85,8 +85,8 @@ describe('rewrite: expressions', () => {
     expect(out.text).toContain('// AS3:');
   });
 
-  it('maps is/as and refuses primitive right-hand types', () => {
-    const { out } = run(fn('      var a:* = x is Sprite;\n      var b:* = x as Sprite;\n      var c:* = x is int;'));
+  it('maps is/as and refuses instanceof with a primitive right-hand type', () => {
+    const { out } = run(fn('      var a:* = x is Sprite;\n      var b:* = x as Sprite;\n      var c:* = x instanceof int;'));
     expect(out.text).toContain('x instanceof Sprite');
     expect(out.text).toContain('x as Sprite');
     expect(out.diagnostics.filter((d) => d.kind === 'unsupported-construct')).toHaveLength(1);

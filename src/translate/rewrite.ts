@@ -126,6 +126,11 @@ export function createRewriter(nodes: readonly Node[], options: RewriteOptions):
       if (toks.length === 0) return false;
       return new ExprRewriter(slice.source, toks, env, ctx.locals ?? EMPTY_SET, ctx.member ?? null, ctx.localTypes ?? EMPTY_MAP).wholeDictionary();
     },
+    isUntyped(slice: TokenSlice, ctx: RewriteContext): boolean {
+      const toks = sigTokens(slice);
+      if (toks.length === 0) return false;
+      return new ExprRewriter(slice.source, toks, env, ctx.locals ?? EMPTY_SET, ctx.member ?? null, ctx.localTypes ?? EMPTY_MAP).wholeUntyped();
+    },
     expression(slice: TokenSlice, ctx: RewriteContext): RewriteResult {
       const toks = sigTokens(slice);
       if (toks.length === 0) return { text: '' };
@@ -993,6 +998,12 @@ class ExprRewriter {
     return r !== null && r.kind === 'dict' && r.next === this.toks.length;
   }
 
+  /** True when the tokens are one name whose declared type is `*`, `Object` or none. */
+  wholeUntyped(): boolean {
+    const r = this.receiver(0);
+    return r !== null && r.kind === 'unknown' && r.next === this.toks.length;
+  }
+
   /** `++R[k]` and `--R[k]` on a receiver typed Dictionary: the new value is stored and the expression gives it. */
   private dictionaryPrefix(i: number, hi: number): Parsed | null {
     if (this.toks[i + 1] === undefined || this.toks[i + 1].kind !== 'id') return null;
@@ -1103,6 +1114,18 @@ class ExprRewriter {
         return first === 'Array'
           ? { text: '', next: rhs.next, wrap: { from, before: 'Array.isArray(', after: ')' } }
           : { text: '', next: rhs.next, wrap: { from, before: '(typeof ', after: ' === "function")' } };
+      }
+      if (single && word === 'is' && PRIMITIVE_IS_TYPES.has(first)) {
+        // A primitive is no instance in JS: `is` tests the value's type, as AVM2 does.
+        const from = this.operandStart(i, lo);
+        if (from >= i) throw new ExprError(`"${word} ${first}" without an operand`);
+        const wrap =
+          first === 'int'
+            ? { before: '((v: any): boolean => typeof v === "number" && (v | 0) === v)(', after: ')' }
+            : first === 'uint'
+              ? { before: '((v: any): boolean => typeof v === "number" && v >>> 0 === v)(', after: ')' }
+              : { before: 'isInstanceOf(', after: `, ${first})` };
+        return { text: '', next: rhs.next, wrap: { from, ...wrap } };
       }
       if (single && PRIMITIVE_IS_TYPES.has(first)) {
         throw new ExprError(`"${word} ${first}" cannot be translated to instanceof`);
