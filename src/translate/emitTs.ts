@@ -80,6 +80,9 @@ function hoistFunctions(nodes: readonly Node[]): readonly Node[] {
 }
 
 /** Members of an AS3 Array (and of Object); any other `a.name` read makes `a` a bag of named values. */
+/** The values `for each` walks in a value of unknown type: a Map's (Dictionary), an array's elements, an object's own values. */
+export const FOR_EACH_VALUES = '((o: any): any[] => o instanceof Map ? [...o.values()] : Array.isArray(o) ? o : Object.values(o ?? {}))';
+
 const ARRAY_MEMBERS: ReadonlySet<string> = new Set([
   'length', 'push', 'pop', 'shift', 'unshift', 'slice', 'splice', 'concat', 'join', 'reverse', 'sort', 'sortOn',
   'indexOf', 'lastIndexOf', 'every', 'some', 'forEach', 'map', 'filter', 'toString', 'toLocaleString', 'valueOf',
@@ -106,6 +109,8 @@ export interface Rewriter {
   forcedRollback?(mark: number): void;
   /** True when the expression is a whole receiver typed Dictionary (a local, a field, `this.f`). */
   isDictionary?(slice: TokenSlice, ctx: RewriteContext): boolean;
+  /** True when the slice is one name declared `*`, `Object` or untyped. */
+  isUntyped?(slice: TokenSlice, ctx: RewriteContext): boolean;
   /** Classes that expressions kept so far want imported, in source order. */
   forcedTargets?(): readonly string[];
   /** Value uses of imported classes that expressions kept so far (import-cycle analysis, Requirement 37). */
@@ -1020,7 +1025,10 @@ class Emitter {
         let it = this.expr(n.iterable as TokRange);
         // A Dictionary is a Map: `for (k in d)` walks its keys and `for each (v in d)` its values.
         const ir = n.iterable as TokRange;
-        if (this.rw.isDictionary?.(this.slice(ir), { line: this.tokens[ir.from].line, locals: this.fn?.locals, localTypes: this.fn?.localTypes, member: this.member ?? undefined }) === true) {
+        const irCtx = { line: this.tokens[ir.from].line, locals: this.fn?.locals, localTypes: this.fn?.localTypes, member: this.member ?? undefined };
+        // `for each` over an untyped value walks the values of whatever it holds: a plain object is no JS iterable.
+        if (n.forEach && this.rw.isUntyped?.(this.slice(ir), irCtx) === true) it = `${FOR_EACH_VALUES}(${it})`;
+        else if (this.rw.isDictionary?.(this.slice(ir), irCtx) === true) {
           it = `${it}.${n.forEach ? 'values' : 'keys'}()`;
           const name = n.decl !== null ? n.decl.declarators[0].name : this.expr(n.lhs as TokRange);
           this.push(d, `${p}for (${n.decl !== null ? (n.forEach ? 'const ' : 'var ') : ''}${name} of ${it}) {`);
