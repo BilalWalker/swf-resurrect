@@ -638,6 +638,24 @@ describe('rt.targetAction and rt.timelineCall run the built-in action', () => {
   });
 });
 
+describe('rt.targetAction inside with', () => {
+  it('a timeline call in `with (clip)` moves that clip, not the timeline the script is on (CallFunction in the bytecode)', () => {
+    const scene = sceneOf(sprite([[entry(1, 2, 'notes')], [entry(1, 2, 'notes')], [entry(1, 2, 'notes')]]), { '2': sprite([[], [], []]) });
+    const t = run(scene, [
+      frameUnit('f1', 'root', 1, (self, s, rt) => {
+        s.stop();
+        self.notes.stop();
+        rt.targetAction(rt.withScope(s, self.notes), 'gotoAndStop', 3);
+        s.trace(`${self._currentframe},${self.notes._currentframe}`);
+        // A with object without the method passes the call on to the timeline.
+        rt.targetAction(rt.withScope(s, rt.construct(s.Object, [])), 'gotoAndStop', 2);
+        s.trace(`${self._currentframe},${self.notes._currentframe}`);
+      }),
+    ]);
+    expect(t.lines).toEqual(['1,3', '2,3']);
+  });
+});
+
 describe('rt.targetAction (tell_target_invalid)', () => {
   it('acts on a target that was found and does nothing, the root included, for one that was not', () => {
     const scene = sceneOf(sprite([[entry(1, 2, 'kid')], [entry(1, 2, 'kid')], [entry(1, 2, 'kid')]]), { '2': sprite([[], [], []]) });

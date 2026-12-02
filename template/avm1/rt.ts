@@ -223,6 +223,13 @@ export function makeRuntime(e: Avm1Engine): Avm1Runtime {
     targetAction(s, name, ...args) {
       const info = scopeInfo(s);
       if (info === undefined) throw new Error('rt.targetAction: not a scope');
+      // Inside `with (obj)` the compiler writes a timeline call as CallFunction, which the scope chain resolves: the
+      // first with object that has the method takes it (`with (_root.notes) { gotoAndPlay(2); }` moves notes; read in
+      // the bytecode of a real file). Outside a with it is the GotoFrame action of the current target.
+      for (const w of info.withs) {
+        const m = (w as Record<string, unknown>)[name];
+        if (typeof m === 'function') return void (m as (...a: unknown[]) => unknown).apply(w, args);
+      }
       // tell_target_invalid: `tellTarget(undefined) { gotoAndStop(5); }` (SWF 7) moves no clip, the root included.
       if (info.noTarget === true) return;
       e.timelineNatives[name]?.apply(s, args);
