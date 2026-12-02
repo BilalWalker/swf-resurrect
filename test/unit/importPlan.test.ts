@@ -178,3 +178,42 @@ describe("Shim classes in type positions are imported (Requirements 2.1, 2.2, 2.
     expect(stageImports("public function f(s:Stage):void { var c:* = Stage; }")).toHaveLength(1);
   });
 });
+
+describe("planFileImports: two explicit imports of one simple name", () => {
+  it("uses the package block's import when only it is inside the package, and says so", () => {
+    const plan = planFileImports(
+      input({
+        known: new Set(["fx.Select", "snd.Select"]),
+        bare: new Map([["Select", 12]]),
+        imports: [
+          { path: "fx.Select", wildcard: false, inPackage: true },
+          { path: "fx.Select", wildcard: false, inPackage: false },
+          { path: "snd.Select", wildcard: false, inPackage: false },
+        ],
+      }),
+    );
+    expect(plan.imports).toEqual([{ target: "fx.Select", binding: "Select", aliased: false }]);
+    expect(plan.diagnostics).toEqual([
+      {
+        kind: "loose-type",
+        line: 12,
+        message: '"Select" is imported as fx.Select and snd.Select; the package block\'s import fx.Select is used in the whole file, also in the classes after the package',
+      },
+    ]);
+  });
+
+  it("stays ambiguous when both imports are in the package block", () => {
+    const plan = planFileImports(
+      input({
+        known: new Set(["fx.Select", "snd.Select"]),
+        bare: new Map([["Select", 3]]),
+        imports: [
+          { path: "fx.Select", wildcard: false, inPackage: true },
+          { path: "snd.Select", wildcard: false, inPackage: true },
+        ],
+      }),
+    );
+    expect(plan.imports).toEqual([]);
+    expect(plan.diagnostics[0]?.kind).toBe("unsupported-construct");
+  });
+});

@@ -108,17 +108,19 @@ describe('Facts stage (task 7.2)', () => {
     await runPipeline(args(), st, io);
     expect(calls[0]).toBe('unpack');
     expect(seen[0]).toMatchObject({ acceptAvm1: true });
+    expect(seen[0]).not.toHaveProperty('deobfuscate');
     expect((await outcome()).facts).toMatchObject({ scriptVersion: 'as1-2' });
   });
 
-  it('an ActionScript 3 file is unpacked exactly as before (no acceptAvm1 key)', async () => {
+  it('an ActionScript 3 file is unpacked with deobfuscation and no acceptAvm1 key', async () => {
     await writeFile(join(tmp, 'a.swf'), buildSwf({ tags: [tag(TAG.DoABC, [1])] }));
     const seen: Array<Record<string, unknown>> = [];
     const st = stages();
     const plain = st.unpack;
     st.unpack = (i) => (seen.push(i as unknown as Record<string, unknown>), plain(i));
     await runPipeline(args(), st, io);
-    expect(Object.keys(seen[0]).sort()).toEqual(['allowanceLabel', 'allowanceMs', 'ffdecJarPath', 'swfPath', 'workDir']);
+    expect(Object.keys(seen[0]).sort()).toEqual(['allowanceLabel', 'allowanceMs', 'deobfuscate', 'ffdecJarPath', 'swfPath', 'workDir']);
+    expect(seen[0].deobfuscate).toBe(true);
   });
 
   it('puts the header facts into the Outcome', async () => {

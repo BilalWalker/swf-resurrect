@@ -30,7 +30,7 @@ describe('unpack (real FFDec)', () => {
 });
 
 describe('unpack text export (fake FFDec)', () => {
-  async function run(withTexts: boolean, dumpHasText: boolean) {
+  async function run(withTexts: boolean, dumpHasText: boolean, deobfuscate?: boolean) {
     const dir = await mkdtemp(join(tmpdir(), 'swf-unpack-txt-'));
     workDirs.push(dir);
     const swf = join(dir, 'in.swf');
@@ -53,7 +53,7 @@ describe('unpack text export (fake FFDec)', () => {
       }
       return { stdout: '', stderr: '' };
     };
-    const result = await unpack({ swfPath: swf, workDir, ffdecJarPath: jar, spawner }).catch((e) => e);
+    const result = await unpack({ swfPath: swf, workDir, ffdecJarPath: jar, spawner, ...(deobfuscate === undefined ? {} : { deobfuscate }) }).catch((e) => e);
     return { result, calls, workDir };
   }
 
@@ -61,6 +61,14 @@ describe('unpack text export (fake FFDec)', () => {
     const { result, calls, workDir } = await run(true, true);
     expect(calls[1]).toEqual(['-format', 'text:svg', '-export', 'shape,script,text', workDir, expect.any(String)]);
     expect(result.textsDir).toBe(join(workDir, 'texts'));
+  });
+
+  it('turns on FFDec AS3 deobfuscation for the export only when asked', async () => {
+    const on = await run(true, false, true);
+    expect(on.calls[1]).toEqual(['-config', 'autoDeobfuscate=1', '-format', 'text:svg', '-export', 'shape,script,text', on.workDir, expect.any(String)]);
+    expect(on.calls[0]?.[0]).toBe('-swf2xml');
+    const off = await run(true, false, false);
+    expect(off.calls[1]?.[0]).toBe('-format');
   });
 
   it('12.1 a missing texts directory is an error only when the dump has text', async () => {
