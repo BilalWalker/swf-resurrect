@@ -19,6 +19,27 @@ function tree() {
   return { stage, root, child };
 }
 
+describe('root and loaderInfo of a display object', () => {
+  it('root is the root clip for it and everything on its display list, null for a detached object', () => {
+    const { root, child } = tree();
+    const deep = new Sprite();
+    child.addChild(deep);
+    expect([root.root === root, child.root === root, deep.root === root]).toEqual([true, true, true]);
+    expect(new Sprite().root).toBeNull();
+    child.removeChild(deep);
+    expect(deep.root).toBeNull();
+  });
+  it('loaderInfo is that of the movie: loaded equals total from the start, so a preloader that waits for that goes on', () => {
+    const { root, child } = tree();
+    const info = root.loaderInfo;
+    expect(child.loaderInfo).toBe(info);
+    expect(info.bytesLoaded).toBe(info.bytesTotal);
+    expect(info.bytesTotal).toBeGreaterThan(0);
+    // The pattern of a timeline preloader: this.root.loaderInfo.bytesLoaded against bytesTotal.
+    expect(child.root?.loaderInfo.bytesLoaded === child.root?.loaderInfo.bytesTotal).toBe(true);
+  });
+});
+
 describe('Stage_Object', () => {
   it('stage is null for a detached object and the Stage_Object for one on the stage', () => {
     const { stage, root, child } = tree();

@@ -8,6 +8,7 @@ import { containerSize, contentBounds, setContentSize } from './bounds';
 import { namedLimit } from './errorSink';
 import type { Rectangle } from './Rectangle';
 import { isStage, type ParentNode, type Stage } from './Stage';
+import { movieLoaderInfo, type MovieLoaderInfo } from './movieInfo';
 
 export class DisplayObject extends EventDispatcher {
   x = 0;
@@ -132,6 +133,22 @@ export class DisplayObject extends EventDispatcher {
   }
   get parent(): ParentNode | null {
     return this._parent;
+  }
+  /**
+   * `flash.display.DisplayObject.root`: the root clip of the movie when this object is on its display list (the
+   * root clip gives itself), else null. An object that hangs on the Stage_Object outside the root clip gives null
+   * here, where Flash gives the Stage.
+   */
+  get root(): DisplayObject | null {
+    for (let p: DisplayObject | ParentNode | null = this; p !== null; p = p._parent) {
+      if (isStage(p)) return null;
+      if (p._isStageRoot) return p;
+    }
+    return null;
+  }
+  /** `loaderInfo`: the one of the movie (movieInfo.ts), for every display object. */
+  get loaderInfo(): MovieLoaderInfo {
+    return movieLoaderInfo;
   }
   /** `[object ClassName]` from the class-name registration (Requirement 28.1). */
   toString(): string {
