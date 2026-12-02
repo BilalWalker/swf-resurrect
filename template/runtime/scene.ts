@@ -49,12 +49,38 @@ export interface ButtonSymbol {
 }
 export const BUTTON_STATE_NAMES = ['up', 'over', 'down', 'hit'] as const;
 
+/**
+ * A dynamic or input text field (DefineEditText that is not static; formatVersion 4). `box` is the text box in the
+ * field's own coordinates, in px. `text` is the initial plain text. Optional flags are written only when true, and
+ * `variable`, `font` and `maxChars` only when set.
+ */
+export interface TextSymbol {
+  type: 'text';
+  box: { x: number; y: number; width: number; height: number };
+  text: string;
+  size: number;
+  color: number;
+  align: 'left' | 'right' | 'center' | 'justify';
+  variable?: string;
+  font?: string;
+  input?: true;
+  html?: true;
+  multiline?: true;
+  wordWrap?: true;
+  password?: true;
+  selectable?: true;
+  border?: true;
+  maxChars?: number;
+}
+const TEXT_ALIGNS: readonly string[] = ['left', 'right', 'center', 'justify'];
+const TEXT_FLAGS = ['input', 'html', 'multiline', 'wordWrap', 'password', 'selectable', 'border'] as const;
+
 export interface SceneJson {
   /** 4 is written when the scene holds a button symbol, else 3. 2 is read: it has no scenes, so the root reads as one scene at frame 1. */
   formatVersion: 2 | 3 | 4;
   stage: { width: number; height: number; backgroundColor: string; frameRate: number };
   rootSymbolId: number;
-  symbols: Record<string, ShapeSymbol | SpriteSymbol | ButtonSymbol>;
+  symbols: Record<string, ShapeSymbol | SpriteSymbol | ButtonSymbol | TextSymbol>;
 }
 
 export class SceneParseError extends Error {
@@ -192,6 +218,24 @@ export function validateScene(scene: unknown): asserts scene is SceneJson {
           prev = first;
         });
       }
+    } else if (sym.type === 'text') {
+      if (scene.formatVersion !== 4) fail(`${sp}.type`, 'a text symbol needs formatVersion 4');
+      const box = sym.box;
+      if (!isRecord(box)) fail(`${sp}.box`, 'must be an object');
+      checkNumber(box.x, `${sp}.box.x`);
+      checkNumber(box.y, `${sp}.box.y`);
+      for (const dim of ['width', 'height'] as const) {
+        if (checkNumber(box[dim], `${sp}.box.${dim}`) < 0) fail(`${sp}.box.${dim}`, 'must be >= 0');
+      }
+      if (typeof sym.text !== 'string') fail(`${sp}.text`, 'must be a string');
+      if (checkNumber(sym.size, `${sp}.size`) < 0) fail(`${sp}.size`, 'must be >= 0');
+      checkInt(sym.color, `${sp}.color`, 0, 0xffffff);
+      if (typeof sym.align !== 'string' || !TEXT_ALIGNS.includes(sym.align)) fail(`${sp}.align`, 'must be left, right, center or justify');
+      for (const k of ['variable', 'font'] as const) {
+        if (sym[k] !== undefined && typeof sym[k] !== 'string') fail(`${sp}.${k}`, 'must be a string when present');
+      }
+      for (const k of TEXT_FLAGS) if (sym[k] !== undefined && sym[k] !== true) fail(`${sp}.${k}`, 'must be true when present');
+      if (sym.maxChars !== undefined) checkInt(sym.maxChars, `${sp}.maxChars`, 0);
     } else if (sym.type === 'button') {
       if (scene.formatVersion !== 4) fail(`${sp}.type`, 'a button symbol needs formatVersion 4');
       if (sym.className !== undefined && typeof sym.className !== 'string') {

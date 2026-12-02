@@ -19,6 +19,14 @@ export interface TextDraw {
   color: number;
   width: number;
   height: number;
+  /** Text field layout (a DefineEditText field); absent for a field made by script: box at 0, 0, 12 px, left. */
+  x?: number;
+  y?: number;
+  size?: number;
+  align?: 'left' | 'right' | 'center' | 'justify';
+  font?: string;
+  multiline?: boolean;
+  wordWrap?: boolean;
 }
 /** A decoded image that a Loader loaded (shim Loader.ts `LoadedImage`); `source` is what the page decoded. */
 export interface ImageDraw {

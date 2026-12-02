@@ -14,6 +14,21 @@ export class TextField extends InteractiveObject {
   /** Marker read by the Stage (it cannot import this file). */
   readonly _isTextField = true;
   selectable = true;
+  /**
+   * The layout of a text field placed from a DefineEditText (the Player sets it): the box origin in the field's own
+   * coordinates, font size in px, alignment, font name, and the flags that change drawing. A field made by script keeps
+   * these defaults (box at 0, 0; 12 px; left).
+   */
+  _box = { x: 0, y: 0 };
+  _size = 12;
+  _align: 'left' | 'right' | 'center' | 'justify' = 'left';
+  _font = '';
+  _multiline = false;
+  _wordWrap = false;
+  /** An input field (DefineEditText without readOnly). */
+  _input = false;
+  /** The VARIABLE name of the field, '' when none. */
+  _variable = '';
   private _text = '';
   private _textColor = 0x000000;
   private _textWidth = 0;

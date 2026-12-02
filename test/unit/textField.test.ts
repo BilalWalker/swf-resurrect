@@ -105,3 +105,46 @@ describe('TextField on the Stage', () => {
     expect(takeNamedLimits().map((l) => l.id)).toEqual(['device-font-metrics', 'textfield-on-stage-not-hit']);
   });
 });
+describe('TextField placed from a text symbol', () => {
+  const scene: SceneJson = {
+    formatVersion: 4,
+    stage: { width: 200, height: 100, backgroundColor: '#ffffff', frameRate: 10 },
+    rootSymbolId: 0,
+    symbols: {
+      '0': {
+        type: 'sprite',
+        frameCount: 1,
+        frames: [[
+          { depth: 1, symbolId: 5, matrix: [1, 0, 0, 1, 30, 40], colorTransform: ID_CT, name: 'score' },
+          { depth: 2, symbolId: 6, matrix: [1, 0, 0, 1, 0, 0], colorTransform: ID_CT, name: '' },
+        ]],
+        labels: [],
+      },
+      '5': { type: 'text', box: { x: -2, y: -3, width: 60, height: 20 }, text: '444', size: 24, color: 0xffff99, align: 'center', font: 'Straker', variable: 'pts' },
+      '6': { type: 'text', box: { x: 0, y: 0, width: 80, height: 18 }, text: '', size: 12, color: 0, align: 'left', input: true, selectable: true },
+    },
+  };
+  it('is a TextField with the box, text, colour and layout of the symbol, and draws them', () => {
+    const backend = new FakeBackend();
+    const player = new Player({ scene, backend, clock: new ManualClock(), classRegistry: {}, shapeBounds: new Map() });
+    player.update();
+    const [score, input] = (player.root as Sprite)._children as TextField[];
+    expect(score).toBeInstanceOf(TextField);
+    expect([score!.name, score!.x, score!.y, score!.text, score!.textColor, score!.width, score!.height]).toEqual(['score', 30, 40, '444', 0xffff99, 60, 20]);
+    expect([score!._box, score!._size, score!._align, score!._variable, score!._input, score!.selectable]).toEqual([{ x: -2, y: -3 }, 24, 'center', 'pts', false, false]);
+    expect([input!._input, input!.selectable, input!.name]).toEqual([true, true, 'instance1']);
+    expect(backend.liveNodes.map((n) => n.text).filter((t) => t !== null)).toEqual([
+      { text: '444', color: 0xffff99, width: 60, height: 20, x: -2, y: -3, size: 24, align: 'center', font: 'Straker' },
+    ]);
+  });
+  it('is hit over its box at the box origin', () => {
+    const player = new Player({ scene, backend: new FakeBackend(), clock: new ManualClock(), classRegistry: {}, shapeBounds: new Map() });
+    player.update();
+    const score = (player.root as Sprite)._children[0] as TextField;
+    const seen: unknown[] = [];
+    score.addEventListener(MouseEvent.CLICK, (e) => seen.push(e.target));
+    player.dispatchClick(29, 38); // box starts at (28, 37)
+    player.dispatchClick(27, 38);
+    expect(seen).toEqual([score]);
+  });
+});

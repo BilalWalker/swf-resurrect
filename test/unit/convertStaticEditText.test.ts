@@ -31,11 +31,12 @@ describe('Convert static edit text (as3-coverage 33.2, D12)', () => {
     expect(s.unsupported).toEqual([]);
   });
 
-  it('keeps an edit text that is not both static and read-only unsupported', () => {
+  it('reads an edit text that is not both static and read-only as a text field', () => {
     for (const flags of ['wasStatic="false" readOnly="true"', 'wasStatic="true" readOnly="false"', 'readOnly="true"']) {
       const s = parseStructure(dump([edit(7, flags)]));
       expect(s.staticTextIds, flags).toEqual([]);
-      expect(s.unsupported.map((u) => [u.kind, u.characterId]), flags).toEqual([['text', 7]]);
+      expect(s.unsupported, flags).toEqual([]);
+      expect(s.editTexts.map((f) => f.id), flags).toEqual([7]);
     }
   });
 

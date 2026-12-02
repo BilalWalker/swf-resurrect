@@ -42,7 +42,7 @@ import { inspectStage, type Inspection } from './inspect';
 import { bindTimerClock, runDueTimers } from './timers';
 import { step, type ButtonEvent } from './buttonModel';
 import { hitTestAll, resolveHitTarget, type TargetNode } from './hitTest';
-import type { ButtonSymbol, ColorTransform8, DisplayListEntry, SceneJson, SpriteSymbol } from './scene';
+import type { ButtonSymbol, ColorTransform8, DisplayListEntry, SceneJson, SpriteSymbol, TextSymbol } from './scene';
 import { symbolClassNames } from './scene';
 import { ScriptQueue } from './scriptQueue';
 import { buildHitView, decomposeMatrix, NodeRegistry, ShapeObject } from './stageTree';
@@ -606,6 +606,7 @@ export class Player {
     if (symbol === undefined) throw new Error(`Player: unknown symbol ${entry.symbolId}`);
     if (symbol.type === 'sprite') return this.createClip(entry.symbolId, symbol, undefined, entry.name !== '');
     if (symbol.type === 'button') return this.createButton(symbol, entry.name !== '');
+    if (symbol.type === 'text') return this.createTextField(symbol, entry.name !== '', true);
     const bounds = this.shapeBounds.get(entry.symbolId);
     if (bounds === undefined) throw new Error(`Player: no bounds for shape ${entry.symbolId}`);
     // An unnamed shape takes the next Default_Instance_Name here (Requirement 28.2); a named one takes none.
@@ -678,11 +679,36 @@ export class Player {
     if (symbol === undefined) throw new Error(`Player: unknown symbol ${entry.symbolId}`);
     if (symbol.type === 'sprite') return this.createClip(entry.symbolId, symbol, undefined, true);
     if (symbol.type === 'button') return this.createButton(symbol, true);
+    if (symbol.type === 'text') return this.createTextField(symbol, true, drawn);
     const bounds = this.shapeBounds.get(entry.symbolId);
     if (bounds === undefined) throw new Error(`Player: no bounds for shape ${entry.symbolId}`);
     const shape = withoutDefaultName(() => new ShapeObject(entry.symbolId, bounds, this.shapes.get(entry.symbolId) ?? null));
     if (drawn) this.nodes.register(shape, this.backend.createShape(entry.symbolId));
     return shape;
+  }
+
+  /**
+   * A text field placed from a DefineEditText symbol: a TextField with the symbol's box, initial text, colour and
+   * layout. An unnamed placement takes the next Default_Instance_Name, as a shape does.
+   */
+  private createTextField(symbol: TextSymbol, named: boolean, drawn: boolean): TextField {
+    const field = withoutDefaultName(() => new TextField());
+    if (!named) field.name = defaultInstanceName(takeInstanceNumber());
+    field.width = symbol.box.width;
+    field.height = symbol.box.height;
+    field._box = { x: symbol.box.x, y: symbol.box.y };
+    field.text = symbol.text;
+    field.textColor = symbol.color;
+    field._size = symbol.size;
+    field._align = symbol.align;
+    field._font = symbol.font ?? '';
+    field._multiline = symbol.multiline === true;
+    field._wordWrap = symbol.wordWrap === true;
+    field._input = symbol.input === true;
+    field._variable = symbol.variable ?? '';
+    field.selectable = symbol.selectable === true;
+    if (drawn) this.nodes.register(field, this.backend.createContainer());
+    return field;
   }
 
   // ---- hooks ----
@@ -924,7 +950,7 @@ export class Player {
   private withoutUnrenderableEntries(scene: SceneJson): SceneJson {
     const symbols: SceneJson['symbols'] = {};
     for (const [key, sym] of Object.entries(scene.symbols)) {
-      if (sym.type === 'shape') {
+      if (sym.type === 'shape' || sym.type === 'text') {
         symbols[key] = sym;
         continue;
       }
@@ -945,7 +971,7 @@ export class Player {
   private canRender(scene: SceneJson, entry: DisplayListEntry): boolean {
     const target = scene.symbols[String(entry.symbolId)];
     if (target === undefined) return false;
-    if (target.type === 'sprite' || target.type === 'button') return true;
+    if (target.type === 'sprite' || target.type === 'button' || target.type === 'text') return true;
     if (this.shapeBounds.has(entry.symbolId)) return true;
     if (!this.reportedMissing.has(entry.symbolId)) {
       this.reportedMissing.add(entry.symbolId);

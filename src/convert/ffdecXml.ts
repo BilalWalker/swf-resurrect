@@ -5,6 +5,7 @@ import type {
   MatrixModel,
   SpriteModel,
   ButtonModel,
+  EditTextModel,
   ButtonRecordModel,
   TimelineModel,
   TimelineOp,
@@ -128,8 +129,47 @@ export const FFDEC_XML = {
     idAttr: 'characterID',
   },
 
-  /** Font definition tags (`DefineFont*Tag`) are ignored definitions: their glyphs are not used here. Matched by prefix. */
+  /** Font definition tags (`DefineFont*Tag`): only their names are read (for text fields). Matched by prefix. */
   fontTagPrefix: 'DefineFont',
+
+  /**
+   * DefineEditText of a dynamic or input text field. Verified on FFDec 26.4.0 (dumps of three local files with 3, 21 and
+   * more text fields): attributes of the item, a `bounds` RECT child and a `textColor` RGBA child; lengths in twips;
+   * `initialText` only when `hasText` is true, HTML when `html` is true; `align` 0 left, 1 right, 2 center, 3 justify.
+   * The one exception is `maxLength` (see there).
+   */
+  editText: {
+    tag: 'DefineEditTextTag',
+    idAttr: 'characterID',
+    boundsChild: 'bounds',
+    colorChild: 'textColor',
+    hasText: 'hasText',
+    initialText: 'initialText',
+    html: 'html',
+    hasFont: 'hasFont',
+    fontId: 'fontId',
+    fontHeight: 'fontHeight',
+    hasTextColor: 'hasTextColor',
+    hasLayout: 'hasLayout',
+    align: 'align',
+    leftMargin: 'leftMargin',
+    rightMargin: 'rightMargin',
+    indent: 'indent',
+    leading: 'leading',
+    variableName: 'variableName',
+    readOnly: 'readOnly',
+    multiline: 'multiline',
+    wordWrap: 'wordWrap',
+    password: 'password',
+    noSelect: 'noSelect',
+    border: 'border',
+    hasMaxLength: 'hasMaxLength',
+    // UNVERIFIED: name from the FFDec class; not observed with hasMaxLength true.
+    maxLength: 'maxLength',
+    /** On DefineFont2Tag and DefineFont3Tag items (verified on FFDec 26.4.0, same dumps). */
+    fontIdAttr: 'fontId',
+    fontNameAttr: 'fontName',
+  },
 
   /** Tag name -> unsupported kind. */
   unsupportedKinds: {
@@ -557,6 +597,8 @@ export function parseStructure(xmlText: string): {
   bitmapIds: number[];
   /** DefineButton and DefineButton2 tags with a characters list. */
   buttons: ButtonModel[];
+  /** DefineEditText tags that are not static (dynamic and input text fields). */
+  editTexts: EditTextModel[];
   /** From DefineSceneAndFrameLabelData; empty when the tag is absent. firstFrame is 1-based. */
   scenes: Array<{ name: string; firstFrame: number }>;
   /** (id, name) pairs of the SymbolClassTag items in tag order, names exactly as dumped; empty when the tag is absent. */
@@ -582,6 +624,7 @@ export function parseStructure(xmlText: string): {
     staticTextIds: [] as number[],
     bitmapIds: [] as number[],
     buttons: [] as ButtonModel[],
+    editTexts: [] as EditTextModel[],
     scenes: [] as Array<{ name: string; firstFrame: number }>,
     symbolClassPairs: [] as Array<{ id: number; className: string }>,
     unsupported: ctx.unsupported,
@@ -591,6 +634,7 @@ export function parseStructure(xmlText: string): {
 
   const tagsNode = childrenOf(swf, FFDEC_XML.root.element).find((n) => nameOf(n) === FFDEC_XML.root.tags);
   const items = tagsNode ? childrenOf(tagsNode, FFDEC_XML.root.tags) : [];
+  const fontNames = new Map<number, string>();
   for (const item of items) {
     if (nameOf(item) !== FFDEC_XML.item.element) continue;
     const attrs = attrsOf(item);
@@ -632,6 +676,15 @@ export function parseStructure(xmlText: string): {
       const id = attrNum(attrs, FFDEC_XML.staticText.idAttr);
       if (id !== undefined) out.staticTextIds.push(id);
       else ctx.unsupported.push({ kind: 'other-tag', tagName: kind });
+    } else if (kind === FFDEC_XML.editText.tag) {
+      // Dynamic or input text (static edit text is the branch above): a text field symbol.
+      const field = readEditText(item);
+      if (field !== undefined) out.editTexts.push(field);
+      else ctx.unsupported.push({ kind: 'other-tag', tagName: kind });
+    } else if (kind.startsWith(FFDEC_XML.fontTagPrefix)) {
+      const id = attrNum(attrs, FFDEC_XML.editText.fontIdAttr);
+      const name = attrStr(attrs, FFDEC_XML.editText.fontNameAttr);
+      if (id !== undefined && name !== undefined) fontNames.set(id, cleanFontName(name));
     } else if (kind === FFDEC_XML.button.tagV1 || kind === FFDEC_XML.button.tagV2) {
       // A button with a characters list is delivered as a button symbol; without one it stays an unsupported button.
       const button = readButton(item, kind);
@@ -675,7 +728,84 @@ export function parseStructure(xmlText: string): {
       if (op) out.root.ops.push(op);
     }
   }
+  for (const f of out.editTexts) {
+    const fontId = (f as EditTextModel & { fontId?: number }).fontId;
+    delete (f as EditTextModel & { fontId?: number }).fontId;
+    if (fontId !== undefined) f.font = fontNames.get(fontId) ?? '';
+  }
   return out;
+}
+
+/** A DefineFont name as dumped: FFDec writes the terminating NUL as the six characters \u0000. */
+function cleanFontName(name: string): string {
+  return name.replace(/(\\u0000|\u0000)+$/, '').trim();
+}
+
+const HTML_ENTITIES: Readonly<Record<string, string>> = { lt: '<', gt: '>', amp: '&', quot: '"', apos: "'", nbsp: '\u00a0' };
+
+/**
+ * Plain text of an HTML text field, as Flash's `text` reads it: tags removed, entities decoded, and a paragraph end or
+ * <br> as "\r" (the last paragraph has none).
+ */
+export function htmlToPlainText(html: string): string {
+  const text = html
+    .replace(/<br\s*\/?>/gi, '\r')
+    .replace(/<\/p\s*>/gi, '\r')
+    .replace(/<[^>]*>/g, '')
+    .replace(/&(#x[0-9a-f]+|#[0-9]+|[a-z]+);/gi, (m, e: string) => {
+      if (e[0] === '#') {
+        const code = e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
+        return Number.isFinite(code) && code >= 0 && code <= 0x10ffff ? String.fromCodePoint(code) : m;
+      }
+      return HTML_ENTITIES[e.toLowerCase()] ?? m;
+    });
+  return text.endsWith('\r') ? text.slice(0, -1) : text;
+}
+
+const ALIGNS: readonly EditTextModel['align'][] = ['left', 'right', 'center', 'justify'];
+
+/** One DefineEditTextTag item that is not static, or undefined without an id. Lengths are turned from twips to px. */
+function readEditText(item: PNode): (EditTextModel & { fontId?: number }) | undefined {
+  const a = attrsOf(item);
+  const e = FFDEC_XML.editText;
+  const id = attrNum(a, e.idAttr);
+  if (id === undefined) return undefined;
+  const px = (key: string, dflt = 0): number => (attrNum(a, key) ?? dflt * 20) / 20;
+  const b = findChild(item, FFDEC_XML.item.element, e.boundsChild);
+  const bn = (key: string): number => (b === undefined ? 0 : (attrNum(b.attrs, key) ?? 0) / 20);
+  const c = attrBool(a, e.hasTextColor) ? findChild(item, FFDEC_XML.item.element, e.colorChild) : undefined;
+  const ch = (key: string, dflt: number): number => (c === undefined ? dflt : (attrNum(c.attrs, key) ?? dflt));
+  const html = attrBool(a, e.html);
+  const raw = attrBool(a, e.hasText) ? (attrStr(a, e.initialText) ?? '') : '';
+  const field: EditTextModel & { fontId?: number } = {
+    id,
+    bounds: { xMin: bn('Xmin'), yMin: bn('Ymin'), xMax: bn('Xmax'), yMax: bn('Ymax') },
+    text: html ? htmlToPlainText(raw) : raw,
+    html,
+    size: attrBool(a, e.hasFont) ? px(e.fontHeight, 12) : 12,
+    color: (ch('red', 0) << 16) | (ch('green', 0) << 8) | ch('blue', 0),
+    alpha: ch('alpha', 255) / 255,
+    align: attrBool(a, e.hasLayout) ? (ALIGNS[attrNum(a, e.align) ?? 0] ?? 'left') : 'left',
+    variable: attrStr(a, e.variableName) ?? '',
+    readOnly: attrBool(a, e.readOnly),
+    multiline: attrBool(a, e.multiline),
+    wordWrap: attrBool(a, e.wordWrap),
+    password: attrBool(a, e.password),
+    selectable: !attrBool(a, e.noSelect),
+    border: attrBool(a, e.border),
+    font: '',
+    leftMargin: px(e.leftMargin),
+    rightMargin: px(e.rightMargin),
+    indent: px(e.indent),
+    leading: px(e.leading),
+  };
+  if (attrBool(a, e.hasMaxLength)) {
+    const max = attrNum(a, e.maxLength);
+    if (max !== undefined) field.maxLength = max;
+  }
+  const fontId = attrBool(a, e.hasFont) ? attrNum(a, e.fontId) : undefined;
+  if (fontId !== undefined) field.fontId = fontId;
+  return field;
 }
 
 /** One DefineButtonTag or DefineButton2Tag item, or undefined when it has no id or no characters list. */

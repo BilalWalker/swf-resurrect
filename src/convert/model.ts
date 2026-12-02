@@ -14,6 +14,8 @@ export interface TagsModel {
   bitmapIds: number[]; // character ids of DefineBits* tags
   /** DefineButton / DefineButton2 symbols the converter delivers as button symbols (Scene_JSON 4). Absent: none. */
   buttons?: ButtonModel[];
+  /** Dynamic and input text fields (DefineEditText that is not static). Absent: none. */
+  editTexts?: EditTextModel[];
   /** DefineSceneAndFrameLabelData scenes, firstFrame 1-based. Absent or empty: one scene at frame 1. */
   scenes?: Array<{ name: string; firstFrame: number }>;
   shapeAssets: ShapeAssetModel[]; // one per file found under shapes/
@@ -21,6 +23,39 @@ export interface TagsModel {
   symbolClasses: SymbolClassEntry[]; // from symbols.csv
   classSources: ClassSourceModel[];
   unsupported: UnsupportedObservation[]; // tags seen but not handled
+}
+
+/**
+ * One DefineEditText that is not static (dynamic or input text). Lengths are in px (twips / 20). `text` is the initial
+ * text as plain text (an HTML initial text has its tags removed); `html` says it was HTML.
+ */
+export interface EditTextModel {
+  id: number;
+  bounds: { xMin: number; yMin: number; xMax: number; yMax: number };
+  text: string;
+  html: boolean;
+  /** Font height in px; 12 when the tag has no font. */
+  size: number;
+  /** 0xRRGGBB, and alpha 0..1; black when the tag has no colour. */
+  color: number;
+  alpha: number;
+  align: 'left' | 'right' | 'center' | 'justify';
+  /** The VARIABLE name, '' when none. */
+  variable: string;
+  readOnly: boolean;
+  multiline: boolean;
+  wordWrap: boolean;
+  password: boolean;
+  selectable: boolean;
+  border: boolean;
+  /** Font name of the DefineFont the field uses, '' when unknown. */
+  font: string;
+  /** maxChars, absent when the tag has none. */
+  maxLength?: number;
+  leftMargin: number;
+  rightMargin: number;
+  indent: number;
+  leading: number;
 }
 
 export interface TimelineModel {
