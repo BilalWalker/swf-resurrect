@@ -7,6 +7,7 @@ export { InteractiveObject } from './InteractiveObject';
 export { TextField } from './TextField';
 export { TextFormat, TextFormatAlign } from './TextFormat';
 export { GlowFilter } from './GlowFilter';
+export { BevelFilter, BitmapFilter, BitmapFilterQuality, BitmapFilterType, BlurFilter, ColorMatrixFilter, DropShadowFilter } from './Filters';
 export { DisplayObjectContainer, Sprite } from './Sprite';
 export { SimpleButton } from './SimpleButton';
 export { Stage } from './Stage';
