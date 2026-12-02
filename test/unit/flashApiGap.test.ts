@@ -13,8 +13,8 @@ function gapsOf(imports: string, body: string) {
 
 describe('flash-api-gap (Requirement 17.5)', () => {
   it('names a class with policy gap', () => {
-    const g = gapsOf('import flash.utils.ByteArray;', '    public var b:ByteArray;');
-    expect(g).toEqual([{ qualified: 'flash.utils.ByteArray', line: 6 }]);
+    const g = gapsOf('import flash.display.BitmapData;', '    public var b:BitmapData;');
+    expect(g).toEqual([{ qualified: 'flash.display.BitmapData', line: 6 }]);
   });
 
   it('names a Flash class that is neither in the Shim nor in the table', () => {
@@ -38,10 +38,10 @@ describe('flash-api-gap (Requirement 17.5)', () => {
   });
 
   it('becomes a flash-api-gap problem and a counted Outcome gap, with no stub', () => {
-    const cls = { className: 'A', flashApiGaps: [{ qualified: 'flash.utils.ByteArray', line: 4 }] } as unknown as TranslatedClass;
+    const cls = { className: 'A', flashApiGaps: [{ qualified: 'flash.display.BitmapData', line: 4 }] } as unknown as TranslatedClass;
     const problems = flashApiGapProblems([cls], new Set());
     expect(problems).toHaveLength(1);
-    expect(problems[0]).toMatchObject({ kind: 'flash-api-gap', className: 'A', flashClass: 'flash.utils.ByteArray' });
+    expect(problems[0]).toMatchObject({ kind: 'flash-api-gap', className: 'A', flashClass: 'flash.display.BitmapData' });
     expect(flashApiGapProblems([cls], new Set(['A']))).toEqual([]);
     const gaps = summariseGaps(problems.map((p) => ({ kind: p.kind, example: p.message })));
     expect(gaps).toMatchObject([{ kind: 'flash-api-gap', count: 1 }]);

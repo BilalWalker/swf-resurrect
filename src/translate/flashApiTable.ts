@@ -247,6 +247,18 @@ export const FLASH_API_TABLE: readonly FlashApiEntry[] = [
     qualified: 'flash.geom.Transform', policy: 'real',
     reason: 'the transform of a display object, its 3D part only: perspectiveProjection and matrix3D are kept and not drawn',
   },
+  {
+    qualified: 'flash.utils.ByteArray', policy: 'real',
+    reason: 'real bytes, position and byte order; compression and AMF objects are not there and throw by name (bytearray-no-compression, bytearray-no-amf)',
+  },
+  {
+    qualified: 'flash.utils.Endian', policy: 'real',
+    reason: 'the two byte-order names that ByteArray.endian takes',
+  },
+  {
+    qualified: 'flash.errors.EOFError', policy: 'real',
+    reason: 'thrown by a ByteArray read past the end',
+  },
   // The loading classes (Stream 5): real, over the project's own side files only (template/runtime/localUrl.ts).
   {
     qualified: 'flash.net.URLRequest', policy: 'real',
@@ -270,7 +282,6 @@ export const FLASH_API_TABLE: readonly FlashApiEntry[] = [
   },
   // ---- gap ----
   ...gaps([
-    ['flash.utils.ByteArray', 'bytes feed computation; a neutral value would be silently wrong'],
     ['flash.display.BitmapData', 'pixel data feeds computation; out of scope (BitmapData manipulation)'],
     ['flash.display.Bitmap', 'data calls need BitmapData; out of scope (BitmapData manipulation)'],
     ['XML', 'E4X is out of scope; a parsed result cannot be neutral'],

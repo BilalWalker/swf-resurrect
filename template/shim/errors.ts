@@ -13,3 +13,11 @@ export class IllegalOperationError extends Error {
     Object.setPrototypeOf(this, new.target.prototype);
   }
 }
+/** flash.errors.EOFError: a read past the end of the data. */
+export class EOFError extends Error {
+  constructor(message = '', readonly errorID = 0) {
+    super(message);
+    this.name = 'EOFError';
+    Object.setPrototypeOf(this, new.target.prototype);
+  }
+}
