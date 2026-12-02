@@ -253,6 +253,10 @@ export const FLASH_API_TABLE: readonly FlashApiEntry[] = [
     reason: 'real bytes, position and byte order; compression and AMF objects are not there and throw by name (bytearray-no-compression, bytearray-no-amf)',
   },
   {
+    qualified: 'flash.text.Font', policy: 'real',
+    reason: 'the base class of exported font classes, with registerFont and enumerateFonts over the registered classes; the embedded font behind a class is not read (font-name-from-class, font-enumerate-registered-only)',
+  },
+  {
     qualified: 'flash.utils.Endian', policy: 'real',
     reason: 'the two byte-order names that ByteArray.endian takes',
   },
