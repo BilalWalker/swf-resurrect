@@ -129,6 +129,8 @@ function replaceThisField(line: string, name: string, local: string): string {
 export type BodyItem =
   | { kind: 'node'; node: Node }
   | { kind: 'super'; node: Node; hoists: SuperHoist[] }
+  /** A `super(...)` statement nested in the constructor body, emitted here; at its own place it becomes `;`. */
+  | { kind: 'movedSuper'; node: Node }
   | { kind: 'generated'; text: string };
 
 export interface EmitHooks {
@@ -247,6 +249,8 @@ class Emitter {
   private curClass: ClassNode | null = null;
   /** Instance fields of the class being emitted whose initialiser moved into the constructor (D14). */
   private hoisted: ReadonlySet<string> = new Set();
+  /** Nested `super(...)` statements already emitted at the top of their constructor (BodyItem movedSuper). */
+  private readonly movedSupers = new Set<Node>();
 
   constructor(input: EmitInput) {
     this.source = input.source;
@@ -572,6 +576,10 @@ class Emitter {
     for (const it of items) {
       if (it.kind === 'generated') this.push(d, it.text);
       else if (it.kind === 'super') this.superItem(it, d);
+      else if (it.kind === 'movedSuper') {
+        this.push(d, `${this.expr((it.node as StatementNode).expr as TokRange)};`);
+        this.movedSupers.add(it.node);
+      }
       else this.node(it.node, d, null, '');
     }
   }
@@ -760,7 +768,8 @@ class Emitter {
         this.push(d, p + ';');
         return whole();
       case 'expr':
-        this.push(d, `${p}${this.expr(n.expr as TokRange)};`);
+        if (this.movedSupers.has(n)) this.push(d, `${p}; // super(...) is called at the top of the constructor`);
+        else this.push(d, `${p}${this.expr(n.expr as TokRange)};`);
         return whole();
       case 'var':
         this.push(d, `${p}${this.declText(n.decl as VarDecl)};`);

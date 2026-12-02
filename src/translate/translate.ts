@@ -17,6 +17,7 @@ import type { ImportPlan } from './importPlan';
 import { collectReferences, createImportLines, createRewriter } from './rewrite';
 import { scan } from './scanner';
 import type { ClassNode, InterfaceNode, MethodNode, Node } from './scanner';
+import { declareUnwrittenRegisters } from './registers';
 import { normalizeNewlines, tokenize } from './tokenizer';
 import type { Token } from './tokenizer';
 import type { ClassInfo, TranslateOptions, TranslateResult } from './types';
@@ -75,6 +76,36 @@ function superArgumentFields(tokens: readonly Token[], cls: ClassNode, ctor: Met
   const rest = ctor.body.nodes.filter((n) => n !== superNode);
   return found.map((name) => ({ decl: fields.get(name) as SuperHoist['decl'], bodyAssigns: assignsName(tokens, rest, name) }));
 }
+/** Every statement inside `nodes`, nested bodies included (not the bodies of function expressions, which are tokens). */
+function statementsIn(nodes: readonly Node[], out: Node[] = []): Node[] {
+  for (const n of nodes) {
+    if (n.kind !== 'statement') continue;
+    out.push(n);
+    if (n.body !== null) statementsIn(n.body.nodes, out);
+    if (n.elseBody !== null) statementsIn(n.elseBody.nodes, out);
+  }
+  return out;
+}
+
+/**
+ * The one `super(...)` statement of a constructor that has none at the top level but one inside a block, as an
+ * obfuscator writes it (`while(true) { if(!_loc2_) { super(); ... } ... }`, the guard always true). In JavaScript
+ * `this` may not be used before super returns, and the binds use it, so the call is moved to the top. Null when there
+ * is none, more than one, or its arguments read a local of the constructor (they could not be read at the top).
+ */
+function nestedSuperToMove(tokens: readonly Token[], ctor: MethodNode): Node | null {
+  const nested = statementsIn(ctor.body.nodes).filter((n) => !ctor.body.nodes.includes(n) && isSuperCall(tokens, n));
+  if (nested.length !== 1) return null;
+  const call = nested[0] as Extract<Node, { kind: 'statement' }>;
+  const locals = new Set<string>();
+  for (let i = ctor.body.nodes[0]?.range.from ?? 0; i < (ctor.body.nodes[ctor.body.nodes.length - 1]?.range.to ?? 0); i++) {
+    if (tokens[i].kind === 'id' && (tokens[i].text === 'var' || tokens[i].text === 'const') && tokens[i + 1]?.kind === 'id') locals.add(tokens[i + 1].text);
+  }
+  const e = call.expr as { from: number; to: number };
+  for (let i = e.from; i < e.to; i++) if (tokens[i].kind === 'id' && locals.has(tokens[i].text)) return null;
+  return call;
+}
+
 /** Method names a class binds in its constructor, in declaration order (Requirement 22.13). */
 export type MethodValues = ReadonlyMap<string, readonly string[]>;
 
@@ -97,11 +128,13 @@ function constructorHook(
     /* A class without extends cannot call super() (TS2335); an AS3 super() there is dropped. */
     const superIdx = body.findIndex((n) => isSuperCall(tokens, n));
     const hoisting = extendsBase && superIdx >= 0 && superArgumentFields(tokens, cls, ctor, body[superIdx]).length > 0;
-    if (!hoisting && binds.length === 0 && (extendsBase ? superIdx === 0 : superIdx < 0)) return null;
+    if (!hoisting && binds.length === 0 && (extendsBase ? superIdx === 0 : superIdx < 0) && nestedSuperToMove(tokens, ctor) === null) return null;
 
     const items: BodyItem[] = [];
     if (extendsBase) {
-      if (superIdx < 0) items.push({ kind: 'generated', text: 'super();' });
+      const moved = superIdx < 0 ? nestedSuperToMove(tokens, ctor) : null;
+      if (moved !== null) items.push({ kind: 'movedSuper', node: moved });
+      else if (superIdx < 0) items.push({ kind: 'generated', text: 'super();' });
       else {
         const hoists = superArgumentFields(tokens, cls, ctor, body[superIdx]);
         items.push(hoists.length > 0 ? { kind: 'super', node: body[superIdx], hoists } : { kind: 'node', node: body[superIdx] });
@@ -293,7 +326,8 @@ export function translate(source: string, options: TranslateOptions): TranslateR
 
 /** Translate one AS3 file. Does not run the syntax check. */
 export function translateCore(source: string, options: TranslateOptions): TranslateResult {
-  const src = normalizeNewlines(source);
+  // Guard registers an obfuscator reads and nothing writes are declared first (registers.ts).
+  const src = declareUnwrittenRegisters(normalizeNewlines(source));
   const tokens = tokenize(src);
   const { nodes } = scan(tokens);
 
