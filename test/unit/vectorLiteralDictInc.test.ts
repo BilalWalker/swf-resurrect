@@ -38,7 +38,7 @@ describe('Vector literal and Dictionary increments', () => {
     const ts = translate([{ className: 'D', source: D }], 'D').get('D') ?? '';
     expect(ts).toContain('(this.timers.set(k, this.timers.get(k) - 1), this.timers.get(k));');
     expect(ts).toContain('(D.counts.set(k, D.counts.get(k) + 1), D.counts.get(k));');
-    expect(ts).toContain('var n: number = (this.timers.set(k, this.timers.get(k) + 1), this.timers.get(k) - 1);');
+    expect(ts).toContain('var n: number = ((this.timers.set(k, this.timers.get(k) + 1), this.timers.get(k) - 1)) | 0;');
   });
 });
 

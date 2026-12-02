@@ -36,7 +36,7 @@ describe('function expressions', () => {
   it('are arrow functions that keep the instance, the enclosing locals and their own parameters', () => {
     const { text, kinds } = translateK();
     expect(kinds).toEqual([]);
-    expect(text).toMatch(/var Update: Function \| null = \(\) => \{\s*this\.score \+= total;/);
+    expect(text).toMatch(/var Update: Function \| null = \(\) => \{\s*this\.score = \(this\.score \+ \(total\)\) \| 0;/);
     expect(text).toMatch(/var inner: Function \| null = \(e: Event \| null\) => \{\s*this\.gotoAndStop\(2\);\s*\};/);
     expect(text).toContain('var SetupSound: Function | null = (volume: number = 1) => {');
     expect(text).toMatch(/this\.stage\.addEventListener\(Event\.ENTER_FRAME, \(e: Event \| null\) => \{\s*Update\(\);\s*\}\);/);
@@ -57,8 +57,8 @@ describe('function expressions', () => {
     const c = planTranslate([{ className: 'K', source: src }], sc, tsSyntaxCheck).classes[0];
     expect(c.diagnostics.filter((d) => d.kind !== 'loose-type')).toEqual([]);
     expect(c.text).toContain("import { Event } from '../shim';");
-    expect(c.text).toMatch(/public f\(a: number\): number \{\s*const twice = \(x: number\) => \{\s*return x \* 2 \+ this\.n;\s*\};\s*const addHandler = \(\) => \{\s*const helper = /);
-    expect(c.text).toMatch(/var r: number = twice\(a\);\s*addHandler\(\);\s*return r;/);
+    expect(c.text).toMatch(/public f\(a: number\): number \{\s*a = a \| 0;\s*const twice = \(x: number\) => \{\s*return x \* 2 \+ this\.n;\s*\};\s*const addHandler = \(\) => \{\s*const helper = /);
+    expect(c.text).toMatch(/var r: number = \(twice\(a\)\) \| 0;\s*addHandler\(\);\s*return r;/);
     expect(tsSyntaxCheck(c.text)).toEqual([]);
   });
 });

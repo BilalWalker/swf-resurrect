@@ -16,6 +16,7 @@ import type { Token } from './tokenizer';
 import type { MemberContext, RewriteContext, RewriteResult, Rewriter, TokenSlice } from './emitTs';
 import { isReference, resolveIdentifier } from './implicitThis';
 import { emittedMemberName, instanceFieldType, lookupInstance, staticFieldType } from './memberTables';
+import { coerceToDeclared } from './intCoerce';
 import type { MemberKindFound, MemberTables } from './memberTables';
 import type { Diagnostic, ImportRecord } from './types';
 
@@ -610,6 +611,10 @@ class ExprRewriter {
 
   private step(i: number, hi: number, lo: number): Parsed {
     const t = this.toks[i];
+    if (t.kind === 'punct' && ASSIGN_OPS.has(t.text) && i > lo) {
+      const stored = this.intStore(i, hi, lo);
+      if (stored !== null) return stored;
+    }
     if (t.kind === 'punct' && (t.text === '++' || t.text === '--')) {
       const pre = this.dictionaryPrefix(i, hi);
       if (pre !== null) return pre;
@@ -1002,6 +1007,55 @@ class ExprRewriter {
   wholeDictionary(): boolean {
     const r = this.receiver(0);
     return r !== null && r.kind === 'dict' && r.next === this.toks.length;
+  }
+
+  /**
+   * `x = e` and `x op= e` with x a local, `this.f` or a bare field declared int or uint: the stored value is coerced as
+   * AVM2 does (`x = (e) | 0`, `x = (x op (e)) | 0`). Null when the left side is no such slot. Bitwise compound
+   * operators already give an int32, so on an int slot they are kept.
+   */
+  private intStore(i: number, hi: number, lo: number): Parsed | null {
+    const op = this.toks[i].text;
+    let from = i - 1;
+    const nameTok = this.toks[from];
+    if (nameTok === undefined || nameTok.kind !== 'id') return null;
+    let declared: string | null = null;
+    const member = this.member;
+    if (from - 2 >= lo && this.isP(from - 1, '.') && this.isId(from - 2, 'this')) {
+      from -= 2;
+      if (from - 1 >= lo && this.isP(from - 1, '.')) return null;
+      if (member === null || member.isStatic) return null;
+      declared = instanceFieldType(this.opts.tables, selfKey(this.opts.self, member.className), nameTok.text);
+    } else {
+      if (from - 1 >= lo && (this.isP(from - 1, '.') || this.isP(from - 1, '::'))) return null;
+      if (this.locals.has(nameTok.text)) declared = this.localTypes.get(nameTok.text) ?? null;
+      else if (member !== null && !this.env.classNames.has(nameTok.text)) {
+        const self = selfKey(this.opts.self, member.className);
+        declared = member.isStatic
+          ? staticFieldType(this.opts.tables, self, nameTok.text)
+          : (instanceFieldType(this.opts.tables, self, nameTok.text) ?? staticFieldType(this.opts.tables, self, nameTok.text));
+      }
+    }
+    if (declared !== 'int' && declared !== 'uint') return null;
+    if (declared === 'int' && (op === '&=' || op === '|=' || op === '^=' || op === '<<=' || op === '>>=')) return null;
+    // The right side runs to a depth-0 `,` or the bracket that closes around the assignment.
+    let end = i + 1;
+    let depth = 0;
+    for (; end < hi; end++) {
+      const t = this.toks[end];
+      if (t.kind !== 'punct') continue;
+      if (t.text === '(' || t.text === '[' || t.text === '{') depth++;
+      else if (t.text === ')' || t.text === ']' || t.text === '}') {
+        if (depth === 0) break;
+        depth--;
+      } else if (depth === 0 && (t.text === ',' || t.text === ';')) break;
+    }
+    if (end === i + 1) return null;
+    const rhs = this.range(i + 1, end);
+    const single = end === i + 2 && this.toks[i + 1].kind === 'id' && this.locals.has(this.toks[i + 1].text);
+    if (op === '=') return { text: `= ${coerceToDeclared(declared, rhs, single ? this.localTypes.get(this.toks[i + 1].text) : null)}`, next: end };
+    const lhs = this.range(from, i).trim();
+    return { text: `= ${coerceToDeclared(declared, `${lhs} ${op.slice(0, -1)} (${rhs.trim()})`)}`, next: end };
   }
 
   /** True when the tokens are one name whose declared type is `*`, `Object` or none. */

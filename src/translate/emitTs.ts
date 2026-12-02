@@ -17,6 +17,7 @@
 import { normalizeNewlines, tokenize } from './tokenizer';
 import type { Token } from './tokenizer';
 import { childBodies, functionExprsOf, scan } from './scanner';
+import { coerceToDeclared } from './intCoerce';
 import type { FunctionExprNode } from './scanner';
 import { collectFunctionLocals, collectFunctionLocalTypes } from './implicitThis';
 import type {
@@ -758,7 +759,7 @@ class Emitter {
       const t = this.type(dc.type, dc.line, 'field');
       const typed = t === '' ? '' : ': ' + t;
       let init: string;
-      if (dc.init !== null) init = this.expr(dc.init);
+      if (dc.init !== null) init = coerceToDeclared(dc.typeText, this.expr(dc.init));
       else init = this.rw.fieldDefault?.(dc.type === null ? null : this.slice(dc.type)) ?? 'undefined as any';
       this.push(d, `private static __s_${dc.name}${typed};`);
       this.push(d, `${vis}static get ${dc.name}()${typed} {`);
@@ -815,9 +816,22 @@ class Emitter {
     }
     let s = name + (t === '' ? '' : ': ' + t);
     if (dropInit) return s;
-    if (dc.init !== null) s += ' = ' + this.expr(dc.init);
+    if (dc.init !== null) s += ' = ' + coerceToDeclared(dc.typeText, this.expr(dc.init), this.localTypeOf(dc.init));
     else if (dflt !== null) s += ' = ' + dflt;
     return s;
+  }
+
+  /** The declared type of the local that the range is, when it is one local name; otherwise null. */
+  private localTypeOf(r: TokRange): string | null {
+    let only: Token | null = null;
+    for (let k = r.from; k < r.to; k++) {
+      const t = this.tokens[k];
+      if (t.kind === 'comment') continue;
+      if (only !== null) return null;
+      only = t;
+    }
+    if (only === null || only.kind !== 'id' || this.fn === null || !this.fn.locals.has(only.text)) return null;
+    return this.fn.localTypes.get(only.text) ?? null;
   }
 
   private paramText(p: Param, typeOverride: string | null = null): string {
@@ -852,6 +866,10 @@ class Emitter {
       const head = this.curClass === null && n.kind === 'method' ? `export function ${n.name}` : `${this.modifiers(n.modifiers, false)}${name}`;
       this.push(d, `${head}(${params})${ret === '' ? '' : ': ' + ret} {`);
       this.span(n.startLine, n.body.openLine, 'translated');
+      // An int or uint parameter holds the coerced argument (AVM2 coerces on the call).
+      for (const p of n.params) {
+        if (!p.rest && (p.typeText === 'int' || p.typeText === 'uint')) this.push(d + 1, `${p.name} = ${coerceToDeclared(p.typeText, p.name)};`);
+      }
       if (plan !== null) this.bodyItems(plan, d + 1);
       else this.nodeList(hoistFunctions(n.body.nodes), d + 1, cls);
       this.push(d, '}');

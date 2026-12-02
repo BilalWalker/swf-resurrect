@@ -28,7 +28,7 @@ describe('switch', () => {
    return "a";
   }`);
     expect(kinds).toEqual([]);
-    expect(text).toMatch(/switch \(a\) \{\s*case 1:\s*case 2:\s*this\.n = a > 1 \? 2 : 3;\s*break;\s*case this\.n \+ 1:/);
+    expect(text).toMatch(/switch \(a\) \{\s*case 1:\s*case 2:\s*this\.n = \(a > 1 \? 2 : 3\) \| 0;\s*break;\s*case this\.n \+ 1:/);
     expect(text).toMatch(/default:\s*var local: number = a;\s*this\.n = local;/);
     expect(tsSyntaxCheck(text)).toEqual([]);
   });

@@ -227,7 +227,7 @@ describe('planTranslate: implicit this (Requirement 22)', () => {
   it('resolves an inherited static to its declaring class and imports that class once', () => {
     const c = translate(sources);
     expect(c.text).toContain('return UIComponent.mergeStyles(this.n);');
-    expect(c.text).toContain('this.n = this.size + 1;');
+    expect(c.text).toContain('this.n = (this.size + 1) | 0;');
     expect(c.text).toContain('this.draw();');
     expect(c.text).toContain('BaseButton.count++;');
     expect(c.importRecords.filter((r) => r.kind === 'class' && r.target === 'fl.core.UIComponent')).toHaveLength(1);
