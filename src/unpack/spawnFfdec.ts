@@ -25,17 +25,30 @@ export interface SpawnOutput {
  */
 export const FFDEC_JVM_OPTIONS: readonly string[] = ['-Xss64m'];
 
+/** Optional maximum heap for FFDec, e.g. `1500m` or `2g`. Unset: the JVM default (a quarter of the memory limit). */
+export const ENV_FFDEC_HEAP = 'SWF_RESURRECT_FFDEC_HEAP';
+
+/**
+ * The JVM options for one run: FFDEC_JVM_OPTIONS, plus `-Xmx<value>` when SWF_RESURRECT_FFDEC_HEAP holds a valid size.
+ * A large SWF's -swf2xml dump can need more heap than the default allows (a 9.8 MB game needed 1.5 GiB); the image
+ * build sets it for prewarm only, where no user conversion shares the memory. An invalid value is ignored.
+ */
+export function ffdecJvmOptions(env: Readonly<Record<string, string | undefined>> = process.env): string[] {
+  const heap = env[ENV_FFDEC_HEAP];
+  return heap !== undefined && /^[1-9]\d{0,5}[mMgG]$/.test(heap) ? [...FFDEC_JVM_OPTIONS, `-Xmx${heap}`] : [...FFDEC_JVM_OPTIONS];
+}
+
 /** Runs one FFDec invocation. Injectable so error paths can be tested without Java. */
 export type FfdecSpawner = (req: SpawnRequest) => Promise<SpawnOutput>;
 
 /**
- * Spawns `java -Xss64m -jar <jar> ...args` (FFDEC_JVM_OPTIONS) without a shell. Output is ANSI-stripped.
+ * Spawns `java -Xss64m [-Xmx<heap>] -jar <jar> ...args` (ffdecJvmOptions) without a shell. Output is ANSI-stripped.
  * @throws JavaNotFoundError on ENOENT, FfdecTimeoutError after timeoutMs (child is killed),
  *         FfdecExitError on a non-zero exit code.
  */
 export const spawnFfdec: FfdecSpawner = (req) =>
   new Promise<SpawnOutput>((resolve, reject) => {
-    const child = spawn(req.javaCommand, [...FFDEC_JVM_OPTIONS, '-jar', req.jarPath, ...req.args], { shell: false });
+    const child = spawn(req.javaCommand, [...ffdecJvmOptions(), '-jar', req.jarPath, ...req.args], { shell: false });
     track(child);
     let stdout = '';
     let stderr = '';

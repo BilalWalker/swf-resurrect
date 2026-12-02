@@ -75,8 +75,9 @@ RUN npm run fetch:games
 # Convert every bundled sample now, so the image starts with the gallery ready. Fails the build
 # if any repository sample does not convert; a fetched freeware game that does not only warns.
 # Build time has no user waiting, so the limits are wider than the server's: a small host (2 vCPU)
-# needs minutes to unpack the larger games.
-RUN SWF_RESURRECT_TIMEOUT_S=1800 SWF_RESURRECT_STAGE_LIMIT_S=400 npm run web:prewarm
+# needs minutes to unpack the larger games, and FFDec more heap than its default for the largest
+# (only here: at run time conversions share the container's memory limit).
+RUN SWF_RESURRECT_TIMEOUT_S=1800 SWF_RESURRECT_STAGE_LIMIT_S=400 SWF_RESURRECT_FFDEC_HEAP=1500m npm run web:prewarm
 
 EXPOSE 7860
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
