@@ -69,3 +69,4 @@ export { URLLoader, URLLoaderDataFormat } from './URLLoader';
 export { URLRequest, URLRequestMethod } from './URLRequest';
 export { URLVariables } from './URLVariables';
 export { IOErrorEvent, ProgressEvent, SecurityErrorEvent } from './netEvents';
+export { ContextMenuEvent } from './ContextMenuEvent';

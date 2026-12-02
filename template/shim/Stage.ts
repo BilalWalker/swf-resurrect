@@ -47,6 +47,18 @@ export class Stage extends EventDispatcher {
     this._scaleMode = v;
     namedLimit('stage-scaleMode', 'Stage.scaleMode is stored and has no effect on drawing');
   }
+  private _quality = 'HIGH';
+  /**
+   * Stored only; drawing does not change (Named_Limit `stage-quality`). Read back in upper case, as the Flash
+   * documentation of Stage.quality says ("HIGH" for StageQuality.HIGH); not measured.
+   */
+  get quality(): string {
+    return this._quality;
+  }
+  set quality(v: string) {
+    this._quality = String(v).toUpperCase();
+    namedLimit('stage-quality', 'Stage.quality is stored and has no effect on drawing');
+  }
   /** Pointer x in stage coordinates: the last position the Player received. */
   get mouseX(): number {
     return getPointerPosition().x;

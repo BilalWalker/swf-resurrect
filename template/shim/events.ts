@@ -9,6 +9,11 @@ import { declareImplements, defineInterface, type AS3InterfaceToken } from './in
  * Event subclass ((e: MouseEvent) => void), and MouseEvent and KeyboardEvent have members that Event lacks.
  */
 export type Listener = { bivarianceHack(e: Event): void }['bivarianceHack'];
+/**
+ * What addEventListener takes: a Listener, or a value typed `Function`, which is what an AS3 variable or parameter
+ * declared `:Function` translates to. It is called with the event like any other listener.
+ */
+export type ListenerArg = Listener | Function;
 
 export class Event {
   static readonly ENTER_FRAME = 'enterFrame';
@@ -114,7 +119,7 @@ export class KeyboardEvent extends Event {
 }
 
 interface Registration {
-  readonly listener: Listener;
+  readonly listener: ListenerArg;
   readonly priority: number;
 }
 
@@ -126,10 +131,13 @@ export class EventDispatcher implements IEventDispatcher {
    * Registers once per (type, listener) at any priority: a listener already present is ignored, as in Ruffle
    * `events.rs` `add_event_listener`. `useCapture` and `useWeakReference` are ignored (Named_Limits).
    */
-  addEventListener(type: string, listener: Listener, useCapture = false, priority = 0, useWeakReference = false): void {
+  addEventListener(type: string, listener: ListenerArg, useCapture = false, priority = 0, useWeakReference = false): void {
     if (useCapture) namedLimit('useCapture-ignored', type);
     if (useWeakReference) namedLimit('useWeakReference-ignored', `addEventListener('${type}') useWeakReference is ignored: listeners are held strongly`);
     if (type === MouseEvent.MOUSE_WHEEL) namedLimit('mouse-wheel-not-dispatched', 'the Player does not dispatch mouseWheel; the listener is registered and never called');
+    if (type === 'menuSelect' || type === 'menuItemSelect') {
+      namedLimit('context-menu-not-dispatched', 'the Player shows no context menu; the listener is registered and never called by it');
+    }
     registerBroadcastListener(this, type);
     const entry: Registration = { listener, priority: Math.trunc(priority) };
     const list = this.listeners.get(type);
@@ -146,7 +154,7 @@ export class EventDispatcher implements IEventDispatcher {
     this.listeners.set(type, next);
   }
   /** Takes effect from the next dispatch; a dispatch in progress works on a snapshot. */
-  removeEventListener(type: string, listener: Listener, _useCapture = false): void {
+  removeEventListener(type: string, listener: ListenerArg, _useCapture = false): void {
     const list = this.listeners.get(type);
     if (list === undefined) return;
     const i = list.findIndex((r) => r.listener === listener);
@@ -198,8 +206,8 @@ export class EventDispatcher implements IEventDispatcher {
  * names the interface, without extending EventDispatcher, is not registered under it: `is` answers false for it.
  */
 export interface IEventDispatcher {
-  addEventListener(type: string, listener: Listener, useCapture?: boolean, priority?: number, useWeakReference?: boolean): void;
-  removeEventListener(type: string, listener: Listener, useCapture?: boolean): void;
+  addEventListener(type: string, listener: ListenerArg, useCapture?: boolean, priority?: number, useWeakReference?: boolean): void;
+  removeEventListener(type: string, listener: ListenerArg, useCapture?: boolean): void;
   /** Flash returns a Boolean; the Shim's EventDispatcher returns nothing, so the type allows both. */
   dispatchEvent(event: Event): boolean | void;
   hasEventListener(type: string): boolean;
