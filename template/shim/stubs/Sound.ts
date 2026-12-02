@@ -2,11 +2,12 @@
 import { stubCall, stubConstructed, stubInstance, stubNoEvent } from '../stubSupport';
 import { SoundChannel } from './SoundChannel';
 import { EventDispatcher } from '../events';
+import type { SoundLoaderContext } from './SoundLoaderContext';
 import type { SoundTransform } from './SoundTransform';
 import type { URLRequest } from '../URLRequest';
 
 export class Sound extends EventDispatcher {
-  constructor(stream: URLRequest | null = null) {
+  constructor(stream: URLRequest | null = null, context: SoundLoaderContext | null = null) {
     super();
     stubConstructed("Sound", true, "Sound dispatches no soundComplete event: a game that waits for it keeps waiting");
   }
@@ -16,7 +17,7 @@ export class Sound extends EventDispatcher {
     return stubCall("Sound.play", stubInstance(this, "play", () => new SoundChannel()));
   }
 
-  load(stream: URLRequest): void {
+  load(stream: URLRequest, context: SoundLoaderContext | null = null): void {
     stubNoEvent("Sound", "Sound dispatches no soundComplete event: a game that waits for it keeps waiting");
     stubCall("Sound.load", null);
   }

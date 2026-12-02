@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { FLASH_API_TABLE, entryOf, policyOf } from '../../src/translate/flashApiTable';
 
 const STUB = [
-  'flash.media.Sound', 'flash.media.SoundChannel', 'flash.media.SoundTransform', 'flash.media.SoundMixer',
+  'flash.media.Sound', 'flash.media.SoundChannel', 'flash.media.SoundTransform', 'flash.media.SoundLoaderContext', 'flash.media.SoundMixer',
   'flash.net.navigateToURL',
   'flash.net.LocalConnection', 'flash.system.Security', 'flash.external.ExternalInterface',
   'flash.net.SharedObject',

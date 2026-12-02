@@ -62,6 +62,7 @@ export { SharedObject } from './stubs/SharedObject';
 export { Sound } from './stubs/Sound';
 export { SoundChannel } from './stubs/SoundChannel';
 export { SoundMixer } from './stubs/SoundMixer';
+export { SoundLoaderContext } from './stubs/SoundLoaderContext';
 export { SoundTransform } from './stubs/SoundTransform';
 
 // The loading classes over the project's own side files (Stream 5; runtime/localUrl.ts, netEnv.ts).

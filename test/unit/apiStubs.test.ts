@@ -178,6 +178,17 @@ describe('generated stubs (task 14.2)', () => {
     expect(ids()).toContain('api-stub:LocalConnection.allowInsecureDomain');
   });
 
+  it('SoundLoaderContext keeps bufferTime and checkPolicyFile, and Sound takes one', () => {
+    const d = new shim.SoundLoaderContext();
+    expect([d.bufferTime, d.checkPolicyFile]).toEqual([1000, false]);
+    const c = new shim.SoundLoaderContext(250, true);
+    expect([c.bufferTime, c.checkPolicyFile]).toEqual([250, true]);
+    expect(() => {
+      const s = new shim.Sound(null, c);
+      s.load(new shim.URLRequest('a.mp3'), c);
+    }).not.toThrow();
+  });
+
   it('SoundTransform starts at volume 1 and pan 0 (AS3 documentation default, not measured) and stores its arguments', () => {
     const d = new SoundTransform();
     expect([d.volume, d.pan]).toEqual([1, 0]);

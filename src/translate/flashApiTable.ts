@@ -75,11 +75,11 @@ export const FLASH_API_TABLE: readonly FlashApiEntry[] = [
     qualified: 'flash.media.Sound', policy: 'stub', canStall: true, extends: 'EventDispatcher',
     reason: `silent: sound output leaves the page; play() returns a SoundChannel stub; soundComplete is never dispatched`,
     members: [
-      ctor([['stream', 'URLRequest', 'null']]),
+      ctor([['stream', 'URLRequest', 'null'], ['context', 'SoundLoaderContext', 'null']]),
       method('play', 'SoundChannel', stubObject('SoundChannel'), {
         params: [['startTime', 'Number', '0'], ['loops', 'int', '0'], ['sndTransform', 'SoundTransform', 'null']],
       }),
-      method('load', 'void', null, { params: [['stream', 'URLRequest']] }),
+      method('load', 'void', null, { params: [['stream', 'URLRequest'], ['context', 'SoundLoaderContext', 'null']] }),
       method('close', 'void', null),
       getter('length', 'Number', 0),
       getter('bytesLoaded', 'uint', 0),
@@ -111,6 +111,16 @@ export const FLASH_API_TABLE: readonly FlashApiEntry[] = [
       field('leftToRight', 'Number', 0),
       field('rightToLeft', 'Number', 0),
       field('rightToRight', 'Number', 0),
+    ],
+  },
+  {
+    qualified: 'flash.media.SoundLoaderContext', policy: 'stub',
+    reason: NO_EFFECT,
+    members: [
+      // AS3 documentation defaults (bufferTime 1000 ms, checkPolicyFile false), not measured.
+      ctor([['bufferTime', 'Number', '1000'], ['checkPolicyFile', 'Boolean', 'false']]),
+      field('bufferTime', 'Number', 1000),
+      field('checkPolicyFile', 'Boolean', false),
     ],
   },
   {
