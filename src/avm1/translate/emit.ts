@@ -234,6 +234,9 @@ export class Emitter {
       case 'Null':
         return 'null';
       case 'Undefined':
+        if (e.emptyPop === true) {
+          this.limit('empty-stack-pop', e.line, 'a value is read from an operand stack that holds nothing (FFDec prints §§pop()); it is undefined, as in AVM1');
+        }
         return 'undefined';
       case 'This':
         return ctx.self;

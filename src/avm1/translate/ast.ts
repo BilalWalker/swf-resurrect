@@ -9,7 +9,11 @@ export type Expr =
   | { type: 'Str'; line: number; value: string }
   | { type: 'Bool'; line: number; value: boolean }
   | { type: 'Null'; line: number }
-  | { type: 'Undefined'; line: number }
+  /**
+   * `undefined`. With `emptyPop` it stands for FFDec's `§§pop()` in a script that never pushes: a value taken from
+   * an operand stack that holds nothing, which is undefined in AVM1.
+   */
+  | { type: 'Undefined'; line: number; emptyPop?: true }
   | { type: 'Array'; line: number; elements: Expr[] }
   | { type: 'Object'; line: number; props: Array<{ key: string; value: Expr }> }
   | { type: 'Func'; line: number; name: string | null; params: string[]; body: Stmt[] }

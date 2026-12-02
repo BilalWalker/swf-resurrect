@@ -707,6 +707,14 @@ class Parser {
           return { type: 'Func', line, name, params, body: this.block() };
         }
       }
+      // `§§pop()` in a script without any `§§push`: nothing in the script put a value on the operand stack, each
+      // script starts with an empty one, and a pop from an empty stack gives undefined. A protector wraps every
+      // script in `if(!§§pop()) { ... }` this way; the body then always runs. With a push anywhere in the script
+      // the stack cannot be followed from the decompiled text, and the script stays untranslated.
+      if (t.text === '§§pop' && this.isPunct('(', 1) && this.isPunct(')', 2) && !this.toks.some((x) => x.text === '§§push')) {
+        this.pos += 3;
+        return { type: 'Undefined', line, emptyPop: true };
+      }
       if (t.text.startsWith('§§')) throw new Avm1ParseError('ffdec-stack-op', line, `FFDec could not decompile this part (${t.text})`);
       this.pos++;
       return { type: 'Ident', line, name: t.text };

@@ -451,6 +451,25 @@ describe('computed eval and set, delete of a local', () => {
   });
 });
 
+describe('a pop from an empty stack (FFDec §§pop())', () => {
+  it('is undefined in a script that never pushes, so a script wrapped in if(!§§pop()) runs its body', () => {
+    const src = 'if(!§§pop())\n{\n   getURL("http://example.com","_blank");\n}\n';
+    const r = translateAvm1Unit(unit(src), { swfVersion: 8 });
+    expect(r.ok && r.code).toBe('if (!rt.toBoolean(undefined)) {\n  s.getURL?.("http://example.com", "_blank");\n}');
+    expect(r.ok && r.limits.map((l) => [l.construct, l.line])).toEqual([['empty-stack-pop', 1], ['getURL', 3]]);
+  });
+  it('stays a named problem when the script pushes anywhere, or uses another stack form', () => {
+    const problems = (src: string): Array<[string, number]> => {
+      const r = translateAvm1Unit(unit(src), { swfVersion: 8 });
+      return r.ok ? [] : r.problems.map((p) => [p.construct, p.line]);
+    };
+    expect(problems('§§push(1);\nif(!§§pop())\n{\n   stop();\n}\n')).toEqual([['ffdec-stack-op', 1]]);
+    expect(problems('if(!§§pop())\n{\n   stop();\n}\n§§push(1);\n')).toEqual([['ffdec-stack-op', 1]]);
+    expect(problems('trace(§§pop);\n')).toEqual([['ffdec-stack-op', 1]]);
+    expect(problems('§§goto(addr12);\n')).toEqual([['ffdec-stack-op', 1]]);
+  });
+});
+
 describe('ifFrameLoaded', () => {
   it('always runs its body, with the scene form too, and lists that as a limit', () => {
     // The usual loading loop: frame 1 waits for a frame, frame 2 goes back to 1. Skipping the body loops for ever.
