@@ -9,6 +9,7 @@ import { namedLimit } from './errorSink';
 import type { Rectangle } from './Rectangle';
 import { isStage, type ParentNode, type Stage } from './Stage';
 import { movieLoaderInfo, type MovieLoaderInfo } from './movieInfo';
+import { Transform } from './Transform';
 
 export class DisplayObject extends EventDispatcher {
   x = 0;
@@ -152,6 +153,15 @@ export class DisplayObject extends EventDispatcher {
       if (p._isStageRoot) return p;
     }
     return null;
+  }
+  private _transform: Transform | null = null;
+  /**
+   * `transform`, its 3D part only (Transform.ts): made on first use and kept. It is the root's transform, with a
+   * PerspectiveProjection from the start, when this object is the root clip at that first use.
+   */
+  get transform(): Transform {
+    this._transform ??= new Transform(this._isStageRoot);
+    return this._transform;
   }
   /** `loaderInfo`: the one of the movie (movieInfo.ts), for every display object. */
   get loaderInfo(): MovieLoaderInfo {

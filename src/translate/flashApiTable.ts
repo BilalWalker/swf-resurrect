@@ -231,6 +231,22 @@ export const FLASH_API_TABLE: readonly FlashApiEntry[] = [
     qualified: 'flash.system.Capabilities', policy: 'real',
     reason: 'answers with chosen player values and the browser\'s language and screen size; not neutral, and the first read is reported (capabilities-chosen-values)',
   },
+  {
+    qualified: 'flash.geom.Vector3D', policy: 'real',
+    reason: 'pure value class; computes its results',
+  },
+  {
+    qualified: 'flash.geom.Matrix3D', policy: 'real',
+    reason: 'pure value class for computation; nothing is drawn in 3D (perspective-not-drawn when one is given to a display object)',
+  },
+  {
+    qualified: 'flash.geom.PerspectiveProjection', policy: 'real',
+    reason: 'keeps fieldOfView, focalLength and projectionCenter; nothing is drawn in 3D (perspective-not-drawn)',
+  },
+  {
+    qualified: 'flash.geom.Transform', policy: 'real',
+    reason: 'the transform of a display object, its 3D part only: perspectiveProjection and matrix3D are kept and not drawn',
+  },
   // The loading classes (Stream 5): real, over the project's own side files only (template/runtime/localUrl.ts).
   {
     qualified: 'flash.net.URLRequest', policy: 'real',

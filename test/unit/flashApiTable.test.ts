@@ -11,7 +11,8 @@ const STUB = [
 ];
 // Stream 5: the loading classes left the stub list and are real (over the project's own side files).
 const REAL = [
-  'flash.geom.Point', 'flash.geom.Matrix', 'flash.geom.ColorTransform', 'flash.system.Capabilities', 'flash.net.URLRequest', 'flash.net.URLLoader', 'flash.net.URLVariables', 'flash.display.Loader', 'flash.display.LoaderInfo',
+  'flash.geom.Point', 'flash.geom.Matrix', 'flash.geom.ColorTransform', 'flash.system.Capabilities',
+  'flash.geom.Vector3D', 'flash.geom.Matrix3D', 'flash.geom.PerspectiveProjection', 'flash.geom.Transform', 'flash.net.URLRequest', 'flash.net.URLLoader', 'flash.net.URLVariables', 'flash.display.Loader', 'flash.display.LoaderInfo',
 ];
 const GAP = [
   'flash.utils.ByteArray', 'flash.display.BitmapData', 'flash.display.Bitmap', 'XML', 'XMLList',
