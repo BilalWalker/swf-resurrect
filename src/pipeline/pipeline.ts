@@ -593,7 +593,7 @@ export async function runPipeline(args: PipelineArgs, stages: PipelineStages, io
         ffdecJarPath: args.ffdecJarPath,
         allowanceMs: unpackS * 1000,
         allowanceLabel: `${unpackS} s stage limit`,
-        ...(acceptAvm1 ? { acceptAvm1: true } : {}),
+        ...(acceptAvm1 ? { acceptAvm1: true } : { deobfuscate: true }),
       }),
     );
     if (facts !== null) {

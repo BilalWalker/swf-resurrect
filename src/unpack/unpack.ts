@@ -31,6 +31,13 @@ export interface UnpackInput {
    * throwing NotAs3Error. The result then has `avm1: true`. Absent or false: the AS3 check as before.
    */
   acceptAvm1?: boolean;
+  /**
+   * Export the scripts with FFDec's AS3 deobfuscation on (`-config autoDeobfuscate=1`). An obfuscator's dead guards,
+   * opaque jumps and stack tricks then decompile to plain code instead of `§§push`, `§§pop` and `§§goto` forms that
+   * cannot be translated. The pipeline sets it for an ActionScript 3 file only, so the AVM1 path reads what it read
+   * before.
+   */
+  deobfuscate?: boolean;
 }
 
 export interface UnpackResult {
@@ -112,7 +119,7 @@ export async function unpack(input: UnpackInput): Promise<UnpackResult> {
   const exportP = run({
     javaCommand,
     jarPath,
-    args: ['-format', 'text:svg', '-export', 'shape,script,text', workDir, swfPath],
+    args: [...(input.deobfuscate === true ? ['-config', 'autoDeobfuscate=1'] : []), '-format', 'text:svg', '-export', 'shape,script,text', workDir, swfPath],
     timeoutMs,
     signal: exportAbort.signal,
   }).then(
