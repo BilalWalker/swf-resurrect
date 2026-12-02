@@ -217,9 +217,14 @@ function drawFill(g: Graphics, path: ShapePath, textures: BitmapTextures): void 
     // nothing, and left in, a later cut() can reach it (cut also gives the hole to the instruction before the last
     // when the last already has one) and throw all the same.
     if (!keepIfDrawn(g, 'fill')) continue;
-    for (const hole of contour.holes) {
-      if (!hasSegment(hole)) continue;
-      tracePath(g, hole);
+    // All holes of the contour go into one path and one cut(). PixiJS cut() looks at the last two instructions (for a
+    // fill followed by its stroke): when the last already has a hole, the new one is added to the instruction before
+    // it as well. One cut per hole therefore gave every hole after the first to the previous contour's fill too, and
+    // a small outline with large holes it does not contain triangulates into solid colour (a black box over a
+    // character's head in a real file). The first cut of a fill sets its hole and stops there.
+    const holes = contour.holes.filter(hasSegment);
+    if (holes.length > 0) {
+      for (const hole of holes) tracePath(g, hole);
       g.cut();
     }
   }

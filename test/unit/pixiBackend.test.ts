@@ -152,6 +152,28 @@ describe('drawShape: outlines that give no geometry', () => {
     }
     expect(list.some((i) => i.data.hole !== undefined)).toBe(true);
   });
+
+  it('gives the holes of a contour to its own fill only, also with many holes after another contour', () => {
+    // A small outline drawn just before a large one with several holes: PixiJS cut() adds a hole to the instruction
+    // before the last when the last already has one, so one cut per hole gave the small fill holes it does not
+    // contain (a black box over a character's head in a real file).
+    interface HoleInstr { action: string; data: { hole?: { shapePath: { shapePrimitives: unknown[] } } } }
+    const shape: ShapeJson = {
+      formatVersion: 1,
+      paths: [{
+        contours: [
+          { outer: square(100, 5), holes: [] },
+          { outer: square(0, 60), holes: [square(2, 5), square(10, 5), square(20, 5), square(30, 5)] },
+        ],
+        fill,
+        stroke: null,
+      }],
+    };
+    const fills = (drawShape(shape, new Map() as never).context.instructions as unknown as HoleInstr[]).filter((i) => i.action === 'fill');
+    expect(fills).toHaveLength(2);
+    expect(fills[0]!.data.hole).toBeUndefined();
+    expect(fills[1]!.data.hole?.shapePath.shapePrimitives.length).toBe(4);
+  });
 });
 
 describe('setColorOffset on a destroyed node', () => {
