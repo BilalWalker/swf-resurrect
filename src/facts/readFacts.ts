@@ -18,7 +18,7 @@ export interface FactsLimits {
 export type InflateFn = (data: Uint8Array, maxOutputLength: number) => Uint8Array;
 
 export type FactsResult =
-  | { ok: true; facts: Facts; body: Uint8Array; abcRanges: TagRange[]; embeddedSwfs: EmbeddedSwf[] }
+  | { ok: true; facts: Facts; body: Uint8Array; abcRanges: TagRange[]; embeddedSwfs: EmbeddedSwf[]; binaryRanges: TagRange[] }
   | { ok: false; reasonCode: ReasonCode; facts: Facts | null };
 
 const HEADER_SOURCE = [
@@ -61,7 +61,7 @@ export function readFacts(bytes: Uint8Array, limits: FactsLimits, inflate: Infla
   // Step 3: ZWS is header facts only (no LZMA decoder).
   if (sig === "ZWS") {
     facts.source.header = ["signature", "version", "compression", "sizeBytes", "declaredLength"];
-    return { ok: true, facts, body: new Uint8Array(0), abcRanges: [], embeddedSwfs: [] };
+    return { ok: true, facts, body: new Uint8Array(0), abcRanges: [], embeddedSwfs: [], binaryRanges: [] };
   }
 
   let body: Uint8Array;
@@ -89,5 +89,5 @@ export function readFacts(bytes: Uint8Array, limits: FactsLimits, inflate: Infla
   // Step 6. An ActionScript 1/2 file is no longer refused: the pipeline takes the AVM1 path for it (AVM1 contract
   // point 4). The reason code `actionscript-1-2` stays defined for Outcome_Files written before that path existed.
   facts.scriptVersion = scriptVersionOf(info.tagCodes);
-  return { ok: true, facts, body, abcRanges: info.abcRanges, embeddedSwfs: detectEmbeddedSwfs(body, info.binaryRanges) };
+  return { ok: true, facts, body, abcRanges: info.abcRanges, embeddedSwfs: detectEmbeddedSwfs(body, info.binaryRanges), binaryRanges: info.binaryRanges };
 }

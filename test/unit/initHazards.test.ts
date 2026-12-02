@@ -27,7 +27,40 @@ describe('findImportCuts', () => {
       edges: [e('Fly', 'Base', false), e('Base', 'Scene', false), e('Scene', 'Fly', false)],
     });
     expect(r.cuts).toEqual([]);
-    expect(r.problems).toEqual([{ className: 'Fly', path: ['Base', 'Scene', 'Fly'] }]);
+    // Base and Scene use Scene and Fly as their modules are evaluated, so each of the three is a hazard of its own.
+    expect(r.problems).toEqual([
+      { className: 'Base', path: ['Scene', 'Fly', 'Base'] },
+      { className: 'Fly', path: ['Base', 'Scene', 'Fly'] },
+      { className: 'Scene', path: ['Fly', 'Base', 'Scene'] },
+    ]);
+  });
+
+  it('cuts an import of a class that a static initialiser uses when that class reaches the user', () => {
+    // MathUtil has `static zero = new Vec()`; Vec imports MathUtil in a method only.
+    const r = findImportCuts({ bases: bases([]), edges: [e('MathUtil', 'Vec', false), e('Vec', 'MathUtil')] });
+    expect(r.cuts).toEqual([{ from: 'Vec', to: 'MathUtil' }]);
+    expect(r.problems).toEqual([]);
+  });
+
+  it('cuts deeper on the path when the used class reaches the user through another class', () => {
+    const r = findImportCuts({
+      bases: bases([]),
+      edges: [e('MathUtil', 'Vec', false), e('Vec', 'Mat', false), e('Mat', 'MathUtil')],
+    });
+    expect(r.cuts).toEqual([{ from: 'Mat', to: 'MathUtil' }]);
+  });
+
+  it('names the problem when two static initialisers use each other', () => {
+    const r = findImportCuts({ bases: bases([]), edges: [e('A', 'B', false), e('B', 'A', false)] });
+    expect(r.cuts).toEqual([]);
+    expect(r.problems).toEqual([
+      { className: 'A', path: ['B', 'A'] },
+      { className: 'B', path: ['A', 'B'] },
+    ]);
+  });
+
+  it('reports nothing for a static use of a class that does not reach the user', () => {
+    expect(findImportCuts({ bases: bases([]), edges: [e('MathUtil', 'Vec', false), e('Vec', 'Mat')] })).toEqual({ cuts: [], problems: [] });
   });
 
   it('falls back to a cuttable import deeper on the path', () => {

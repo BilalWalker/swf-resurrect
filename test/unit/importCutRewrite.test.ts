@@ -77,9 +77,34 @@ describe('import-cycle cut', () => {
       sceneWith(['Fly']),
       tsSyntaxCheck,
     );
-    expect(r.importCycles).toEqual([{ className: 'Fly', path: ['Base', 'Scene', 'Fly'] }]);
+    // Base and Scene also need Scene and Fly while their modules are evaluated, and each reaches the other.
+    expect(r.importCycles).toEqual([
+      { className: 'Base', path: ['Scene', 'Fly', 'Base'] },
+      { className: 'Fly', path: ['Base', 'Scene', 'Fly'] },
+      { className: 'Scene', path: ['Fly', 'Base', 'Scene'] },
+    ]);
     expect(r.classes.map((c) => c.className)).toEqual(['Base', 'Fly', 'Scene']);
     expect(r.classes.find((c) => c.className === 'Base')?.text).not.toContain('getDefinitionByName');
+  });
+
+  it('cuts the import back to a class whose static initialiser builds an instance, and the cut target registers itself', () => {
+    // MathUtil.zero is built while MathUtil's module is evaluated; Vec reads MathUtil in a method and in a field.
+    const r = planTranslate(
+      [
+        { className: 'MathUtil', source: cls('MathUtil', '    public static var zero:Vec = new Vec();\n    public function MathUtil() {\n    }') },
+        { className: 'Vec', source: cls('Vec', '    public var m:* = MathUtil;\n    public function len():Number {\n      return MathUtil.zero == null ? 0 : 1;\n    }') },
+      ],
+      sceneWith(['MathUtil']),
+      tsSyntaxCheck,
+    );
+    expect(r.importCycles ?? []).toEqual([]);
+    const vec = r.classes.find((c) => c.className === 'Vec');
+    const util = r.classes.find((c) => c.className === 'MathUtil');
+    expect(vec?.text).toContain("getDefinitionByName('MathUtil')");
+    expect(vec?.text).not.toContain('registerDefinitions');
+    // The cut target registers itself after its class, so Vec can read it while other modules are still evaluated.
+    expect(util?.text).toMatch(/import \{[^}]*registerDefinitions[^}]*\} from/);
+    expect(util?.text.trimEnd().endsWith('registerDefinitions({ "MathUtil": MathUtil });')).toBe(true);
   });
 
   it('registers every emitted class in classes.ts only when a cut exists', () => {

@@ -10,6 +10,16 @@
 import type { Token } from './tokenizer';
 
 /** Half-open range `[from, to)` of indices into the full token array. */
+/** `addr` and hexadecimal digits: the name FFDec gives a jump target. */
+function isJumpLabel(name: string): boolean {
+  if (name.length < 5 || !name.startsWith('addr')) return false;
+  for (let i = 4; i < name.length; i++) {
+    const c = name.charCodeAt(i);
+    if (!((c >= 48 && c <= 57) || (c >= 97 && c <= 102))) return false;
+  }
+  return true;
+}
+
 export interface TokRange {
   from: number;
   to: number;
@@ -959,6 +969,12 @@ class Scanner {
         return this.unsupportedSkip(startP, '"default xml namespace" is not supported');
       }
       if (this.isP(this.peek(1), ':')) {
+        // `addr00d1:` is a target of FFDec's `§§goto(addr00d1)` (code it could not decompile, never translated): only
+        // the label goes, as an empty statement, and the statement after it is read as usual.
+        if (isJumpLabel(t.text)) {
+          this.p += 2;
+          return this.emptyStmt(this.mkBase(startP, this.p), 'empty');
+        }
         return this.unsupportedSkip(startP, 'labels are not supported');
       }
       switch (t.text) {

@@ -586,6 +586,9 @@ class ExprRewriter {
 
   private step(i: number, hi: number, lo: number): Parsed {
     const t = this.toks[i];
+    // `§§push(x)`, `§§pop()`, `§§goto(addr)`: FFDec could not decompile this code (it prints stack operations and
+    // jumps). They are no TypeScript; the statement is left untranslated instead of breaking the whole file.
+    if (t.text.includes('§')) throw new ExprError('FFDec could not decompile this code (a §§ stack or jump form)');
     if (t.kind !== 'id') return this.raw(i);
     if (i > 0 && (this.isP(i - 1, '.') || this.isP(i - 1, '::'))) {
       // `this.name` where name is a renamed private of the class (per-class AS3 privates, see memberTables).
