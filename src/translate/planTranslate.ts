@@ -15,7 +15,7 @@ import { SHIM_AS3_NAMES } from './shimNames';
 import { normalizeNewlines, tokenize } from './tokenizer';
 import { as3InterfaceName } from './interfaceDecl';
 import { translate } from './translate';
-import { namedClasses } from './classNameLiterals';
+import { hasEmbedMetadata, namedClasses } from './classNameLiterals';
 import type { Diagnostic, ImportRecord, LineSpan, SyntaxCheck } from './types';
 
 export type { ImportRecord } from './types';
@@ -176,6 +176,15 @@ export function planTranslate(
       if (translated.has(name) && !emitted.has(name)) {
         emitted.add(name);
         queue.push(name);
+      }
+    }
+  }
+  // Asset classes (`[Embed(...)]`) are in the movie whether or not code names them; a name built at run time finds them.
+  if (seedRule === 'symbols-and-names') {
+    for (const s of sorted) {
+      if (!emitted.has(s.className) && hasEmbedMetadata(s.source)) {
+        emitted.add(s.className);
+        queue.push(s.className);
       }
     }
   }

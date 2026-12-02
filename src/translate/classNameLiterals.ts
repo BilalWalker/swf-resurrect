@@ -46,3 +46,17 @@ export function namedClasses(source: string, exported: ReadonlySet<string>): str
   }
   return [...found].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
 }
+
+/**
+ * True when `source` carries `[Embed(...)]` metadata: an asset class (a linked sound, bitmap or font) that Flash
+ * compiles into the movie whether or not other code names it. Games often find such classes by a name built at
+ * run time (`getDefinitionByName("BGM" + i)`), which no literal shows, so the planner keeps every one of them.
+ */
+export function hasEmbedMetadata(source: string): boolean {
+  if (source.indexOf('Embed') < 0) return false;
+  const toks = tokenize(normalizeNewlines(source)).filter((t) => t.kind !== 'comment');
+  for (let i = 0; i + 2 < toks.length; i++) {
+    if (toks[i].kind === 'punct' && toks[i].text === '[' && toks[i + 1].text === 'Embed' && toks[i + 2].text === '(') return true;
+  }
+  return false;
+}
