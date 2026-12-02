@@ -16,6 +16,11 @@ import type { Diagnostic } from './types';
 export interface ImportDecl {
   path: string;
   wildcard: boolean;
+  /**
+   * True for an import inside the package block (the scope of the file's public class); false for one after it (the
+   * scope of the file's private helper classes). Absent: inside.
+   */
+  inPackage?: boolean;
 }
 
 export interface ImportPlanInput {
@@ -109,8 +114,21 @@ export function planFileImports(input: ImportPlanInput): ImportPlan {
   const bareNames = [...input.bare.keys()].sort(cmp);
   for (const name of bareNames) {
     if (declared.has(name)) continue;
-    const cands = levelCandidates(name);
+    let cands = levelCandidates(name);
     if (cands.length === 0) continue; // a Shim name or unresolved: not a class import
+    if (cands.length > 1) {
+      // FFDec lists every import of the script after the package too, for the helper classes there; the package
+      // block's own import is the one the public class means. The whole file then uses it (one binding per file).
+      const own = cands.filter((c) => imports.some((imp) => !imp.wildcard && imp.path === c && imp.inPackage !== false));
+      if (own.length === 1) {
+        diagnostics.push({
+          kind: 'loose-type',
+          line: input.bare.get(name) as number,
+          message: `"${name}" is imported as ${listNames(cands)}; the package block's import ${own[0]} is used in the whole file, also in the classes after the package`,
+        });
+        cands = own;
+      }
+    }
     if (cands.length > 1) {
       ambiguous.add(name);
       diagnostics.push({

@@ -179,13 +179,13 @@ export function collectReferences(
     const prev = bare.get(name);
     if (prev === undefined || line < prev) bare.set(name, line);
   };
-  const walkImports = (list: readonly Node[]): void => {
+  const walkImports = (list: readonly Node[], inPackage: boolean): void => {
     for (const n of list) {
-      if (n.kind === 'package') walkImports(n.body);
-      else if (n.kind === 'import') imports.push({ path: n.path, wildcard: n.wildcard });
+      if (n.kind === 'package') walkImports(n.body, true);
+      else if (n.kind === 'import') imports.push({ path: n.path, wildcard: n.wildcard, inPackage });
     }
   };
-  walkImports(nodes);
+  walkImports(nodes, false);
   const addNamed = (names: readonly string[], line: number): void => {
     for (const n of names) {
       if (n.indexOf('.') >= 0) {
