@@ -704,6 +704,7 @@ export class Player {
     field._font = symbol.font ?? '';
     field._multiline = symbol.multiline === true;
     field._wordWrap = symbol.wordWrap === true;
+    field._html = symbol.html === true;
     field._input = symbol.input === true;
     field._variable = symbol.variable ?? '';
     field.selectable = symbol.selectable === true;

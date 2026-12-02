@@ -15,6 +15,7 @@
 import type { DisplayObject } from '../shim/DisplayObject';
 import { attachChild, detachChild, globalToLocal, namedLimit, reportCaughtError } from '../shim/internal';
 import { MovieClip } from '../shim/MovieClip';
+import { Avm1TextFields } from './textField';
 import { SimpleButton } from '../shim/SimpleButton';
 import { trace as shimTrace } from '../shim/trace';
 import { DisplayObjectContainer, Sprite } from '../shim/Sprite';
@@ -173,6 +174,8 @@ export class Avm1Engine {
   /** Classes of Object.registerClass, by character id. */
   readonly registeredClasses = new Map<number, unknown>();
   private readonly exports: ReadonlyMap<string, number>;
+  /** Text fields placed from DefineEditText: their AVM1 objects and VARIABLE binding. */
+  readonly textFields: Avm1TextFields = new Avm1TextFields(this);
   private hovered: Avm1Record | null = null;
   private pressed: Avm1Record | null = null;
   private dragging: { rec: Avm1Record; dx: number; dy: number; bounds: [number, number, number, number] | null } | null = null;
@@ -480,6 +483,7 @@ export class Avm1Engine {
 
   /** Start: the root and the tree its frame 1 built (the Player constructor ran no AVM1 code). */
   startRoot(): void {
+    this.textFields.syncVariables();
     this.execList = [this.root];
     this.queueFrame(this.root, this.root.lastFrame);
     for (const c of this.avmChildren(this.root.display)) this.instantiate(c, {});
@@ -584,6 +588,8 @@ export class Avm1Engine {
 
   /** Player hook: after one frame step (the timelines have advanced). */
   afterFrameStep(): void {
+    // Fields placed by this step are bound before its scripts run, as at placement in Flash.
+    this.textFields.syncVariables();
     for (const rec of this.execList.slice()) {
       if (!this.alive(rec)) continue;
       if (rec.kind === 'movieclip') this.queueClipEvent(rec, 'enterFrame');
@@ -593,6 +599,7 @@ export class Avm1Engine {
     // After the frame's own scripts: a sound they started is over one frame later, not in the same one.
     this.state.soundTick();
     this.queue.drain();
+    this.textFields.syncVariables();
   }
 
   /** Reconciles every live record (after code that may change the display list outside a frame step), then drains. */

@@ -25,6 +25,8 @@ export class TextField extends InteractiveObject {
   _font = '';
   _multiline = false;
   _wordWrap = false;
+  /** HTML text field: text set through the VARIABLE is shown without its tags. */
+  _html = false;
   /** An input field (DefineEditText without readOnly). */
   _input = false;
   /** The VARIABLE name of the field, '' when none. */

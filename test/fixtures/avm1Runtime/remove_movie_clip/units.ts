@@ -1,6 +1,6 @@
 // Hand translation of the FFDec export of test.swf in the shape of contract point 2. Written by hand, not by the
-// translator. Note: Convert does not place the two dynamic text fields (txt1, txt2), so their lines pass because
-// the names are undefined from the start, not because removeMovieClip removed them.
+// translator. Convert places the two dynamic text fields (txt1, txt2); their lines pass because swapDepths moves each
+// to depth 0 and removeMovieClip then removes it.
 import type { HandUnit } from '../../../support/avm1RuntimeHarness';
 import { frameUnit } from '../../../support/avm1RuntimeHarness';
 
