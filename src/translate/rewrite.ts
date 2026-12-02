@@ -54,6 +54,9 @@ const PRIMITIVE_IS_TYPES: ReadonlySet<string> = new Set([
   'int', 'uint', 'Number', 'String', 'Boolean', 'Object', 'Array',
 ]);
 
+/** Classes whose `new` gives a primitive in AS3 (see newPrimitive). */
+const NEW_PRIMITIVE_TYPES: ReadonlySet<string> = new Set(['Number', 'Boolean', 'String', 'int', 'uint']);
+
 /** The static constants of int and uint. */
 const INT_CONSTANTS: Readonly<Record<string, string>> = {
   'int.MAX_VALUE': '2147483647',
@@ -646,6 +649,10 @@ class ExprRewriter {
       return this.raw(i);
     }
     if (t.text === 'new' && this.isP(i + 1, '<')) return this.vectorLiteral(i, hi);
+    if (t.text === 'new') {
+      const prim = this.newPrimitive(i, hi);
+      if (prim !== null) return prim;
+    }
     const bound = this.chainBinding(i);
     if (bound !== null) return bound;
     if ((t.text === 'Class' || t.text === 'Function') && this.isP(i + 1, '(')) {
@@ -855,6 +862,23 @@ class ExprRewriter {
     const op = word === 'int' ? '| 0' : '>>> 0';
     const text = this.needsWrap(i + 2, close) ? `((${inner}) ${op})` : `(${inner} ${op})`;
     return { text, next: close + 1 };
+  }
+
+  /**
+   * `new Number(x)`, `new Boolean(x)`, `new String(x)`, `new int(x)`, `new uint(x)`: AS3 gives the primitive (0, false,
+   * "" without an argument), so the conversion call without `new`; a JS wrapper object would be truthy and no number.
+   * Null when the class after `new` is none of these or a local of that name.
+   */
+  private newPrimitive(i: number, hi: number): Parsed | null {
+    const c = this.toks[i + 1];
+    if (c === undefined || c.kind !== 'id' || !NEW_PRIMITIVE_TYPES.has(c.text) || this.locals.has(c.text)) return null;
+    if (this.isP(i + 2, '.')) return null;
+    const isInt = c.text === 'int' || c.text === 'uint';
+    if (!this.isP(i + 2, '(')) return { text: isInt ? '0' : `${c.text}()`, next: i + 2 };
+    const close = this.closeOf(i + 2, hi);
+    if (close === i + 3) return { text: isInt ? '0' : `${c.text}()`, next: close + 1 };
+    if (isInt) return this.intCall(i + 1, hi);
+    return { text: `${c.text}(${this.range(i + 3, close)})`, next: close + 1 };
   }
 
   /** True when a depth-0 token in `[lo, hi)` binds looser than `|` (or is a TS `as`). */
