@@ -10,6 +10,8 @@ import { takeNamedLimits } from '../shim/errorSink';
 import { setTextMeasure } from '../shim/textMeasure';
 import { PixiBackend } from '../runtime/pixi/pixiBackend';
 import { classRegistry } from './classes';
+import * as classes from './classes';
+import { loadEmbeddedBitmaps } from '../runtime/embeddedBitmaps';
 import { parseTimelineOnly, runTimelineOnly } from './timelineOnly';
 
 declare global {
@@ -83,6 +85,9 @@ async function boot(): Promise<void> {
   const play = new URLSearchParams(window.location.search).get('play') === '1';
   const manual = new ManualClock();
   const errors: Array<{ site: string; message: string }> = [];
+  // Classes linked to a bitmap character (only in a project that has some) get their pixels at construction.
+  const embedded = (classes as Record<string, unknown>).embeddedBitmaps;
+  if (Array.isArray(embedded) && embedded.length > 0) await loadEmbeddedBitmaps(embedded);
   const player = new Player({
     scene,
     backend,

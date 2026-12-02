@@ -1,4 +1,4 @@
-import { BitmapData } from './BitmapData';
+import { BitmapData, embeddedPixelsFor } from './BitmapData';
 import { registerClassName } from './classNames';
 import { DisplayObject } from './DisplayObject';
 import { defaultInstanceName, defaultNamesAreSuppressed, takeInstanceNumber } from './internal';
@@ -26,6 +26,11 @@ export class Bitmap extends DisplayObject {
     super();
     this.pixelSnapping = pixelSnapping;
     this.smoothing = smoothing;
+    // A subclass linked to a bitmap symbol (a Flex BitmapAsset, an exported image class) shows the symbol's image.
+    if (bitmapData === null && new.target !== Bitmap) {
+      const px = embeddedPixelsFor(new.target);
+      if (px !== null) bitmapData = BitmapData._fromPixels(px);
+    }
     this.bitmapData = bitmapData;
     if (!defaultNamesAreSuppressed()) this.name = defaultInstanceName(takeInstanceNumber());
   }

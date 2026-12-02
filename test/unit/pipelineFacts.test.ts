@@ -109,6 +109,7 @@ describe('Facts stage (task 7.2)', () => {
     expect(calls[0]).toBe('unpack');
     expect(seen[0]).toMatchObject({ acceptAvm1: true });
     expect(seen[0]).not.toHaveProperty('deobfuscate');
+    expect(seen[0]).not.toHaveProperty('exportImages');
     expect((await outcome()).facts).toMatchObject({ scriptVersion: 'as1-2' });
   });
 
@@ -119,8 +120,9 @@ describe('Facts stage (task 7.2)', () => {
     const plain = st.unpack;
     st.unpack = (i) => (seen.push(i as unknown as Record<string, unknown>), plain(i));
     await runPipeline(args(), st, io);
-    expect(Object.keys(seen[0]).sort()).toEqual(['allowanceLabel', 'allowanceMs', 'deobfuscate', 'ffdecJarPath', 'swfPath', 'workDir']);
+    expect(Object.keys(seen[0]).sort()).toEqual(['allowanceLabel', 'allowanceMs', 'deobfuscate', 'exportImages', 'ffdecJarPath', 'swfPath', 'workDir']);
     expect(seen[0].deobfuscate).toBe(true);
+    expect(seen[0].exportImages).toBe(true);
   });
 
   it('puts the header facts into the Outcome', async () => {

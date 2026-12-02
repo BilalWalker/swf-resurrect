@@ -219,3 +219,13 @@ describe('embedded bitmaps', () => {
     expect(new BitmapData(1, 1).width).toBe(1);
   });
 });
+
+describe('embedded Bitmap subclasses', () => {
+  it('a Bitmap subclass linked to a bitmap symbol shows its image; a plain Bitmap does not look it up', () => {
+    class Asset extends Bitmap {}
+    class Child extends Asset {}
+    setEmbeddedPixelsLookup((cls) => (cls === Asset || cls === Child ? { width: 3, height: 2, data: new Uint8ClampedArray(24).fill(255) } : null));
+    expect([new Child().width, new Child().height]).toEqual([3, 2]);
+    expect(new Bitmap().bitmapData).toBeNull();
+  });
+});

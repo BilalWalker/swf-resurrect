@@ -38,6 +38,11 @@ export interface UnpackInput {
    * before.
    */
   deobfuscate?: boolean;
+  /**
+   * Also export the bitmap characters (`images/<id>_<class>.<ext>` for one linked to a class): a Bitmap or BitmapData
+   * subclass linked to one takes its image. The pipeline sets it for an ActionScript 3 file only.
+   */
+  exportImages?: boolean;
 }
 
 export interface UnpackResult {
@@ -45,6 +50,8 @@ export interface UnpackResult {
   shapesDir: string;
   /** Static text SVGs (texts/<id>.svg); FFDec writes the directory only when the SWF has text. */
   textsDir: string;
+  /** Present when exportImages was set: the exported bitmap characters (FFDec writes it only when there are some). */
+  imagesDir?: string;
   structureDumpPath: string;
   scriptsDir: string;
   header: SwfHeader;
@@ -119,7 +126,7 @@ export async function unpack(input: UnpackInput): Promise<UnpackResult> {
   const exportP = run({
     javaCommand,
     jarPath,
-    args: [...(input.deobfuscate === true ? ['-config', 'autoDeobfuscate=1'] : []), '-format', 'text:svg', '-export', 'shape,script,text', workDir, swfPath],
+    args: [...(input.deobfuscate === true ? ['-config', 'autoDeobfuscate=1'] : []), '-format', 'text:svg', '-export', input.exportImages === true ? 'shape,script,text,image' : 'shape,script,text', workDir, swfPath],
     timeoutMs,
     signal: exportAbort.signal,
   }).then(
@@ -177,6 +184,7 @@ export async function unpack(input: UnpackInput): Promise<UnpackResult> {
     scriptsDir,
     header,
     xmlVersion,
+    ...(input.exportImages === true ? { imagesDir: join(workDir, 'images') } : {}),
     ...(avm1 ? { avm1: true as const } : {}),
   };
 }

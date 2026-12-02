@@ -1,6 +1,6 @@
 // IO part of the converter (design, "Converter writer").
 // The pure step runs before any write, so a conversion error leaves no output.
-import { mkdir, rename, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, rename, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import type { SceneJson } from '../../template/runtime/scene';
 import type { UnsupportedFeatureEntry } from '../pipeline/unsupported';
@@ -18,6 +18,28 @@ export interface ConvertedArtifact {
   scene: SceneJson; // kept in memory for the Emitter (class registry)
   unsupported: UnsupportedFeatureEntry[];
   stats: ConvertResult['stats'];
+  /** Bitmap characters linked to a class (a Bitmap or BitmapData subclass), with their image under assets/. */
+  embeddedBitmaps?: EmbeddedBitmap[];
+}
+
+export interface EmbeddedBitmap {
+  className: string;
+  /** `images/<id>.<ext>`, relative to assets/. */
+  image: string;
+}
+
+/**
+ * The bitmap characters FFDec exported with a class name in the file name (`<id>_<qualified.Class>.png|jpg`), sorted by
+ * class name. A file without a class or with another extension is left out.
+ */
+export function embeddedBitmapFiles(names: readonly string[]): Array<{ file: string; id: number; className: string; ext: string }> {
+  const out: Array<{ file: string; id: number; className: string; ext: string }> = [];
+  for (const file of names) {
+    const m = /^(\d+)_(.+)\.(png|jpg|jpeg|gif)$/i.exec(file);
+    if (m === null) continue;
+    out.push({ file, id: Number(m[1]), className: m[2], ext: m[3].toLowerCase() === 'jpeg' ? 'jpg' : m[3].toLowerCase() });
+  }
+  return out.sort((a, b) => (a.className < b.className ? -1 : a.className > b.className ? 1 : 0));
 }
 
 export async function convertStage(unpacked: UnpackResult): Promise<ConvertedArtifact> {
@@ -42,6 +64,28 @@ export async function convertStage(unpacked: UnpackResult): Promise<ConvertedArt
     imagePaths.push(path);
   }
 
+  // Bitmaps linked to a class: copied next to the shape images as images/<id>.<ext> (the same bytes when a shape
+  // already uses that character), and listed for the generated classes.ts.
+  const embeddedBitmaps: EmbeddedBitmap[] = [];
+  if (unpacked.imagesDir !== undefined) {
+    let names: string[] = [];
+    try {
+      names = await readdir(unpacked.imagesDir);
+    } catch {
+      names = [];
+    }
+    for (const e of embeddedBitmapFiles(names)) {
+      const rel = `images/${e.id}.${e.ext}`;
+      const path = join(assetsDir, 'images', `${e.id}.${e.ext}`);
+      if (!imagePaths.includes(path)) {
+        await mkdir(dirname(path), { recursive: true });
+        await writeFile(path, await readFile(join(unpacked.imagesDir, e.file)));
+        imagePaths.push(path);
+      }
+      embeddedBitmaps.push({ className: e.className, image: rel });
+    }
+  }
+
   // scene.json last, through a temp file, so a partial scene file never exists.
   const scenePath = join(assetsDir, 'scene.json');
   const tmpPath = `${scenePath}.tmp`;
@@ -56,5 +100,6 @@ export async function convertStage(unpacked: UnpackResult): Promise<ConvertedArt
     scene: result.scene,
     unsupported: result.unsupported,
     stats: result.stats,
+    embeddedBitmaps,
   };
 }

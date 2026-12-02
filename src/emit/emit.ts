@@ -187,6 +187,7 @@ export async function emit(artifact: ConvertedArtifact, options: EmitOptions): P
     translated: options.translated ?? [],
     handwritten: await loadHandwritten(options.handwrittenDir),
     ...(options.avm1 === undefined ? {} : { avm1: options.avm1 }),
+    ...(artifact.embeddedBitmaps === undefined || artifact.embeddedBitmaps.length === 0 ? {} : { embeddedBitmaps: artifact.embeddedBitmaps }),
   };
   const runGate = (files: readonly EmittedFile[]): GateResult | null =>
     options.gate === undefined ? null : options.gate(new Map(files.map((f) => [f.path, f.content])));

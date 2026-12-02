@@ -47,9 +47,14 @@ export function setDisplayRasterizer(r: DisplayRasterizer | null): void {
 export type EmbeddedPixelsLookup = (cls: Function) => RasterizedPixels | null;
 let embeddedLookup: EmbeddedPixelsLookup | null = null;
 
-/** Installs the lookup of embedded bitmap pixels (the Player, from the converted images). Shim-internal. */
+/** Installs the lookup of embedded bitmap pixels (main.ts, from the converted images). Shim-internal. */
 export function setEmbeddedPixelsLookup(lookup: EmbeddedPixelsLookup | null): void {
   embeddedLookup = lookup;
+}
+
+/** The pixels of the bitmap symbol a class (or a class it extends) is linked to, or null. Shim-internal. */
+export function embeddedPixelsFor(cls: Function): RasterizedPixels | null {
+  return embeddedLookup === null ? null : embeddedLookup(cls);
 }
 
 function u32(n: number): number {
@@ -93,6 +98,13 @@ export class BitmapData {
     this._h = h;
     this._data = new Uint8ClampedArray(w * h * 4);
     this._fill(0, 0, w, h, this._argbIn(u32(fillColor)));
+  }
+
+  /** A transparent BitmapData holding a copy of `px`. Shim-internal (an embedded Bitmap's data). */
+  static _fromPixels(px: RasterizedPixels): BitmapData {
+    const b = new BitmapData(Math.max(1, px.width), Math.max(1, px.height), true, 0);
+    (b._data as Uint8ClampedArray).set(px.data.subarray(0, (b._data as Uint8ClampedArray).length));
+    return b;
   }
 
   get width(): number {
