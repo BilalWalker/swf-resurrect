@@ -445,3 +445,25 @@ describe("svgToShapeJson limit order", () => {
     expect(svgToShapeJson(wrap(a), "shape").limits).toHaveLength(2);
   });
 });
+
+describe("svgToShapeJson strokes thinner than one pixel", () => {
+  // FFDec writes a stroke under one pixel as width 1.0 and keeps the real width in ffdec:original-stroke-width.
+  const svg =
+    '<svg xmlns:ffdec="https://www.free-decompiler.com/flash" xmlns="http://www.w3.org/2000/svg"><g transform="matrix(1,0,0,1,0,0)">' +
+    '<path ffdec:has-small-stroke="true" ffdec:original-stroke-width="0.1" d="M0 0 L10 0 10 10" fill="none" stroke="#000000" stroke-width="1.0"/>' +
+    '<path d="M0 0 L5 5" fill="none" stroke="#000000" stroke-width="1.0"/></g></svg>';
+  const widths = (scale?: number) =>
+    svgToShapeJson(svg, "shape", undefined, scale).shape.paths.map((p) => p.stroke!.width);
+
+  it("keeps the written 1.0 at scale 1, below 1, and without a scale", () => {
+    expect(widths()).toEqual([1, 1]);
+    expect(widths(1)).toEqual([1, 1]);
+    expect(widths(0.5)).toEqual([1, 1]);
+  });
+  it("draws the real width of a shape placed enlarged (21 px became 2.1 px on screen in a real file)", () => {
+    expect(widths(21)).toEqual([0.1, 1]);
+  });
+  it("never goes under one pixel on screen at the smallest placement scale", () => {
+    expect(widths(4)).toEqual([0.25, 1]);
+  });
+});

@@ -138,6 +138,38 @@ function rootScenes(
   }
   return kept.length > 0 ? kept : [{ name: DEFAULT_SCENE_NAME, firstFrame: 1 }];
 }
+/** Scale factor of a placement matrix: the square root of the area it scales by (1 without a matrix). */
+function matrixScale(m: { a: number; b: number; c: number; d: number } | undefined): number {
+  if (m === undefined) return 1;
+  return Math.sqrt(Math.abs(m.a * m.d - m.b * m.c));
+}
+
+/**
+ * The smallest scale each character is placed at directly, over every timeline and button record. A move without a
+ * character changes the scale of the character at that depth. Nesting is not followed: a shape inside a sprite that is
+ * itself enlarged counts with the scale of its own placement only. Used for strokes thinner than one pixel.
+ */
+export function placementScales(model: TagsModel): Map<number, number> {
+  const out = new Map<number, number>();
+  const note = (id: number, scale: number): void => {
+    if (!Number.isFinite(scale) || scale <= 0) return;
+    const was = out.get(id);
+    if (was === undefined || scale < was) out.set(id, scale);
+  };
+  for (const tl of [model.root, ...model.sprites]) {
+    const atDepth = new Map<number, number>();
+    for (const op of tl.ops) {
+      if (op.kind === 'remove') atDepth.delete(op.depth);
+      if (op.kind !== 'place') continue;
+      if (op.characterId !== undefined) atDepth.set(op.depth, op.characterId);
+      const id = op.characterId ?? atDepth.get(op.depth);
+      if (id !== undefined && (op.characterId !== undefined || op.matrix !== undefined)) note(id, matrixScale(op.matrix));
+    }
+  }
+  for (const b of model.buttons ?? []) for (const r of b.records) note(r.characterId, matrixScale(r.matrix));
+  return out;
+}
+
 export function convertModel(model: TagsModel): ConvertResult {
   validateModel(model);
   const warnings: string[] = [];
@@ -176,10 +208,11 @@ export function convertModel(model: TagsModel): ConvertResult {
   const symbols: Record<string, ShapeSymbol | SpriteSymbol | ButtonSymbol> = {};
   const shapeFiles: ShapeFile[] = [];
   const images = new Map<number, ImageFile>();
+  const scales = placementScales(model);
   const addShape = (id: number, asset: TagsModel['shapeAssets'][number], kind: 'shape' | 'text', label: string): void => {
     if (asset.svg === null) throw new ShapeExportError(id, 'missing');
     if (asset.svg === '') throw new ShapeExportError(id, 'empty');
-    const built = svgToShapeJson(asset.svg.replace(/\r\n?/g, '\n'), kind);
+    const built = svgToShapeJson(asset.svg.replace(/\r\n?/g, '\n'), kind, undefined, scales.get(id) ?? 1);
     shapeFiles.push({ fileName: `${id}.shape.json`, content: printShapeJson(built.shape) });
     for (const img of built.images) {
       if (!images.has(img.bitmapId)) {

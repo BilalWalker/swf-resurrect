@@ -350,6 +350,7 @@ class Builder {
   constructor(
     private readonly ids: Record<string, El>,
     private readonly caps: DrawnFills,
+    private readonly placementScale: number = 1,
   ) {}
 
   walk(el: El, m: Mat6, inh: Inherited, depth: number, useStack: readonly string[]): void {
@@ -410,7 +411,7 @@ class Builder {
       if (solid === null) fill = this.nonSolidFill(el, paint, m);
       else fill = { kind: 'solid', color: solid, alpha: alphaOf(own['fill-opacity']) };
     }
-    const stroke = this.strokeOf(own, m);
+    const stroke = this.strokeOf(own, m, el);
     if (fill === null && stroke === null) return;
     const d = el.attrs.d;
     if (d === undefined) return;
@@ -443,7 +444,7 @@ class Builder {
   }
 
   /** The stroke of a path, or null. Records a `stroke-style` limit for every part it cannot keep as written. */
-  private strokeOf(st: Inherited, m: Mat6): ShapeStroke | null {
+  private strokeOf(st: Inherited, m: Mat6, el: El): ShapeStroke | null {
     const paint = st.stroke;
     if (paint === undefined || paint === 'none') return null;
     const color = hexColor(paint);
@@ -470,7 +471,7 @@ class Builder {
     const cap: ShapeStroke['cap'] = capText === 'round' || capText === 'square' ? capText : 'butt';
     const limit = Number(st['stroke-miterlimit'] ?? 4);
     const miterLimit = Number.isFinite(limit) ? Math.max(1, limit) : 4;
-    const w = Number(st['stroke-width'] ?? 1);
+    const w = this.smallStrokeWidth(el) ?? Number(st['stroke-width'] ?? 1);
     const scale = Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2])); // strokes scale with the baked transform
     const width = Number.isFinite(w) && w >= 0 ? w * scale : scale;
     return {
@@ -481,6 +482,21 @@ class Builder {
       join,
       miterLimit: miterLimit + 0,
     };
+  }
+
+  /**
+   * Width of a stroke thinner than one pixel when its shape is drawn enlarged, else null (the written width is kept).
+   * FFDec writes such a stroke as `stroke-width="1.0"` and keeps the real one in `ffdec:original-stroke-width`, with
+   * `ffdec:has-small-stroke="true"`: Flash draws a line never thinner than one screen pixel, and at scale 1 that is the
+   * 1.0. A shape placed only at a larger scale would draw that 1.0 enlarged too (21 px under the scale 21 of one real
+   * file), where Flash draws the real width enlarged, or one pixel if that is still thinner. So the width is the real
+   * one, but at least 1 / placementScale, which is one pixel on screen at the smallest scale the shape is placed at.
+   */
+  private smallStrokeWidth(el: El): number | null {
+    if (this.placementScale <= 1 || el.attrs['ffdec:has-small-stroke'] !== 'true') return null;
+    const original = Number(el.attrs['ffdec:original-stroke-width']);
+    if (!Number.isFinite(original) || original < 0) return null;
+    return Math.min(1, Math.max(original, 1 / this.placementScale));
   }
 
   /**
@@ -633,15 +649,21 @@ function sortLimits(limits: ShapeLimit[]): ShapeLimit[] {
 /**
  * Converts one FFDec SVG. Deterministic and total: it never throws, the Shape_JSON it returns is valid, and `limits`
  * is sorted by (kind, message) without duplicates. `caps` is what the backend draws: a gradient it does not draw is left
- * out and named (decision D21).
+ * out and named (decision D21). `placementScale` is the smallest scale the shape is placed at (1 when unknown); it only
+ * changes strokes thinner than one pixel (see smallStrokeWidth).
  */
-export function svgToShapeJson(svg: string, _kind: 'shape' | 'text', caps: DrawnFills = DRAWN_FILLS): ShapeBuild {
+export function svgToShapeJson(
+  svg: string,
+  _kind: 'shape' | 'text',
+  caps: DrawnFills = DRAWN_FILLS,
+  placementScale = 1,
+): ShapeBuild {
   const root = parseSvg(svg);
   const empty: ShapeBuild = { shape: { formatVersion: 1, paths: [] }, images: [], limits: [] };
   if (root === null) return empty;
   const ids: Record<string, El> = Object.create(null) as Record<string, El>;
   indexIds(root, ids);
-  const b = new Builder(ids, caps);
+  const b = new Builder(ids, caps, Number.isFinite(placementScale) && placementScale > 0 ? placementScale : 1);
   b.walk(root, IDENTITY, NO_STYLE, 0, []);
   const images = [...b.images.entries()].sort((x, y) => x[0] - y[0]).map(([bitmapId, v]) => ({ bitmapId, ext: v.ext, bytes: v.bytes }));
   return { shape: { formatVersion: 1, paths: b.paths }, images, limits: sortLimits(b.limits) };
