@@ -1,6 +1,7 @@
 import { registerBroadcastListener } from '../runtime/broadcast';
 import { listenerSite, messageOf } from '../runtime/errorReport';
 import { namedLimit, reportCaughtError } from './errorSink';
+import { declareImplements, defineInterface, type AS3InterfaceToken } from './interfaces';
 
 /**
  * A listener. Declared as a method signature so that a parameter is compared bivariantly: AS3 lets a listener take any
@@ -106,7 +107,7 @@ interface Registration {
   readonly priority: number;
 }
 
-export class EventDispatcher {
+export class EventDispatcher implements IEventDispatcher {
   /** Per type, sorted by descending priority and, inside one priority, by insertion order (Ruffle DispatchList). */
   private readonly listeners = new Map<string, Registration[]>();
 
@@ -179,3 +180,20 @@ export class EventDispatcher {
     return typeof name === 'string' && name !== '' ? name : this.constructor.name;
   }
 }
+
+/**
+ * flash.events.IEventDispatcher: a type for `implements` and for a variable, and a token of the same name so that
+ * `x is IEventDispatcher` answers. EventDispatcher and everything below it is one. A translated class that only
+ * names the interface, without extending EventDispatcher, is not registered under it: `is` answers false for it.
+ */
+export interface IEventDispatcher {
+  addEventListener(type: string, listener: Listener, useCapture?: boolean, priority?: number, useWeakReference?: boolean): void;
+  removeEventListener(type: string, listener: Listener, useCapture?: boolean): void;
+  /** Flash returns a Boolean; the Shim's EventDispatcher returns nothing, so the type allows both. */
+  dispatchEvent(event: Event): boolean | void;
+  hasEventListener(type: string): boolean;
+  /** Not in the Shim's EventDispatcher; a class of the game may have it. */
+  willTrigger?(type: string): boolean;
+}
+export const IEventDispatcher: AS3InterfaceToken<IEventDispatcher> = defineInterface<IEventDispatcher>('flash.events.IEventDispatcher');
+declareImplements(EventDispatcher, IEventDispatcher);
