@@ -1,0 +1,7 @@
+Third-party freeware notice
+
+Some samples (their PROVENANCE.md says "Licence: Freeware (all rights reserved)") are free Flash web games by
+other authors. They are not part of this repository and are not covered by its MIT licence. Their SWF files are
+downloaded from the Internet Archive only when the Docker image is built (`npm run fetch:games`), checked against a
+pinned SHA-256, and converted on the host to demonstrate the converter. All rights in those games (code, art, music,
+names) remain with their authors. If you are a rights holder and want a game removed, open an issue.

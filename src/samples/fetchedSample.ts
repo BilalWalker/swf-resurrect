@@ -22,6 +22,58 @@ export const SPACER_SOURCE = {
   targetPath: '.work/samples/spacer/test.swf',
 } as const;
 
+/**
+ * Third-party freeware web games used as live examples (samples/<name>/PROVENANCE.md, licence "Freeware (all rights
+ * reserved)"). Fetched at image build by `npm run fetch:games`; never committed. A failed fetch skips that sample only.
+ */
+export const GAME_SOURCES: ReadonlyArray<FetchSource & { readonly name: string }> = [
+  {
+    name: 'impossible-quiz',
+    repo: 'archive.org/impossible-quiz-deluxe-newgrounds',
+    commit: 'none',
+    repoPath: '365143_Impossible_Quiz_Deluxe_NG..swf',
+    url: 'https://archive.org/download/impossible-quiz-deluxe-newgrounds/365143_Impossible_Quiz_Deluxe_NG..swf',
+    sha256: '03d860b0f0bcdea0620bbb0fd4e771113fd2f72639fc8b9725ed9e4c14ef1121',
+    targetPath: '.work/samples/impossible-quiz/test.swf',
+  },
+  {
+    name: 'impossible-quiz-2',
+    repo: 'archive.org/tiq2_swf',
+    commit: 'none',
+    repoPath: 'theimpossiblequiz2.swf',
+    url: 'https://archive.org/download/tiq2_swf/theimpossiblequiz2.swf',
+    sha256: 'e74c784e23d5e00b765955573bc51ec73ae563516235ce8eb020e9b43c1eb648',
+    targetPath: '.work/samples/impossible-quiz-2/test.swf',
+  },
+  {
+    name: 'worlds-hardest-game-2',
+    repo: 'archive.org/flash_theworldshardestgame2',
+    commit: 'none',
+    repoPath: 'theworldshardestgame2.swf',
+    url: 'https://archive.org/download/flash_theworldshardestgame2/theworldshardestgame2.swf',
+    sha256: 'ac53e85871cb9fd18e5b32dd4209286632275023ad197b68ea165e439f820e0f',
+    targetPath: '.work/samples/worlds-hardest-game-2/test.swf',
+  },
+  {
+    name: 'pac-xon',
+    repo: 'archive.org/pacxon_swf',
+    commit: 'none',
+    repoPath: 'pacxon.swf',
+    url: 'https://archive.org/download/pacxon_swf/pacxon.swf',
+    sha256: 'd9ae9778af1310557be2c5d3fa9a5f40347f3747a3f1a2602c229a1f529c96b1',
+    targetPath: '.work/samples/pac-xon/test.swf',
+  },
+  {
+    name: 'electric-man-2',
+    repo: 'archive.org/electric-man-2-flash-game.',
+    commit: 'none',
+    repoPath: 'electricman2_maxgamesMTU5.swf',
+    url: 'https://archive.org/download/electric-man-2-flash-game./electricman2_maxgamesMTU5.swf',
+    sha256: 'ff8ececedbcb03b2048d5cddd78d4d84cf8cf03093494259808debff7889eb95',
+    targetPath: '.work/samples/electric-man-2/test.swf',
+  },
+];
+
 export type Sha256Check = { ok: true } | { ok: false; actual: string; expected: string };
 
 export async function sha256Hex(bytes: Uint8Array): Promise<string> {

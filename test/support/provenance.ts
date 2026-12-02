@@ -3,6 +3,10 @@
  * Pure string functions: no file system access here.
  */
 
+/** Licence value of a third-party freeware game sample; allowed for Fetched_Samples only. */
+export const FREEWARE_LICENCE = "Freeware (all rights reserved)";
+export const FREEWARE_NOTICE_PATH = "samples/LICENSES/FREEWARE-NOTICE.txt";
+
 export const LICENCE_ALLOW_LIST: readonly string[] = [
   "MIT",
   "BSD-2-Clause",
@@ -207,6 +211,11 @@ export function validateProvenance(
     // Only a Fetched_Sample may be GPL-3.0: its SWF is never committed (Requirement 28.3).
     if (!licencePointers(text).includes(GPL_LICENCE_PATH)) {
       problems.push(`licence 'GPL-3.0': missing pointer to ${GPL_LICENCE_PATH}`);
+    }
+  } else if (opts.fetched === true && licence === FREEWARE_LICENCE) {
+    // A third-party freeware game: only as a Fetched_Sample, never committed, with the notice file.
+    if (!licencePointers(text).includes(FREEWARE_NOTICE_PATH)) {
+      problems.push(`licence '${FREEWARE_LICENCE}': missing pointer to ${FREEWARE_NOTICE_PATH}`);
     }
   } else if (!isAllowedLicence(licence)) {
     problems.push(`field 'licence' has no allow-listed term: ${licence}`);
