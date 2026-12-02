@@ -269,6 +269,18 @@ export function clipsPostOrder(root: Sprite): Sprite[] {
   return out;
 }
 
+/**
+ * Queues the frame-1 script of every clip below `holder` that the timeline created and that has not run it yet,
+ * parents before children. Called by a goto after it has queued the holder's own script.
+ */
+export function enqueuePendingBelow(holder: Sprite): void {
+  for (const clip of clipsPreOrder(holder)) {
+    if (clip === holder || !clip._frameOnePending) continue;
+    clip._frameOnePending = false;
+    clip._enqueueFrameScript();
+  }
+}
+
 /** True when `o` is `root` or still a descendant of it. */
 export function isAttachedTo(o: DisplayObject, root: DisplayObject): boolean {
   for (let p: DisplayObject | ParentNode | null = o; p !== null; p = p._parent) if (p === root) return true;
@@ -293,11 +305,11 @@ export function frameConstructed(_root?: Sprite): void {
  * One frame step over the tops (the root and the Stage children), phases A to D of design "Player tick":
  * A advance, post-order per top; B broadcast `enterFrame`; C flush adds per top, broadcast `frameConstructed`;
  * D frame scripts, pre-order per top, root top first. Phase E (`exitFrame`) is `exitFrame()`, run by the Player.
- * The clip lists are snapshots taken before the step, so clips created during it are not stepped.
+ * The clip lists of A to C are snapshots taken before the step, so clips created during it are not advanced. D walks
+ * the tree as it is then: a clip the timeline created in this step runs its frame-1 script here, after its parent's.
  */
 export function stepTops(tops: readonly Sprite[]): void {
   const posts = tops.map((t) => clipsPostOrder(t));
-  const pres = tops.map((t) => clipsPreOrder(t));
   const changed = new Set<Sprite>();
   // A. advance, children first (a child's `removed` bubbles while the parent is still on its old frame)
   tops.forEach((top, i) => {
@@ -312,12 +324,13 @@ export function stepTops(tops: readonly Sprite[]): void {
   broadcast(Event.FRAME_CONSTRUCTED, () => new Event(Event.FRAME_CONSTRUCTED));
   // D. frame scripts, root first, only clips whose frame changed
   let queuedOn: ClipScripts | null = null;
-  tops.forEach((top, i) => {
-    for (const clip of pres[i]!) {
-      if (!changed.has(clip) || !isAttachedTo(clip, top)) continue;
+  for (const top of tops) {
+    for (const clip of clipsPreOrder(top)) {
+      if (!changed.has(clip) && !clip._frameOnePending) continue;
+      clip._frameOnePending = false;
       queuedOn = clip._enqueueFrameScript() ?? queuedOn;
     }
-  });
+  }
   (queuedOn as ClipScripts | null)?.drain();
 }
 

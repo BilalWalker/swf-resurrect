@@ -23,6 +23,7 @@ import {
   stepTops,
   takeConstructionContext,
   takeInstanceNumber,
+  clipsPreOrder,
   withFutureParent,
   type ClipScripts,
   type ConstructionContext,
@@ -168,6 +169,13 @@ export class Sprite extends DisplayObjectContainer {
 
   // ---- internal API (called through shim/internal.ts) ----
 
+  /**
+   * Internal: true from the moment the timeline creates this clip (as a child, or below a created child) until its
+   * frame-1 script is queued. The first build queues every clip itself and clears it; later the frame step (phase D)
+   * or the goto that created the clip queues it, after the script of the clip that holds it.
+   */
+  _frameOnePending = false;
+
   /** Moves a clip one frame on. A Sprite has one frame and never advances. Returns whether the frame changed. */
   _advance(): boolean {
     return false;
@@ -236,6 +244,8 @@ export class Sprite extends DisplayObjectContainer {
     this._timelineChildren.set(entry.depth, { child, entry });
     ctx.hooks.childAttached(this, child, index);
     this._expose(entry.name, child, true);
+    // Every clip in what was just created owes its frame-1 script (see `_frameOnePending`).
+    if (child instanceof Sprite) for (const clip of clipsPreOrder(child)) clip._frameOnePending = true;
     if (events) announceAdded(child);
   }
 

@@ -269,7 +269,10 @@ export class Player {
     }
     frameConstructed();
     // Only MovieClips have frame scripts; a Sprite has one frame and none.
-    for (const clip of clipsPreOrder(this.root)) if (clip instanceof MovieClip) this.scripts.enqueue(clip, 1);
+    for (const clip of clipsPreOrder(this.root)) {
+      clip._frameOnePending = false;
+      if (clip instanceof MovieClip) this.scripts.enqueue(clip, 1);
+    }
     this.scripts.drain();
   }
 

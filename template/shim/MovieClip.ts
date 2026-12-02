@@ -1,6 +1,6 @@
 import type { DisplayListEntry } from '../runtime/scene';
 import type { DisplayObject } from './DisplayObject';
-import { registerClassName, type ClipScripts } from './internal';
+import { enqueuePendingBelow, registerClassName, type ClipScripts } from './internal';
 import { Sprite } from './Sprite';
 import { nearestLabel, ONE_SCENE, resolveGotoTarget, sceneIndexOf, sceneRelativeFrame } from './timelineLookup';
 
@@ -229,10 +229,12 @@ ext_frame, movie_clip.rs line 840: only when the current frame is below the fram
     const cycle = ctx.cycle;
     if (cycle === undefined || cycle.busy) {
       ctx.scripts.enqueue(this, target);
+      enqueuePendingBelow(this);
       ctx.scripts.drain();
     } else {
       // Goto_Extra_Cycle (design G7): the script runs inside the cycle, after frameConstructed.
       if (target !== previous) ctx.scripts.enqueue(this, target);
+      enqueuePendingBelow(this);
       cycle.runGotoCycle();
     }
     return true;
