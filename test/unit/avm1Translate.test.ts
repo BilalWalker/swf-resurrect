@@ -296,7 +296,13 @@ describe('AS2 classes (scope item e)', () => {
     expect(c).toContain('$C.rngState = (rt.toNumber($C.rngState) ^ (rt.toNumber($C.rngState) << 13));');
     expect(c).toContain('$p.v = 1;');
     expect(c).toContain('$p.__get__value = rt.fn(self, s, function (this: any) {\n    return this?.v;\n  });');
-    expect(c).toContain('$p.addProperty?.("value", $p.__get__value, null);');
+    expect(c).toContain('$p.addProperty?.("value", $p.__get__value, rt.fn(self, s, function (this: any) {}));');
+  });
+
+  it('a setter-only property gets an empty getter, as the Flash compiler emits (a null getter makes addProperty fail)', () => {
+    const src = 'class Tr\n{\n   var oListener;\n   function Tr()\n   {\n   }\n   function set Listener(_o)\n   {\n      this.oListener = _o;\n   }\n}\n';
+    const c = ok(translateAvm1Unit(cls('Tr', src), { swfVersion: 8 }));
+    expect(c).toContain('$p.addProperty?.("Listener", rt.fn(self, s, function (this: any) {}), $p.__set__Listener);');
   });
 
   it('refuses a class file whose class is not the exported one', () => {
