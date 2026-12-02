@@ -9,6 +9,7 @@ import { checkClassFiles } from '../emit/bundlerGuard';
 import { emit } from '../emit/emit';
 import { translateStage } from '../translate/translateStage';
 import { typeCheckProject } from '../translate/typeCheckGate';
+import { typeCheckProjectParallel } from '../translate/typeCheckParallel';
 import { recover } from '../recover/recover';
 import { unpack } from '../unpack/unpack';
 import { listOverrideClasses, readHandwrittenSet } from './handwrittenSet';
@@ -144,7 +145,8 @@ const realStages: PipelineStages = {
   async typeCheck(outputDir, files) {
     const map = new Map<string, string>();
     for (const f of files) map.set(f, await readFile(join(outputDir, ...f.split('/')), 'utf8'));
-    return typeCheckProject({ files: map, repoRoot: REPO_ROOT });
+    // A large ActionScript 1/2 project checks its units on worker threads (typeCheckParallel.ts).
+    return typeCheckProjectParallel({ files: map, repoRoot: REPO_ROOT });
   },
   verify: async (req) => (await import('../verify/edge/verifyStage')).verifyStage(req),
 };

@@ -643,7 +643,8 @@ export async function runPipeline(args: PipelineArgs, stages: PipelineStages, io
         translated: [],
         avm1: { units, swfVersion, exports: t.exports.table, ...(facts?.declaredLength === undefined || facts.declaredLength === null ? {} : { fileLength: facts.declaredLength }) },
         onWrite: (p: string) => { journal.push(p); },
-        ...(stages.gate === undefined ? {} : { gate: stages.gate }),
+        // No gate here: emit needs it only for the class omissions of ActionScript 3. The project is type-checked in
+        // the gate stage below, within that stage's own allowance (a large AVM1 project can take tens of seconds).
       }));
       outputDir = result.outputDir;
       emittedFiles = result.files;

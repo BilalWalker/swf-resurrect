@@ -151,7 +151,24 @@ function toPosix(p: string): string {
  * `<repoRoot>/node_modules` and finds the installed `pixi.js`. No install, no
  * child process.
  */
+/**
+ * Which files a check covers: the program's root files (`roots`) and the files whose diagnostics are reported
+ * (`report`), by posix path relative to the project. Without it, every included .ts file is a root and every
+ * diagnostic of the program is reported (getPreEmitDiagnostics). With it, only the syntactic and semantic diagnostics
+ * of the reported files are given, plus the global and options ones when `global` is set.
+ */
+export interface GateSelection {
+  roots: (rel: string) => boolean;
+  report: (rel: string) => boolean;
+  global: boolean;
+}
+
 export function typeCheckProject(input: GateInput): GateResult {
+  return checkProgram(input);
+}
+
+/** The type-check gate over `input`, or over the part of it that `select` names (typeCheckParallel.ts). */
+export function checkProgram(input: GateInput, select?: GateSelection): GateResult {
   const repoRoot = toPosix(input.repoRoot).replace(/\/+$/, '');
   const root = `${repoRoot}/__gate__`;
   const prefix = `${root}/`;
@@ -193,7 +210,7 @@ export function typeCheckProject(input: GateInput): GateResult {
     .filter((abs) => {
       if (!abs.endsWith('.ts') || abs.endsWith('.d.ts')) return false;
       const rel = abs.slice(prefix.length);
-      return includeDirs.some((d) => rel.startsWith(d + '/'));
+      return includeDirs.some((d) => rel.startsWith(d + '/')) && (select === undefined || select.roots(rel));
     })
     .sort(byCodeUnit);
 
@@ -243,9 +260,22 @@ export function typeCheckProject(input: GateInput): GateResult {
   const keyOf = (d: ts.Diagnostic): string => `${d.file?.fileName ?? ''}:${d.start ?? -1}:${d.code}`;
   try {
     const program = ts.createProgram({ rootNames, options, host });
-    diagnostics = ts.getPreEmitDiagnostics(program);
-    for (const d of program.getSyntacticDiagnostics()) syntacticKeys.add(keyOf(d));
+    if (select === undefined) {
+      diagnostics = ts.getPreEmitDiagnostics(program);
+      for (const d of program.getSyntacticDiagnostics()) syntacticKeys.add(keyOf(d));
+    } else {
+      const out: ts.Diagnostic[] = select.global ? [...program.getOptionsDiagnostics(), ...program.getGlobalDiagnostics()] : [];
+      for (const abs of rootNames) {
+        const sf = program.getSourceFile(abs);
+        if (sf === undefined || !select.report(abs.slice(prefix.length))) continue;
+        const syn = program.getSyntacticDiagnostics(sf);
+        for (const d of syn) syntacticKeys.add(keyOf(d));
+        out.push(...syn, ...program.getSemanticDiagnostics(sf));
+      }
+      diagnostics = out;
+    }
     for (const abs of rootNames) {
+      if (select !== undefined && !select.report(abs.slice(prefix.length))) continue;
       const sf = program.getSourceFile(abs);
       const ranges = sf === undefined ? [] : moduleEvaluationRanges(sf);
       if (ranges.length > 0) moduleEval[abs.slice(prefix.length)] = ranges;
