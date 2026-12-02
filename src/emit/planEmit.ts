@@ -9,6 +9,7 @@ import { canonicalClassPath, parseQualifiedName, relativeSpecifier, shimSpecifie
 import type { QualifiedName } from '../convert/qualifiedName';
 import { buildBindings, planClassPaths, resolveImportLines } from './classPaths';
 import type { ClassPathEntry } from './classPaths';
+import { exportedNames } from './exportedNames';
 import { buildPackageJson } from './packageJson';
 
 export interface TemplateFile {
@@ -178,7 +179,17 @@ export function planEmitDetailed(
   // Every emitted class is registered for getDefinitionByName when some class looks one up (D-E2), as Ruffle finds any loaded class by name.
   const lookup = input.translated.some((c) => (c.cutSites?.length ?? 0) > 0) || names.some((n) => callsDefinitionLookup(sources.get(n) as string));
   // A D5 fallback file is comments only and exports nothing: the registry must not import it (TS2306). Its symbol runs as a plain MovieClip.
-  const noExport = input.translated.filter((c) => c.parseFailed === true && !overridden.has(c.className)).map((c) => c.className);
+  // The same holds for any translated file whose text exports no binding of the class's own name, whatever left it
+  // so (a package-level `public const Style = ...` has no class to export): the registry imports that name, and a
+  // missing export stops the bundler for the whole project. Text whose exports cannot be told is left registered.
+  const noExport = input.translated
+    .filter((c) => {
+      if (overridden.has(c.className)) return false;
+      if (c.parseFailed === true) return true;
+      const exported = exportedNames(lf(sources.get(c.className) as string));
+      return exported !== null && !exported.has(parseQualifiedName(c.className).simple);
+    })
+    .map((c) => c.className);
   files.set(CLASSES_PATH, buildClassesTs(input.scene, names, noExport.length === 0 ? omitted : new Set([...omitted, ...noExport]), chosen, lookup));
 
   // AVM1: one file per translated unit, the index that registers them, and main.ts started with them.

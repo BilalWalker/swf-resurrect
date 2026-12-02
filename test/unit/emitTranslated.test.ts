@@ -35,7 +35,7 @@ const scene: SceneJson = {
   },
 };
 
-const tc = (className: string, text = `// ${className}\n`): TranslatedClass => ({
+const tc = (className: string, text = `export class ${className} {}\n`): TranslatedClass => ({
   className,
   fileName: `${className}.ts`,
   text,
@@ -91,6 +91,20 @@ describe('planEmit with a D5 fallback class', () => {
     expect(classes).toContain('"RightButton"');
     expect(files.some((f) => f.path === 'src/LeftButton.ts')).toBe(true);
   });
+  it('leaves any class whose text exports no binding of its own name out of the registry', () => {
+    // A package-level `public const Style:_Style = new _Style();` has no class: its file is comments only and is not
+    // marked parseFailed. The registry imported `Style` from it and the bundler stopped (MISSING_EXPORT).
+    const comments = '// AS3: package\n// AS3: {\n// AS3:    public const LeftButton:_L = new _L();\n// AS3: }\n';
+    const files = planEmit(input({ translated: translated.map((c) => (c.className === 'LeftButton' ? { ...c, text: comments } : c)) }), []);
+    const classes = files.find((f) => f.path === 'src/classes.ts')?.content ?? '';
+    expect(classes).not.toContain('LeftButton');
+    expect(classes).toContain('"RightButton"');
+    expect(files.some((f) => f.path === 'src/LeftButton.ts')).toBe(true);
+    // A file that exports another name only is left out as well; one that exports its own name stays.
+    const other = planEmit(input({ translated: translated.map((c) => (c.className === 'LeftButton' ? { ...c, text: 'export class Other {}\n' } : c)) }), []);
+    expect(other.find((f) => f.path === 'src/classes.ts')?.content ?? '').not.toContain('LeftButton');
+    expect(planEmit(input(), []).find((f) => f.path === 'src/classes.ts')?.content ?? '').toContain('LeftButton');
+  });
 });
 describe('planEmit with translated classes', () => {
   it('writes every translated class and registers the linked ones', () => {
@@ -111,7 +125,7 @@ describe('planEmit with translated classes', () => {
       [],
     );
     expect(files.find((f) => f.path === 'src/LeftButton.ts')?.content).toBe('OVERRIDE\n');
-    expect(files.find((f) => f.path === 'src/RightButton.ts')?.content).toBe('// RightButton\n');
+    expect(files.find((f) => f.path === 'src/RightButton.ts')?.content).toBe('export class RightButton {}\n');
   });
 
   it('ignores an unrelated override and warns', () => {

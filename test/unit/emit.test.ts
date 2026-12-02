@@ -118,7 +118,7 @@ describe('planEmit', () => {
   }, 30_000);
 
   it('4.3 an omitted class has no import and no entry, and its file is still written', () => {
-    const omittedInput: EmitInput = { ...input, translated: [{ className: 'LeftButton', fileName: 'LeftButton.ts', text: 'x\n', diagnostics: [], spans: [], extendsName: null, extendsQualified: null, importRecords: [] }], handwritten: [] };
+    const omittedInput: EmitInput = { ...input, translated: [{ className: 'LeftButton', fileName: 'LeftButton.ts', text: 'export class LeftButton {}\n', diagnostics: [], spans: [], extendsName: null, extendsQualified: null, importRecords: [] }], handwritten: [] };
     const files = planEmitDetailed(omittedInput, svgs, new Set(['LeftButton'])).files;
     const classes = files.find((f) => f.path === 'src/classes.ts');
     expect(files.some((f) => f.path === 'src/LeftButton.ts')).toBe(true);
@@ -304,7 +304,7 @@ describe('emit', () => {
 });
 
 describe('planEmit: class paths', () => {
-  const tc = (className: string, text = 'x\n') => ({ className, fileName: className + '.ts', text, diagnostics: [], spans: [], extendsName: null, extendsQualified: null, importRecords: [] });
+  const tc = (className: string, text = `export class ${className.replace(/^.*\./, '')} {}\n`) => ({ className, fileName: className + '.ts', text, diagnostics: [], spans: [], extendsName: null, extendsQualified: null, importRecords: [] });
   const sceneWith = (...names: string[]): SceneJson => ({
     ...scene,
     symbols: {
