@@ -53,6 +53,11 @@ export interface RenderBackend {
   loadShape(symbolId: number, shape: ShapeJson, assetBase: string): Promise<ShapeBounds>;
   createContainer(): NodeHandle;
   createShape(symbolId: number): NodeHandle;
+  /**
+   * Optional: the shape node is shown at `worldScale` (its scale on the stage). A backend that flattens curves when it
+   * draws uses it to draw curves finely enough for that size. The Player calls it when the scale changes.
+   */
+  setShapeDetail?(node: NodeHandle, worldScale: number): void;
   /** A plain container that holds the placements one mask covers (design section 5); it carries no transform of its own. */
   createClipGroup(): NodeHandle;
   /**

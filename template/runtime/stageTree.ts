@@ -73,6 +73,8 @@ interface NodeRecord {
   imagePushed: boolean;
   /** The BitmapData and version a Bitmap last pushed (identity, version and smoothing). */
   bitmapKey: unknown[] | null;
+  /** The scale on the stage last passed to setShapeDetail (shapes only); 1 before the first. */
+  worldScale: number;
 }
 
 /** What a TextField asks the backend to draw; the layout fields only when they differ from a script-made field. */
@@ -109,6 +111,7 @@ export class NodeRegistry {
       textKey: null,
       imagePushed: false,
       bitmapKey: null,
+      worldScale: 1,
     });
   }
 
@@ -130,10 +133,28 @@ export class NodeRegistry {
    * Pushes any x, y, scale, rotation, alpha or visible value that scripts
    * changed since the last push, for the whole subtree.
    */
-  syncTree(backend: RenderBackend, obj: DisplayObject): void {
+  syncTree(backend: RenderBackend, obj: DisplayObject, parentScale = this.worldScaleOf(obj._parent)): void {
     this.push(backend, obj);
+    // The scale on the stage, for curve detail: the parent's times this object's own (the area factor of its scale).
+    const scale = parentScale * Math.sqrt(Math.abs(obj.scaleX * obj.scaleY));
+    if (obj instanceof ShapeObject && backend.setShapeDetail !== undefined) {
+      const r = this.records.get(obj);
+      if (r !== undefined && r.worldScale !== scale) {
+        r.worldScale = scale;
+        backend.setShapeDetail(r.node, scale);
+      }
+    }
     const children = (obj as Partial<DisplayObjectContainer>)._children;
-    if (children) for (const c of children) this.syncTree(backend, c);
+    if (children) for (const c of children) this.syncTree(backend, c, scale);
+  }
+
+  /** The scale on the stage of `obj` (1 for none): the product of the scales up its parent chain. */
+  private worldScaleOf(obj: DisplayObject | Stage | null): number {
+    let s = 1;
+    for (let p: DisplayObject | Stage | null = obj; p !== null && !isStage(p); p = (p as DisplayObject)._parent) {
+      s *= Math.sqrt(Math.abs((p as DisplayObject).scaleX * (p as DisplayObject).scaleY));
+    }
+    return s;
   }
 
   private push(backend: RenderBackend, obj: DisplayObject): void {

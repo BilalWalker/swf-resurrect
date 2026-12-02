@@ -21,7 +21,7 @@ export interface PixiBackendOptions {
 
 const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);
 
-function tracePath(g: Graphics, cmds: readonly PathCmd[]): void {
+function tracePath(g: Graphics, cmds: readonly PathCmd[], smoothness?: number): void {
   for (const c of cmds) {
     switch (c[0]) {
       case 'M':
@@ -31,10 +31,10 @@ function tracePath(g: Graphics, cmds: readonly PathCmd[]): void {
         g.lineTo(c[1], c[2]);
         break;
       case 'Q':
-        g.quadraticCurveTo(c[1], c[2], c[3], c[4]);
+        g.quadraticCurveTo(c[1], c[2], c[3], c[4], smoothness);
         break;
       case 'C':
-        g.bezierCurveTo(c[1], c[2], c[3], c[4], c[5], c[6]);
+        g.bezierCurveTo(c[1], c[2], c[3], c[4], c[5], c[6], smoothness);
         break;
       case 'Z':
         g.closePath();
@@ -199,7 +199,7 @@ function bitmapPattern(fill: Extract<ShapeFill, { kind: 'bitmap' }>, textures: B
 }
 
 /** drawFill: the fill check first (no warn-and-skip), then the fill of one contour; holes are cut out of it. */
-function drawFill(g: Graphics, path: ShapePath, textures: BitmapTextures): void {
+function drawFill(g: Graphics, path: ShapePath, textures: BitmapTextures, smoothness?: number): void {
   const fill = path.fill;
   if (fill === null) return;
   let style: FillInput;
@@ -210,7 +210,7 @@ function drawFill(g: Graphics, path: ShapePath, textures: BitmapTextures): void 
     // An outline without a segment fills nothing, and PixiJS builds no primitive for it: a hole cut into that
     // throws when the batches are built, on every frame, which blanks the whole stage. Such a contour is passed over.
     if (!hasSegment(contour.outer)) continue;
-    tracePath(g, contour.outer);
+    tracePath(g, contour.outer, smoothness);
     g.fill(style);
     // The same throw comes from an outline that has segments and still gives PixiJS no primitive (a degenerate
     // one). Whether the fill just added has one is asked of PixiJS itself. One without is taken out again: it draws
@@ -224,29 +224,50 @@ function drawFill(g: Graphics, path: ShapePath, textures: BitmapTextures): void 
     // character's head in a real file). The first cut of a fill sets its hole and stops there.
     const holes = contour.holes.filter(hasSegment);
     if (holes.length > 0) {
-      for (const hole of holes) tracePath(g, hole);
+      for (const hole of holes) tracePath(g, hole, smoothness);
       g.cut();
     }
   }
 }
 
-function drawStroke(g: Graphics, path: ShapePath): void {
+function drawStroke(g: Graphics, path: ShapePath, smoothness?: number): void {
   const s = path.stroke;
   if (s === null) return;
   for (const contour of path.contours) {
-    tracePath(g, contour.outer);
-    for (const hole of contour.holes) tracePath(g, hole);
+    tracePath(g, contour.outer, smoothness);
+    for (const hole of contour.holes) tracePath(g, hole, smoothness);
     g.stroke({ width: s.width, color: s.color, alpha: s.alpha, cap: s.cap, join: s.join, miterLimit: s.miterLimit });
     keepIfDrawn(g, 'stroke');
   }
 }
 
-/** Draws every path in order: its fill (outer contours with holes cut), then its stroke. */
-export function drawShape(shape: ShapeJson, textures: BitmapTextures): Graphics {
+/**
+ * Curve detail by on-screen scale. PixiJS flattens a curve once, when it is drawn, with a tolerance in the shape's own
+ * units (GraphicsContextSystem bezierSmoothness 0.5: about half a unit), so a shape shown enlarged (a symbol placed at
+ * scale 21) shows its straight pieces. A shape is drawn again for a larger scale level: level n is for world scales up
+ * to 2^n, with smoothness 1 - 0.5 / 2^n, which keeps the tolerance about half a screen pixel. Levels stop at
+ * MAX_DETAIL_LEVEL (32x); PixiJS caps smoothness at 0.99 and its recursion at 8 halvings in any case.
+ */
+export const MAX_DETAIL_LEVEL = 5;
+
+/** The detail level for a world scale: 0 up to scale 1, then the power of two at or above it, at most MAX_DETAIL_LEVEL. */
+export function detailLevel(worldScale: number): number {
+  if (!(worldScale > 1)) return 0;
+  return Math.min(MAX_DETAIL_LEVEL, Math.ceil(Math.log2(worldScale) - 1e-9));
+}
+
+/** The PixiJS smoothness of a detail level; undefined (PixiJS's default) for level 0. */
+export function detailSmoothness(level: number): number | undefined {
+  return level <= 0 ? undefined : Math.min(0.99, 1 - 0.5 / 2 ** level);
+}
+
+/** Draws every path in order: its fill (outer contours with holes cut), then its stroke. `level`: curve detail. */
+export function drawShape(shape: ShapeJson, textures: BitmapTextures, level = 0): Graphics {
   const g = new Graphics();
+  const smoothness = detailSmoothness(level);
   shape.paths.forEach((path) => {
-    drawFill(g, path, textures);
-    drawStroke(g, path);
+    drawFill(g, path, textures, smoothness);
+    drawStroke(g, path, smoothness);
   });
   return g;
 }
@@ -280,7 +301,10 @@ function drawGfx(g: Graphics, ops: readonly GfxDraw[]): void {
  * the display nodes only.
  */
 export class PixiBackend implements RenderBackend {
-  private readonly templates = new Map<number, { graphics: Graphics }>();
+  /** Per shape symbol: the drawing at each detail level made so far (level 0 at load), with what redraws it. */
+  private readonly templates = new Map<number, { shape: ShapeJson; textures: BitmapTextures; levels: Map<number, Graphics> }>();
+  /** The symbol and detail level of the Graphics a shape node shows. */
+  private readonly shapeNodes = new WeakMap<Container, { symbolId: number; level: number }>();
   private readonly state = new WeakMap<Container, NodeState>();
   /** The code-made Graphics of a node; it is child 0 of that node once it exists. */
   private readonly gfx = new WeakMap<Container, Graphics>();
@@ -301,9 +325,10 @@ export class PixiBackend implements RenderBackend {
   async loadShape(symbolId: number, shape: ShapeJson, assetBase: string): Promise<ShapeBounds> {
     // Throws ShapeJsonError on a fill that is not drawn or an image that does not load; the loader shows it and does not start playback.
     assertShapeDrawn(shape, this.caps);
-    const graphics = drawShape(shape, await loadBitmapTextures(shape, assetBase));
+    const textures = await loadBitmapTextures(shape, assetBase);
+    const graphics = drawShape(shape, textures);
     const b = graphics.getLocalBounds().rectangle;
-    this.templates.set(symbolId, { graphics });
+    this.templates.set(symbolId, { shape, textures, levels: new Map([[0, graphics]]) });
     return { x: b.x, y: b.y, width: b.width, height: b.height };
   }
   createContainer(): NodeHandle {
@@ -316,8 +341,35 @@ export class PixiBackend implements RenderBackend {
     if (template === undefined) return container;
     // Shallow clone shares the GraphicsContext. Paths are already in shape-origin space,
     // so the shape's own origin is the container origin: no offset.
-    container.addChild(template.graphics.clone());
+    container.addChild((template.levels.get(0) as Graphics).clone());
+    this.shapeNodes.set(container, { symbolId, level: 0 });
     return container;
+  }
+
+  /**
+   * The shape node is shown at `worldScale` (its scale on the stage): it shows the drawing of that detail level,
+   * drawn once per symbol and level when first needed, and swapped in only when the level changes.
+   */
+  setShapeDetail(node: NodeHandle, worldScale: number): void {
+    const c = node as Container;
+    const at = this.shapeNodes.get(c);
+    if (at === undefined || c.destroyed) return;
+    const level = detailLevel(worldScale);
+    if (level === at.level) return;
+    const template = this.templates.get(at.symbolId);
+    if (template === undefined) return;
+    let drawn = template.levels.get(level);
+    if (drawn === undefined) {
+      drawn = drawShape(template.shape, template.textures, level);
+      template.levels.set(level, drawn);
+    }
+    const old = c.children[0];
+    c.addChildAt(drawn.clone(), 0);
+    if (old !== undefined) {
+      c.removeChild(old);
+      old.destroy();
+    }
+    at.level = level;
   }
 
   createClipGroup(): NodeHandle {
