@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ManualClock } from '../../template/runtime/clock';
 import { Player } from '../../template/runtime/player';
 import type { SceneJson, SpriteSymbol } from '../../template/runtime/scene';
+import { takeNamedLimits } from '../../template/shim/errorSink';
 import { Event, MouseEvent } from '../../template/shim/events';
 import { attachRoot, withFutureParent } from '../../template/shim/internal';
 import { MovieClip } from '../../template/shim/MovieClip';
@@ -37,6 +38,16 @@ describe('root and loaderInfo of a display object', () => {
     expect(info.bytesTotal).toBeGreaterThan(0);
     // The pattern of a timeline preloader: this.root.loaderInfo.bytesLoaded against bytesTotal.
     expect(child.root?.loaderInfo.bytesLoaded === child.root?.loaderInfo.bytesTotal).toBe(true);
+  });
+  it('loaderInfo.url is a local file URL, so the host part that a site lock reads is the empty string', () => {
+    const { root } = tree();
+    takeNamedLimits();
+    const url = root.loaderInfo.url;
+    expect(url).toBe('file:///movie.swf');
+    expect(root.loaderInfo.loaderURL).toBe(url);
+    // The pattern of a site lock: the host is the third part; a local file has none.
+    expect(url.split('/')[2]).toBe('');
+    expect(takeNamedLimits().map((l) => l.id)).toEqual(['loaderinfo-movie-url']);
   });
 });
 

@@ -12,8 +12,22 @@ import { ProgressEvent } from './netEvents';
  * that waits for one of them goes on too. Ruffle fires `init` and `complete` of the root after its first frame; the
  * `progress` is ours (Flash sends it while a movie streams in).
  */
+const MOVIE_URL = 'file:///movie.swf';
+
 export class MovieLoaderInfo extends EventDispatcher {
-  readonly url = '';
+  /**
+   * A local file URL, as Flash gives a movie opened from disk. The name is ours: the original file name is not kept.
+   * Chosen so that code which takes the host out of the URL (`url.split("/")[2]`) gets the empty string of a local
+   * file, not undefined. A Named_Limit says so the first time it is read.
+   */
+  get url(): string {
+    namedLimit('loaderinfo-movie-url', `loaderInfo of the movie: url is ${MOVIE_URL} (a local file URL; the address of the original is not kept)`);
+    return MOVIE_URL;
+  }
+  /** The movie loaded itself, so this is the same URL. */
+  get loaderURL(): string {
+    return this.url;
+  }
   readonly parameters: Record<string, string> = {};
   readonly contentType = 'application/x-shockwave-flash';
   private bytes(): number {
