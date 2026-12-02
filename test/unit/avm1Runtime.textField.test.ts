@@ -130,3 +130,65 @@ describe('helpers', () => {
     expect(plainOfHtml('<p>a</p><p>b<br>c</p>')).toBe('a\rb\rc');
   });
 });
+
+describe('typing into input fields', () => {
+  const inputScene = (more: Partial<TextSymbol> = {}) =>
+    sceneOf(sprite([[entry(1, 4, 'name_txt', 20, 30), entry(2, 5, 'shown', 20, 80)]]), {
+      '4': field('', { input: true, variable: 'playername', selectable: true, ...more }),
+      '5': field('static'),
+    });
+  it('a press over an input field focuses it; typing, Backspace and Enter edit it and write the VARIABLE', () => {
+    const t = run(inputScene(), [frameUnit('f1', 'root', 1, (_self, s) => s.stop())]);
+    t.player.dispatchClick(40, 40);
+    const tf = t.player.textInput.focused;
+    expect(tf?.name).toBe('name_txt');
+    t.player.textInput.type('Annx');
+    t.player.textInput.key('Backspace');
+    t.player.textInput.key('Enter'); // single line: no line end
+    t.player.textInput.type('e\r');
+    expect(tf?.text).toBe('Anne');
+    expect(t.engine.root.obj['playername']).toBe('Anne');
+    t.step();
+    expect(tf?.text).toBe('Anne'); // the variable now holds the typed text, so the next sync keeps it
+  });
+  it('a press elsewhere, or over a field that is not input, takes the focus away; typing then does nothing', () => {
+    const t = run(inputScene(), [frameUnit('f1', 'root', 1, (_self, s) => s.stop())]);
+    t.player.dispatchClick(40, 40);
+    t.player.dispatchClick(40, 90);
+    expect(t.player.textInput.focused).toBeNull();
+    t.player.textInput.type('x');
+    expect(t.engine.root.obj['playername']).toBe('');
+  });
+  it('a multiline field takes Enter as \\r; onChanged runs with the field after each edit', () => {
+    const t = run(inputScene({ multiline: true }), [
+      frameUnit('f1', 'root', 1, (_self, s) => {
+        s.name_txt.onChanged = (f: { text: string }) => s.trace(`changed ${JSON.stringify(f.text)}`);
+        s.stop();
+      }),
+    ]);
+    t.player.dispatchClick(40, 40);
+    t.player.textInput.type('a');
+    t.player.textInput.key('Enter');
+    expect(t.lines).toEqual(['changed "a"', 'changed "a\\r"']);
+  });
+  it('the focused field is drawn with a caret, also when empty', () => {
+    const t = run(inputScene(), [frameUnit('f1', 'root', 1, (_self, s) => s.stop())]);
+    t.player.dispatchClick(40, 40);
+    t.player.update();
+    expect(t.backend.liveNodes.map((n) => n.text).filter((d) => d !== null && d.caret === true).map((d) => d!.text)).toEqual(['']);
+    expect(t.limits()).toContain('text-input-caret');
+  });
+  it('a field defined on TextField.prototype by script gets those methods (v2 components add setSize)', () => {
+    const t = run(inputScene(), [
+      frameUnit('f1', 'root', 1, (_self, s) => {
+        s.TextField.prototype.setSize = function (this: { _width: number; _height: number }, w: number, h: number) {
+          this._width = w;
+          this._height = h;
+        };
+        s.name_txt.setSize(150, 25);
+        s.trace(s.name_txt._width);
+      }),
+    ]);
+    expect(t.lines).toEqual(['150']);
+  });
+});

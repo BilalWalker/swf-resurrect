@@ -428,7 +428,7 @@ export class PixiBackend implements RenderBackend {
     t.visible = true;
     // Flash ends a line with \r (and \n); a single-line field draws only up to the first line end.
     const lines = text.text.replace(/\r\n?/g, '\n');
-    t.text = text.multiline === true ? lines : lines.split('\n')[0]!;
+    t.text = (text.multiline === true ? lines : lines.split('\n')[0]!) + (text.caret === true ? '|' : '');
     t.style.fill = text.color;
     t.style.fontSize = text.size ?? 12;
     // An embedded font is not loaded in the page: the name is tried first, then a sans-serif face.

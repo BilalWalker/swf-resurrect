@@ -77,7 +77,10 @@ export class Avm1TextFields {
   objectOf(f: TextField): Avm1Object {
     const had = this.objects.get(f);
     if (had !== undefined) return had;
-    const obj = Object.create(this.e.global.Object?.prototype ?? Object.prototype) as Avm1Object;
+    // TextField.prototype of _global: methods that scripts add there (v2 components add move, setSize, setFocus) apply.
+    const ctor = this.e.global['TextField'] as { prototype?: unknown } | undefined;
+    const proto = typeof ctor?.prototype === 'object' && ctor.prototype !== null ? ctor.prototype : Object.prototype;
+    const obj = Object.create(proto) as Avm1Object;
     for (const [name, p] of Object.entries(this.props())) {
       Object.defineProperty(obj, name, {
         get: () => p.get(f),
@@ -154,6 +157,15 @@ export class Avm1TextFields {
     const s = this.e.values.toString(value);
     const shown = f._html ? plainOfHtml(s) : s;
     if (shown !== f.text) f.text = shown;
+  }
+
+  /** After typing into a field: its VARIABLE is written, then its onChanged handler runs with the field. */
+  edited(f: TextField): void {
+    this.writeVariable(f);
+    const obj = this.objects.get(f);
+    const handler = obj === undefined ? undefined : obj['onChanged'];
+    if (typeof handler === 'function') this.e.callFunction(handler, obj, [obj], `AVM1 onChanged of ${this.pathOf(f)}`);
+    this.e.queue.drain();
   }
 
   private writeVariable(f: TextField): void {
