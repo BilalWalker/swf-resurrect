@@ -26,6 +26,7 @@ import {
 } from '../shim/internal';
 import { setTimeSource } from '../shim/utils';
 import { InteractiveObject } from '../shim/InteractiveObject';
+import { movieLoaderInfo } from '../shim/movieInfo';
 import { MovieClip } from '../shim/MovieClip';
 import { hitOwnerOf, SimpleButton } from '../shim/SimpleButton';
 import { DisplayObjectContainer, Sprite } from '../shim/Sprite';
@@ -177,6 +178,7 @@ export class Player {
   readonly stageNode!: NodeHandle;
   private lastNow: number;
   private accumulator = 0;
+  private movieLoadEventsSent = false;
   private ticks = 0;
 
   constructor(options: PlayerOptions) {
@@ -290,6 +292,11 @@ export class Player {
         this.ticks++;
         stepTops(this.tops());
         exitFrame();
+        if (!this.movieLoadEventsSent) {
+          // The movie's loaderInfo reports it loaded once, after the first frame step (movieInfo.ts).
+          this.movieLoadEventsSent = true;
+          movieLoaderInfo._sendLoadEvents();
+        }
         this.avm1Hooks?.afterFrameStep();
       }
     } finally {
