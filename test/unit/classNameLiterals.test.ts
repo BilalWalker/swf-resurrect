@@ -36,6 +36,11 @@ describe('class registry for getDefinitionByName (D-E2)', () => {
     expect(callsDefinitionLookup('    // AS3: c = getDefinitionByName("Main");')).toBe(false);
     expect(callsDefinitionLookup('/* old: getDefinitionByName("Main")\n   still comment */ const x = 1;')).toBe(false);
     expect(callsDefinitionLookup('/* note */ const c = getDefinitionByName("Main");')).toBe(true);
+    // A lookup through an ApplicationDomain counts too: it reads the same registry.
+    expect(callsDefinitionLookup('  const c = ApplicationDomain.currentDomain.getDefinition("Main");')).toBe(true);
+    expect(callsDefinitionLookup('  if (this.loaderInfo.applicationDomain.hasDefinition("Main")) {}')).toBe(true);
+    expect(callsDefinitionLookup('  // domain.getDefinition("Main");')).toBe(false);
+    expect(callsDefinitionLookup('  const d = getDefinitions();')).toBe(false);
   });
 
   it('registers every emitted class when one class looks a name up, and only the linked ones otherwise', () => {

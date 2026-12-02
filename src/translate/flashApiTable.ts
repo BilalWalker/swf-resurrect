@@ -259,6 +259,10 @@ export const FLASH_API_TABLE: readonly FlashApiEntry[] = [
     qualified: 'flash.errors.EOFError', policy: 'real',
     reason: 'thrown by a ByteArray read past the end',
   },
+  {
+    qualified: 'flash.system.ApplicationDomain', policy: 'real',
+    reason: 'finds a class by name in the registry that getDefinitionByName reads; one domain for the whole project',
+  },
   // The loading classes (Stream 5): real, over the project's own side files only (template/runtime/localUrl.ts).
   {
     qualified: 'flash.net.URLRequest', policy: 'real',
@@ -286,7 +290,6 @@ export const FLASH_API_TABLE: readonly FlashApiEntry[] = [
     ['flash.display.Bitmap', 'data calls need BitmapData; out of scope (BitmapData manipulation)'],
     ['XML', 'E4X is out of scope; a parsed result cannot be neutral'],
     ['XMLList', 'E4X is out of scope; a parsed result cannot be neutral'],
-    ['flash.system.ApplicationDomain', 'reflection result feeds computation'],
     ['flash.utils.getDefinitionByName', 'reflection result feeds computation'],
     ['flash.net.NetConnection', 'networking and video are out of scope'],
     ['flash.net.NetStream', 'networking and video are out of scope'],

@@ -76,7 +76,6 @@ function linkedClassNames(scene: SceneJson): Set<string> {
   return names;
 }
 
-/** True when a code line (not in a `//` comment line or a block comment) of the class calls `getDefinitionByName(` (D-E2). */
 /**
  * The Flash classes of the Shim that code names in a string, `"flash.events.Event"` -> `Event`, so getDefinitionByName
  * finds them as Flash does. Only names written out whole in code (not in a comment) whose class the Shim has.
@@ -94,11 +93,18 @@ export function flashDefinitionNames(texts: readonly string[]): Map<string, stri
   return new Map([...out].sort((a, b) => byCodeUnit(a[0], b[0])));
 }
 
+/** `getDefinitionByName(`, or `.getDefinition(` and `.hasDefinition(` of an ApplicationDomain. */
+const LOOKUP_CALL = /getDefinitionByName\(|\.(?:getDefinition|hasDefinition)\(/;
+
+/**
+ * True when a code line (not in a `//` comment line or a block comment) of the class looks a class up by name:
+ * through `getDefinitionByName(`, or through `getDefinition(` or `hasDefinition(` of an ApplicationDomain (D-E2).
+ */
 export function callsDefinitionLookup(text: string): boolean {
   const code = text.replace(/\/\*[\s\S]*?(\*\/|$)/g, ' ');
   for (const line of code.split('\n')) {
     const t = line.trimStart();
-    if (!t.startsWith('//') && t.includes('getDefinitionByName(')) return true;
+    if (!t.startsWith('//') && LOOKUP_CALL.test(t)) return true;
   }
   return false;
 }

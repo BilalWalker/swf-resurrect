@@ -18,6 +18,7 @@ export { Point } from './Point';
 export { Matrix } from './Matrix';
 export { ColorTransform } from './ColorTransform';
 export { Capabilities } from './Capabilities';
+export { ApplicationDomain } from './ApplicationDomain';
 export { Vector3D } from './Vector3D';
 export { Matrix3D } from './Matrix3D';
 export { PerspectiveProjection, Transform } from './Transform';

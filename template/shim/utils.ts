@@ -13,6 +13,16 @@ export function getDefinitionByName(name: string): any {
   return definitions.get(name);
 }
 
+/** True when a class is registered under `name`. For ApplicationDomain.hasDefinition. */
+export function hasDefinitionNamed(name: string): boolean {
+  return definitions.has(name);
+}
+
+/** Every registered name, sorted by code unit. For ApplicationDomain.getQualifiedDefinitionNames. */
+export function definitionNames(): string[] {
+  return [...definitions.keys()].sort();
+}
+
 /**
  * The class name of an instance or of a class object. The name comes from the registry (never from
  * constructor.name, which a minified build mangles); an unregistered class gives its JavaScript function name.

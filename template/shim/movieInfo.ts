@@ -1,3 +1,4 @@
+import { ApplicationDomain } from './ApplicationDomain';
 import { registerClassName } from './classNames';
 import { namedLimit } from './errorSink';
 import { Event, EventDispatcher } from './events';
@@ -30,6 +31,10 @@ export class MovieLoaderInfo extends EventDispatcher {
   }
   readonly parameters: Record<string, string> = {};
   readonly contentType = 'application/x-shockwave-flash';
+  /** The one domain of the project: the classes that `getDefinitionByName` finds. */
+  get applicationDomain(): ApplicationDomain {
+    return ApplicationDomain.currentDomain;
+  }
   private bytes(): number {
     namedLimit('loaderinfo-movie-bytes', 'loaderInfo of the movie: bytesLoaded and bytesTotal are both 1 (the project is loaded whole; the size of the original is not kept)');
     return 1;
