@@ -10,9 +10,10 @@ vi.setConfig({ testTimeout: 180_000 });
 describe('typeCheckProjectParallel', () => {
   it('finds the same errors with the units split over workers as in one program', () => {
     const out = execFileSync(process.execPath, [join(repoRoot, 'node_modules', 'tsx', 'dist', 'cli.mjs'), join(repoRoot, 'test', 'support', 'parallelGateDriver.ts')], { encoding: 'utf8', timeout: 170_000 });
-    const { single, split } = JSON.parse(out) as { single: { errors: Array<{ file: string; code: number }> }; split: { errors: Array<{ file: string; code: number }> } };
+    const { single, split, one } = JSON.parse(out) as Record<'single' | 'split' | 'one', { errors: Array<{ file: string; code: number }> }>;
     expect(single.errors.map((e) => `${e.file}:${e.code}`)).toEqual(['src/avm1/u2.ts:2322', 'src/avm1/u5.ts:2339', 'src/broken.ts:2322']);
     expect(split.errors).toEqual(single.errors);
+    expect(one).toEqual(single);
   });
 
   it('takes the units as src/avm1/<id>.ts without the index, and cuts lists into nearly equal chunks', () => {

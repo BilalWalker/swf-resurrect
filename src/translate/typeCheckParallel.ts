@@ -35,7 +35,7 @@ function sortErrors(errors: GateError[]): GateError[] {
   );
 }
 
-/** Workers used for a large project: half the cores, at most 4 (each holds a program of the runtime). */
+/** Workers used for a large project: half the cores, at most 4 (each holds a program of the runtime); below 2, none. */
 function workerCount(): number {
   return Math.max(1, Math.min(4, Math.floor(availableParallelism() / 2)));
 }
@@ -43,7 +43,9 @@ function workerCount(): number {
 /** The gate over `input`: in one program, or with the units split over workers when there are many. */
 export async function typeCheckProjectParallel(input: GateInput, workers = workerCount(), minUnits = PARALLEL_MIN_UNITS): Promise<GateResult> {
   const units = [...input.files.keys()].filter(isAvm1Unit).sort(byCodeUnit);
-  if (units.length < minUnits || workers < 1) return typeCheckProject(input);
+  // One worker would only run the units beside a much smaller main check, for a second copy of the runtime and a
+  // worker's start-up: on a machine with 2 or 3 cores (half the cores is then 1) the single program is as fast.
+  if (units.length < minUnits || workers < 2) return typeCheckProject(input);
   const shared: Array<[string, string]> = [...input.files].filter(([rel]) => !isAvm1Unit(rel));
   const jobs = chunksOf(units, workers).map(
     (chunk) =>

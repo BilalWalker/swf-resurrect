@@ -28,4 +28,6 @@ files.set('src/broken.ts', 'export const x: string = 1;\n');
 
 const single = typeCheckProject({ files, repoRoot });
 const split = await typeCheckProjectParallel({ files, repoRoot }, 2, 2);
-process.stdout.write(JSON.stringify({ single, split }));
+// One worker (a 2-core machine): the single program, no worker.
+const one = await typeCheckProjectParallel({ files, repoRoot }, 1, 2);
+process.stdout.write(JSON.stringify({ single, split, one }));
