@@ -10,6 +10,7 @@ import { measureText } from './textMeasure';
  * Not provided: `htmlText`, `autoSize`, `defaultTextFormat`, `multiline` (a script that uses one gets a type error that
  * names the member in the Translation_Report).
  */
+import type { StyleSheet } from './StyleSheet';
 import { TextFormat } from './TextFormat';
 
 export class TextField extends InteractiveObject {
@@ -128,6 +129,15 @@ export class TextField extends InteractiveObject {
     if (this._autoSize !== 'none') namedLimit('textfield-autoSize-stored', 'TextField.autoSize is stored: the field does not change size with its text');
   }
   private _autoSize = 'none';
+  private _styleSheet: StyleSheet | null = null;
+  /** Kept and read back. The field does not draw with it: htmlText is shown as plain text. */
+  get styleSheet(): StyleSheet | null {
+    return this._styleSheet;
+  }
+  set styleSheet(v: StyleSheet | null) {
+    this._styleSheet = v ?? null;
+    if (v != null) namedLimit('textfield-styleSheet-not-applied', 'TextField.styleSheet is stored: the field does not draw with its styles');
+  }
   /** Kept and read back; none changes how the field is drawn or typed into. */
   embedFonts = false;
   border = false;

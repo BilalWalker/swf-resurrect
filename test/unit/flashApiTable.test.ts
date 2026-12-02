@@ -13,7 +13,7 @@ const STUB = [
 const REAL = [
   'flash.geom.Point', 'flash.geom.Matrix', 'flash.geom.ColorTransform', 'flash.system.Capabilities', 'flash.system.ApplicationDomain',
   'flash.geom.Vector3D', 'flash.geom.Matrix3D', 'flash.geom.PerspectiveProjection', 'flash.geom.Transform',
-  'flash.utils.ByteArray', 'flash.text.Font', 'flash.utils.Endian', 'flash.errors.IOError', 'flash.errors.EOFError', 'flash.net.URLRequest', 'flash.net.URLLoader', 'flash.net.URLVariables', 'flash.display.Loader', 'flash.display.LoaderInfo',
+  'flash.utils.ByteArray', 'flash.text.Font', 'flash.text.StyleSheet', 'flash.utils.Endian', 'flash.errors.IOError', 'flash.errors.EOFError', 'flash.net.URLRequest', 'flash.net.URLLoader', 'flash.net.URLVariables', 'flash.display.Loader', 'flash.display.LoaderInfo',
   // The user moved BitmapData and Bitmap from gap to real (2026-12-02).
   'flash.display.BitmapData', 'flash.display.Bitmap', 'flash.display.BitmapDataChannel', 'flash.display.PixelSnapping',
 ];

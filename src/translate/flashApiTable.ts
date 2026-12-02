@@ -267,6 +267,10 @@ export const FLASH_API_TABLE: readonly FlashApiEntry[] = [
     reason: 'the base class of exported font classes, with registerFont and enumerateFonts over the registered classes; the embedded font behind a class is not read (font-name-from-class, font-enumerate-registered-only)',
   },
   {
+    qualified: 'flash.text.StyleSheet', policy: 'real',
+    reason: 'keeps named styles, reads simple CSS text and makes a TextFormat from a style; a TextField stores the sheet and does not draw with it (textfield-styleSheet-not-applied)',
+  },
+  {
     qualified: 'flash.utils.Endian', policy: 'real',
     reason: 'the two byte-order names that ByteArray.endian takes',
   },
