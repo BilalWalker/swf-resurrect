@@ -397,8 +397,10 @@ export function buildGlobals(e: Avm1Engine): { global: Avm1Object; state: Global
 
   // ---- AsBroadcaster ----
   const AsBroadcaster: Avm1Object = {};
+  // A class (a function) is made a broadcaster too: `AsBroadcaster.initialize(ZigoEngine)` replaces the static
+  // addListener that called it (the lazy set-up of the Fuse tween kit, which otherwise calls itself without end).
   hidden(AsBroadcaster, 'initialize', (o: unknown) => {
-    if (typeof o === 'object' && o !== null) initBroadcaster(e, o as Avm1Object);
+    if ((typeof o === 'object' || typeof o === 'function') && o !== null) initBroadcaster(e, o as Avm1Object);
   });
   def('AsBroadcaster', AsBroadcaster);
 

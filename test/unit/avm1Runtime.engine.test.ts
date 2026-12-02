@@ -638,6 +638,26 @@ describe('rt.targetAction and rt.timelineCall run the built-in action', () => {
   });
 });
 
+describe('AsBroadcaster.initialize', () => {
+  it('makes a class a broadcaster: the lazy static addListener that calls itself after initialize ends', () => {
+    const t = run(sceneOf(sprite([[]])), [
+      frameUnit('f1', 'root', 1, (_self, s, rt) => {
+        const C: any = rt.fn(_self, s, function () {});
+        C.addListener = rt.fn(_self, s, function (l: unknown) {
+          s.AsBroadcaster.initialize(C);
+          return C.addListener(l);
+        });
+        const listener = { onPing: (n: number) => s.trace(`ping ${n}`) };
+        s.trace(C.addListener(listener));
+        C.broadcastMessage('onPing', 3);
+        s.trace(C._listeners.length);
+      }),
+    ]);
+    expect(t.errors).toEqual([]);
+    expect(t.lines).toEqual(['true', 'ping 3', '1']);
+  });
+});
+
 describe('rt.callPath', () => {
   it('calls the function of the clip a path string names: ../:play plays the parent, /kid:f calls a function of a clip', () => {
     const scene = sceneOf(sprite([[entry(1, 2, 'kid')], [entry(1, 2, 'kid')], [entry(1, 2, 'kid')]]), { '2': sprite([[], [], []]) });
