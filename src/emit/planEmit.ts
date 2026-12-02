@@ -11,6 +11,7 @@ import { buildBindings, planClassPaths, resolveImportLines } from './classPaths'
 import type { ClassPathEntry } from './classPaths';
 import { exportedNames } from './exportedNames';
 import { buildPackageJson } from './packageJson';
+import { SHIM_EXPORT_NAMES, SHIM_MEMBER_TABLE } from '../translate/shimMembers.generated';
 
 export interface TemplateFile {
   path: string; // posix, relative to the template root
@@ -76,6 +77,23 @@ function linkedClassNames(scene: SceneJson): Set<string> {
 }
 
 /** True when a code line (not in a `//` comment line or a block comment) of the class calls `getDefinitionByName(` (D-E2). */
+/**
+ * The Flash classes of the Shim that code names in a string, `"flash.events.Event"` -> `Event`, so getDefinitionByName
+ * finds them as Flash does. Only names written out whole in code (not in a comment) whose class the Shim has.
+ */
+export function flashDefinitionNames(texts: readonly string[]): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const text of texts) {
+    for (const line of text.split('\n')) {
+      if (line.trimStart().startsWith('//')) continue;
+      for (const m of line.matchAll(/["']((?:flash|fl)\.[a-z][a-zA-Z0-9]*(?:\.[a-z][a-zA-Z0-9]*)*\.([A-Z][A-Za-z0-9_]*))["']/g)) {
+        if (Object.prototype.hasOwnProperty.call(SHIM_MEMBER_TABLE, m[2]) && SHIM_EXPORT_NAMES.includes(m[2])) out.set(m[1], m[2]);
+      }
+    }
+  }
+  return new Map([...out].sort((a, b) => byCodeUnit(a[0], b[0])));
+}
+
 export function callsDefinitionLookup(text: string): boolean {
   const code = text.replace(/\/\*[\s\S]*?(\*\/|$)/g, ' ');
   for (const line of code.split('\n')) {
@@ -96,6 +114,8 @@ export function buildClassesTs(
   chosen: ReadonlyMap<string, string> = new Map(),
   /** Also register every emitted class for getDefinitionByName (import-cycle cut, Requirement 37.4). */
   registerAll = false,
+  /** With registerAll: Shim classes to register under the Flash names code looks them up by (flashDefinitionNames). */
+  shimDefinitions: ReadonlyMap<string, string> = new Map(),
 ): string {
   const linked = linkedClassNames(scene);
   const present = [...new Set(classNames)].filter((n) => !omitted.has(n)).sort(byCodeUnit);
@@ -106,7 +126,11 @@ export function buildClassesTs(
     '// Symbols without an entry run as a plain MovieClip.',
   ];
   const bindings = buildBindings(imported);
-  if (registerAll) lines.push(`import { registerDefinitions } from '${shimSpecifier(CLASSES_PATH)}';`);
+  const shimClasses = registerAll ? [...new Set(shimDefinitions.values())].sort(byCodeUnit) : [];
+  if (registerAll) {
+    const names = ['registerDefinitions', ...shimClasses.map((c) => `${c} as Shim_${c}`)];
+    lines.push(`import { ${names.join(', ')} } from '${shimSpecifier(CLASSES_PATH)}';`);
+  }
   for (const n of imported) {
     const { simple } = parseQualifiedName(n);
     const binding = bindings.get(n) as string;
@@ -117,6 +141,8 @@ export function buildClassesTs(
     lines.push('', '// Every emitted class, by Qualified_Name, for getDefinitionByName; filled before the Player is constructed.');
     lines.push('registerDefinitions({');
     for (const n of imported) lines.push(`  ${JSON.stringify(n)}: ${bindings.get(n)},`);
+    // Flash classes of the Shim that code looks up by name (for example "flash.events.Event").
+    for (const [q, c] of shimDefinitions) if (!imported.includes(q)) lines.push(`  ${JSON.stringify(q)}: Shim_${c},`);
     lines.push('});');
   }
   if (used.length === 0) {
@@ -190,7 +216,8 @@ export function planEmitDetailed(
       return exported !== null && !exported.has(parseQualifiedName(c.className).simple);
     })
     .map((c) => c.className);
-  files.set(CLASSES_PATH, buildClassesTs(input.scene, names, noExport.length === 0 ? omitted : new Set([...omitted, ...noExport]), chosen, lookup));
+  const shimDefinitions = lookup ? flashDefinitionNames(names.map((n) => sources.get(n) as string)) : new Map<string, string>();
+  files.set(CLASSES_PATH, buildClassesTs(input.scene, names, noExport.length === 0 ? omitted : new Set([...omitted, ...noExport]), chosen, lookup, shimDefinitions));
 
   // AVM1: one file per translated unit, the index that registers them, and main.ts started with them.
   if (input.avm1 !== undefined) {

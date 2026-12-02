@@ -127,3 +127,21 @@ describe('import-cycle cut', () => {
     expect(report.problems?.[0].kind).toBe('import-cycle');
   });
 });
+
+describe('Flash classes looked up by name', () => {
+  it('registers a Shim class under the Flash name code writes in a string, only when classes are registered', async () => {
+    const { flashDefinitionNames } = await import('../../src/emit/planEmit');
+    const names = flashDefinitionNames([
+      'x = getDefinitionByName("flash.events.Event");',
+      "y = 'flash.display.MovieClip';",
+      '// z = "flash.geom.Point";',
+      'w = "flash.media.Camera"; v = "game.Event";',
+    ]);
+    expect([...names]).toEqual([['flash.display.MovieClip', 'MovieClip'], ['flash.events.Event', 'Event']]);
+    const scene = sceneWith(['Fly']);
+    const ts = buildClassesTs(scene, ['Base', 'Fly', 'Scene'], new Set(), new Map(), true, names);
+    expect(ts).toContain("import { registerDefinitions, Event as Shim_Event, MovieClip as Shim_MovieClip } from '../shim';");
+    expect(ts).toContain('  "flash.events.Event": Shim_Event,');
+    expect(buildClassesTs(scene, ['Base', 'Fly', 'Scene'], new Set(), new Map(), false, names)).not.toContain('Shim_');
+  });
+});
