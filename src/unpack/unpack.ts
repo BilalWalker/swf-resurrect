@@ -1,5 +1,5 @@
-import { access, open, readFile } from 'node:fs/promises';
-import { resolve, join } from 'node:path';
+import { access, copyFile, open, readdir, readFile, rm } from 'node:fs/promises';
+import { resolve, join, relative } from 'node:path';
 import { checkXmlVersion, isAs3Dump, readDumpHeader } from '../convert/ffdecXml';
 import type { SwfHeader, XmlVersion } from '../convert/ffdecXml';
 import { FfdecNotFoundError, FfdecTimeoutError, MissingExportError, NotAs3Error } from './errors';
@@ -72,6 +72,55 @@ export function hasTextTag(xmlText: string): boolean {
   return /<item\b[^>]*\btype\s*=\s*"Define(Text|Text2|EditText)Tag"/.test(xmlText);
 }
 
+/**
+ * True when ActionScript text holds one of the stack forms FFDec prints for code it could not decompile (`§§push`,
+ * `§§pop`, `§§constant(3)`, `§§goto`): an obfuscator's work. Pure.
+ */
+export function hasStackForms(text: string): boolean {
+  return /\u00a7\u00a7[a-z]/.test(text);
+}
+
+/** The .as files under `dir`, as paths relative to it; none when it does not exist. */
+async function listScripts(dir: string): Promise<string[]> {
+  let entries;
+  try {
+    entries = await readdir(dir, { recursive: true, withFileTypes: true });
+  } catch {
+    return [];
+  }
+  return entries.filter((e) => e.isFile() && e.name.endsWith('.as')).map((e) => relative(dir, join(e.parentPath, e.name)));
+}
+
+/**
+ * AVM1 scripts FFDec printed with stack forms are exported again with its deobfuscation on, into a side folder, and
+ * each one whose second text has no stack form replaces the first. Only those: on clean AS1/2 code the deobfuscation
+ * is not neutral (it rewrites `x = x + 1` as `x++` and can move a loop's tail out of the loop), so the scripts it is
+ * not needed for keep the plain export. A failed second export keeps the plain scripts. Returns how many were replaced.
+ */
+async function deobfuscateStackFormScripts(scriptsDir: string, workDir: string, exportScripts: (outDir: string) => Promise<unknown>): Promise<number> {
+  const obfuscated: string[] = [];
+  for (const rel of await listScripts(scriptsDir)) {
+    if (hasStackForms(await readFile(join(scriptsDir, rel), 'utf8'))) obfuscated.push(rel);
+  }
+  if (obfuscated.length === 0) return 0;
+  const sideDir = join(workDir, 'deobfuscated');
+  let replaced = 0;
+  try {
+    await exportScripts(sideDir);
+    for (const rel of obfuscated) {
+      const second = join(sideDir, 'scripts', rel);
+      if (!(await exists(second)) || hasStackForms(await readFile(second, 'utf8'))) continue;
+      await copyFile(second, join(scriptsDir, rel));
+      replaced++;
+    }
+  } catch {
+    // The plain export stands.
+  } finally {
+    await rm(sideDir, { recursive: true, force: true });
+  }
+  return replaced;
+}
+
 async function exists(path: string): Promise<boolean> {
   try {
     await access(path);
@@ -92,7 +141,7 @@ async function readHead(path: string, bytes: number): Promise<string> {
   }
 }
 
-/** Unpacks a SWF with exactly two FFDec invocations, run at once: -swf2xml, and -format text:svg -export shape,script,text. */
+/** Unpacks a SWF with two FFDec invocations, run at once: -swf2xml, and -format text:svg -export shape,script,text; a third for AVM1 stack forms (deobfuscateStackFormScripts). */
 export async function unpack(input: UnpackInput): Promise<UnpackResult> {
   const swfPath = resolve(input.swfPath);
   const workDir = resolve(input.workDir);
@@ -175,6 +224,11 @@ export async function unpack(input: UnpackInput): Promise<UnpackResult> {
     if (required && !(await exists(path))) missing.push(name);
   }
   if (missing.length > 0) throw new MissingExportError(missing);
+  if (avm1) {
+    await deobfuscateStackFormScripts(scriptsDir, workDir, (outDir) =>
+      run({ javaCommand, jarPath, args: ['-config', 'autoDeobfuscate=1', '-export', 'script', outDir, swfPath], timeoutMs }),
+    );
+  }
 
   return {
     workDir,

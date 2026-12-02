@@ -1,6 +1,7 @@
 // Recursive-descent parser for the ActionScript 1/2 text that FFDec prints (ECMAScript 3 statements and
 // expressions, AS2 type annotations, AS2 class and interface files). Pure. Tokens come from the AS3 tokenizer
 // of src/translate, which also fits AS1/2 text. A syntax error throws Avm1ParseError with the line.
+import { replaceEscapedNames } from '../../convert/ffdecNames';
 import { tokenize } from '../../translate/tokenizer';
 import type { Token } from '../../translate/tokenizer';
 import type { ClassDecl, ClassFile, ClassMember, Expr, ForInit, Stmt, SwitchCase, VarDecl } from './ast';
@@ -33,7 +34,9 @@ class Parser {
   private readonly toks: Token[];
 
   constructor(source: string) {
-    this.toks = tokenize(source).filter((t) => t.kind !== 'comment');
+    // FFDec prints a name that is not an identifier between section signs (`var §\x10!2§ = 3180;`, left by an
+    // obfuscator); each becomes one plain identifier, as on the AS3 path. `§§push` and the other `§§` forms stay.
+    this.toks = tokenize(replaceEscapedNames(source)).filter((t) => t.kind !== 'comment');
     for (const t of this.toks) {
       if (t.kind === 'bad') throw new Avm1ParseError('syntax', t.line, `unreadable text ${JSON.stringify(t.text.slice(0, 40))}`);
       if (t.kind === 'regex') throw new Avm1ParseError('syntax', t.line, `unexpected ${JSON.stringify(t.text.slice(0, 40))}`);
