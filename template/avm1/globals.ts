@@ -9,7 +9,7 @@ import type { Avm1Engine, Avm1Record } from './engine';
 import { scopeInfo } from './scope';
 import type { Avm1Object } from './types';
 import { buildColorTransform, buildMatrix, buildPoint, buildRectangle } from './geom';
-import { setPropFlags } from './propFlags';
+import { hideOnHostPrototype, isHostPrototype, setPropFlags } from './propFlags';
 import { unwatchProperty, watchProperty } from './watch';
 import { buildSharedObject } from './sharedObject';
 import { buildXml } from './xml';
@@ -234,6 +234,7 @@ function installObjectExtras(): void {
       get: getter as () => unknown,
       set: typeof setter === 'function' ? (setter as (v: unknown) => void) : () => undefined,
     });
+    if (isHostPrototype(this)) hideOnHostPrototype(this, key);
     return true;
   });
   // isPropertyEnumerable: an own property that for..in visits (as_set_prop_flags).

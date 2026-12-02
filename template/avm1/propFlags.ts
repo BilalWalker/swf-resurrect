@@ -14,6 +14,49 @@ const READ_ONLY = 4;
 const VERSION_FLAGS: ReadonlyArray<readonly [number, number]> = [[128, 6], [1024, 7], [4096, 8], [8192, 9], [16384, 10]];
 const HIDDEN_IN_SWF6 = 256;
 
+// The JavaScript built-in prototypes are AVM1's too (Object.prototype is AVM1 Object.prototype). A property a movie puts
+// on one of them (`Object.prototype.lifeBar = this`) is kept non-enumerable in JavaScript, or every for..in of the page
+// (PixiJS builds shader uniforms that way) would meet it; AVM1 still enumerates it, through avm1HiddenNames.
+const HOST_PROTOTYPES: ReadonlySet<object> = new Set<object>([
+  Object.prototype, Array.prototype, Function.prototype, String.prototype, Number.prototype, Boolean.prototype,
+]);
+const avm1EnumOf = new WeakMap<object, Set<string>>();
+
+/** True for a JavaScript built-in prototype that AVM1 shares. */
+export function isHostPrototype(obj: object): boolean {
+  return HOST_PROTOTYPES.has(obj);
+}
+
+/** Sets a property of a host prototype: a new one is AVM1-enumerable but not JavaScript-enumerable. */
+export function setOnHostPrototype(obj: object, name: string, value: unknown): void {
+  const d = Object.getOwnPropertyDescriptor(obj, name);
+  if (d !== undefined) {
+    Reflect.set(obj, name, value);
+    return;
+  }
+  Object.defineProperty(obj, name, { value, writable: true, configurable: true, enumerable: false });
+  let set = avm1EnumOf.get(obj);
+  if (set === undefined) avm1EnumOf.set(obj, (set = new Set()));
+  set.add(name);
+}
+
+/** Marks an own property of a host prototype as AVM1-enumerable and makes it non-enumerable in JavaScript. */
+export function hideOnHostPrototype(obj: object, name: string): void {
+  const d = Object.getOwnPropertyDescriptor(obj, name);
+  if (d === undefined || d.configurable === false) return;
+  Object.defineProperty(obj, name, { ...d, enumerable: false });
+  let set = avm1EnumOf.get(obj);
+  if (set === undefined) avm1EnumOf.set(obj, (set = new Set()));
+  set.add(name);
+}
+
+/** The own names of a host prototype that AVM1 enumerates although JavaScript does not. */
+export function avm1HiddenNames(obj: object): string[] {
+  const set = avm1EnumOf.get(obj);
+  if (set === undefined) return [];
+  return [...set].filter((n) => Object.prototype.hasOwnProperty.call(obj, n));
+}
+
 const flagsOf = new WeakMap<object, Map<string, number>>();
 const hiddenOf = new WeakMap<object, Map<string, PropertyDescriptor>>();
 
@@ -38,10 +81,19 @@ export function setPropFlags(obj: object, names: readonly string[] | null, set: 
     const aside = hidden.get(name);
     const d = aside ?? Object.getOwnPropertyDescriptor(obj, name);
     if (d === undefined || d.configurable === false) continue;
-    const old = flags.get(name) ?? ((d.enumerable === false ? DONT_ENUM : 0) | ('value' in d && d.writable === false ? READ_ONLY : 0));
+    const host = HOST_PROTOTYPES.has(obj);
+    const enumerable = d.enumerable === true || (host && (avm1EnumOf.get(obj)?.has(name) ?? false));
+    const old = flags.get(name) ?? ((enumerable ? 0 : DONT_ENUM) | ('value' in d && d.writable === false ? READ_ONLY : 0));
     const next = (old & ~clear) | set;
     flags.set(name, next);
-    const nd: PropertyDescriptor = { ...d, enumerable: (next & DONT_ENUM) === 0 };
+    // On a host prototype the JavaScript property stays non-enumerable; AVM1 enumeration is kept in avm1EnumOf.
+    const nd: PropertyDescriptor = { ...d, enumerable: !host && (next & DONT_ENUM) === 0 };
+    if (host) {
+      let names = avm1EnumOf.get(obj);
+      if (names === undefined) avm1EnumOf.set(obj, (names = new Set()));
+      if ((next & DONT_ENUM) === 0) names.add(name);
+      else names.delete(name);
+    }
     if ('value' in d) nd.writable = (next & READ_ONLY) === 0;
     if (hiddenByVersion(next, swfVersion)) {
       if (aside === undefined) Reflect.deleteProperty(obj, name);
