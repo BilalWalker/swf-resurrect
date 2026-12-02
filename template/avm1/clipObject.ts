@@ -441,9 +441,16 @@ export function buildPrototypes(e: Avm1Engine): Prototypes {
     },
   };
   for (const name of [
-    'loadMovie', 'unloadMovie', 'loadVariables', 'getURL', 'createTextField', 'attachAudio', 'attachBitmap', 'setMask',
+    'loadMovie', 'unloadMovie', 'getURL', 'createTextField', 'attachAudio', 'attachBitmap', 'setMask',
     'beginGradientFill', 'beginBitmapFill', 'lineGradientStyle', 'getSWFVersion', 'getTextSnapshot', 'getRect', 'setScale9Grid',
   ]) mcNatives[name] = unsupported(`MovieClip.${name}`);
+  // loadVariables(url, method): the side file's variables are set on the clip, then its data event (loadVars.ts).
+  // Called bare (through the scope) it is the global action loadVariables(url, target, method).
+  mcNatives['loadVariables'] = function (this: unknown, url: unknown, a?: unknown, b?: unknown) {
+    const { rec, global } = self(this);
+    if (global) e.loads.loadVariables(rec === undefined ? undefined : e.targetRecord(rec, a), url, b);
+    else e.loads.loadVariables(clipOf(this), url, a);
+  };
   (mcNatives['toString'] as { avm1Native?: boolean }).avm1Native = true;
 
   // The timeline actions as the runtime calls them for a bare play(), stop(), gotoAndStop(...): the built-in ones,

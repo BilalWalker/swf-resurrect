@@ -131,7 +131,7 @@ function initBroadcaster(e: Avm1Engine, o: Avm1Object): void {
 }
 
 /** AVM1 escape: letters and digits stay, every other UTF-8 byte is %XX (documented). */
-function escapeAvm1(s: string): string {
+export function escapeAvm1(s: string): string {
   let out = '';
   for (const b of new TextEncoder().encode(s)) {
     const c = String.fromCharCode(b);
@@ -140,7 +140,7 @@ function escapeAvm1(s: string): string {
   return out;
 }
 
-function unescapeAvm1(s: string): string {
+export function unescapeAvm1(s: string): string {
   const bytes: number[] = [];
   for (let i = 0; i < s.length; i++) {
     const m = /^%([0-9a-fA-F]{2})/.exec(s.slice(i, i + 3));
@@ -592,7 +592,7 @@ export function buildGlobals(e: Avm1Engine): { global: Avm1Object; state: Global
     setPropFlags(obj as object, list, setFlags, clearFlags, e.options.swfVersion);
   });
   for (const name of [
-    'fscommand', 'getURL', 'loadMovie', 'loadMovieNum', 'unloadMovie', 'unloadMovieNum', 'loadVariables', 'loadVariablesNum',
+    'fscommand', 'getURL', 'loadMovie', 'loadMovieNum', 'unloadMovie', 'unloadMovieNum',
     'print', 'printNum', 'printAsBitmap', 'printAsBitmapNum', 'stopAllSounds', 'toggleHighQuality', 'nextScene', 'prevScene',
     'showRedrawRegions', 'ASnative', 'ASconstructor', 'tellTarget',
   ]) {
@@ -706,10 +706,25 @@ export function buildGlobals(e: Avm1Engine): { global: Avm1Object; state: Global
 
   // ---- not implemented: every use is reported by name ----
   for (const name of [
-    'XMLSocket', 'LoadVars', 'LocalConnection', 'NetConnection', 'NetStream',
+    'XMLSocket', 'LocalConnection', 'NetConnection', 'NetStream',
     'Video', 'Camera', 'Microphone', 'TextField', 'TextFormat', 'TextSnapshot', 'ContextMenu', 'ContextMenuItem', 'PrintJob',
     'MovieClipLoader', 'CustomActions', 'ExternalInterface',
   ]) def(name, stubClass(name));
+  // LoadVars, loadVariables and loadVariablesNum: the project's own side files (loadVars.ts).
+  def('LoadVars', e.loads.buildLoadVars(Object.prototype));
+  const scopeClip = (t: unknown): Avm1Record | undefined => {
+    const info = scopeInfo(t);
+    return e.recordOfObject(info !== undefined ? info.target : t);
+  };
+  def('loadVariables', function (this: unknown, url: unknown, target: unknown, method?: unknown): void {
+    const base = scopeClip(this) ?? e.root;
+    e.loads.loadVariables(e.targetRecord(base, target), url, method);
+  });
+  def('loadVariablesNum', function (this: unknown, url: unknown, level: unknown, method?: unknown): void {
+    // Only _level0 exists here: the root.
+    if (v.toNumber(level) !== 0) namedLimit('avm1-level', `loadVariablesNum into _level${String(level)}: only _level0 exists`);
+    else e.loads.loadVariables(e.root, url, method);
+  });
   // SharedObject.getLocal: local saves in localStorage (sharedObject.ts).
   def('SharedObject', buildSharedObject());
 

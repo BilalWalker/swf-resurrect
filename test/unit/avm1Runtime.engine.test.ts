@@ -193,9 +193,10 @@ describe('errors and Named_Limits', () => {
   it('unsupported classes, functions and methods record a Named_Limit by name', () => {
     const t = run(sceneOf(sprite([[]])), [
       frameUnit('f1', 'root', 1, (self, s, rt) => {
-        // Sound is a silent class of its own now (see 'Sound (silent)'); LoadVars is still not implemented.
-        const lv = rt.construct(s.LoadVars, []);
-        lv.load('x');
+        // Sound and LoadVars are classes of their own now (see 'Sound (silent)', avm1Runtime.loadVars); XMLSocket is
+        // still not implemented.
+        const sock = rt.construct(s.XMLSocket, []);
+        sock.connect('x', 1);
         s.loadMovie('a.swf', 1);
         self.createTextField('t', 1, 0, 0, 10, 10);
         s.trace(s._root.attachMovie('x', 'y', 1));
@@ -203,7 +204,7 @@ describe('errors and Named_Limits', () => {
     ]);
     expect(t.lines).toEqual(['undefined']);
     expect(t.limits()).toEqual(
-      expect.arrayContaining(['avm1-unsupported:LoadVars', 'avm1-unsupported:LoadVars.load', 'avm1-unsupported:MovieClip.loadMovie', 'avm1-unsupported:MovieClip.createTextField', 'avm1-exports-missing']),
+      expect.arrayContaining(['avm1-unsupported:XMLSocket', 'avm1-unsupported:XMLSocket.connect', 'avm1-unsupported:MovieClip.loadMovie', 'avm1-unsupported:MovieClip.createTextField', 'avm1-exports-missing']),
     );
   });
   it('an event this runtime never sends is named at start', () => {

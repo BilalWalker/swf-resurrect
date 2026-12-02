@@ -16,6 +16,7 @@ import type { DisplayObject } from '../shim/DisplayObject';
 import { attachChild, detachChild, globalToLocal, namedLimit, reportCaughtError } from '../shim/internal';
 import { MovieClip } from '../shim/MovieClip';
 import { Avm1TextFields } from './textField';
+import { Avm1Loads } from './loadVars';
 import { SimpleButton } from '../shim/SimpleButton';
 import { trace as shimTrace } from '../shim/trace';
 import { DisplayObjectContainer, Sprite } from '../shim/Sprite';
@@ -25,7 +26,7 @@ import type { DisplayListEntry, SpriteSymbol } from '../runtime/scene';
 import { frameScriptSite, messageOf } from '../runtime/errorReport';
 import { ActionQueue, type ActionPriority } from './actionQueue';
 import { buildPrototypes, makeClipObject, type Prototypes } from './clipObject';
-import { buildGlobals, type GlobalState } from './globals';
+import { buildGlobals, escapeAvm1, unescapeAvm1, type GlobalState } from './globals';
 import { makeRuntime } from './rt';
 import { makeScope } from './scope';
 import type { Avm1Object, Avm1Runtime, Avm1Scope, Avm1UnitFn, Avm1UnitMeta } from './types';
@@ -176,6 +177,8 @@ export class Avm1Engine {
   private readonly exports: ReadonlyMap<string, number>;
   /** Text fields placed from DefineEditText: their AVM1 objects and VARIABLE binding. */
   readonly textFields: Avm1TextFields = new Avm1TextFields(this);
+  /** LoadVars and loadVariables: requests in flight, results delivered at the start of a frame step. */
+  readonly loads: Avm1Loads = new Avm1Loads(this, escapeAvm1, unescapeAvm1);
   private hovered: Avm1Record | null = null;
   private pressed: Avm1Record | null = null;
   private dragging: { rec: Avm1Record; dx: number; dy: number; bounds: [number, number, number, number] | null } | null = null;
@@ -588,7 +591,9 @@ export class Avm1Engine {
 
   /** Player hook: after one frame step (the timelines have advanced). */
   afterFrameStep(): void {
-    // Fields placed by this step are bound before its scripts run, as at placement in Flash.
+    // Loads that arrived since the last step are delivered first, then fields placed by this step are bound before
+    // its scripts run, as at placement in Flash.
+    this.loads.tick();
     this.textFields.syncVariables();
     for (const rec of this.execList.slice()) {
       if (!this.alive(rec)) continue;
