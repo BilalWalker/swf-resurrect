@@ -36,11 +36,11 @@ export class MovieClip extends Sprite {
     this.isPlaying = false;
   }
 
-  gotoAndPlay(frame: number | string, scene?: string): void {
+  gotoAndPlay(frame: number | string, scene?: string | null): void {
     if (this.goto(frame, scene)) this.isPlaying = true;
   }
 
-  gotoAndStop(frame: number | string, scene?: string): void {
+  gotoAndStop(frame: number | string, scene?: string | null): void {
     if (this.goto(frame, scene)) this.isPlaying = false;
   }
 
@@ -215,7 +215,7 @@ ext_frame, movie_clip.rs line 840: only when the current frame is below the fram
   // ---- private ----
 
   /** Validates, moves to the frame and renders. Returns false (state unchanged, one warning) if invalid. */
-  private goto(frame: number | string, scene?: string): boolean {
+  private goto(frame: number | string, scene?: string | null): boolean {
     const target = resolveGotoTarget(frame, scene, this._sceneList(), this._ctx?.symbol.labels ?? [], this.frame, this.totalFrames);
     if (target === null) {
       console.warn(`MovieClip: invalid frame or label: ${String(frame)}`);

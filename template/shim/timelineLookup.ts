@@ -22,19 +22,20 @@ export function sceneRelativeFrame(scenes: readonly SceneEntry[], frame: number)
 }
 /**
  * The global target of `gotoAndStop(frame, scene)`, or null when `frame` is invalid. A number is added to the start of
- * the named scene, or of the current scene when none is named; a label is global. A scene name that matches no scene
+ * the named scene, or of the current scene when none is named (undefined or null, which is what AS3 code passes for
+ * "no scene"); a label is global. A scene name that matches no scene
  * throws `ArgumentError`, also with a label.
  */
 export function resolveGotoTarget(
   frame: number | string,
-  scene: string | undefined,
+  scene: string | null | undefined,
   scenes: readonly SceneEntry[],
   labels: ReadonlyArray<{ name: string; frame: number }>,
   current: number,
   totalFrames: number,
 ): number | null {
   let base = scenes[sceneIndexOf(scenes, current)].firstFrame;
-  if (scene !== undefined) {
+  if (scene != null) {
     const named = scenes.find((s) => s.name === scene);
     if (named === undefined) throw new ArgumentError(`Error #2108: Scene ${scene} was not found.`, 2108);
     base = named.firstFrame;
