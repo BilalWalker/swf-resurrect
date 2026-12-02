@@ -623,10 +623,12 @@ export class Avm1Engine {
     for (const sc of scenes) if (sc.firstFrame <= target.frame) scene = sc;
     const rel = target.frame - scene.firstFrame + 1;
     if (target.frame !== mc._absoluteFrame) {
-      if (play) mc.gotoAndPlay(rel, mc._ctx?.symbol.scenes === undefined ? undefined : scene.name);
-      else mc.gotoAndStop(rel, mc._ctx?.symbol.scenes === undefined ? undefined : scene.name);
-    } else if (play) mc.play();
-    else mc.stop();
+      // Through the prototype, as for play and stop: a child clip may be named like one of these methods.
+      const sceneName = mc._ctx?.symbol.scenes === undefined ? undefined : scene.name;
+      if (play) MovieClip.prototype.gotoAndPlay.call(mc, rel, sceneName);
+      else MovieClip.prototype.gotoAndStop.call(mc, rel, sceneName);
+    } else if (play) MovieClip.prototype.play.call(mc);
+    else MovieClip.prototype.stop.call(mc);
     this.processChanges(rec, 'goto', target.runActions);
   }
 
@@ -823,6 +825,9 @@ export class Avm1Engine {
    * below it (Ruffle `mouse_pick_avm1`, read: only a clip in button mode, a button or a text field is picked, and
    * other children are passed over). With an empty list the Hit_Target alone is looked at.
    */
+  /** The built-in play, stop, gotoAndPlay, gotoAndStop, nextFrame and prevFrame, set when the clip objects are made. */
+  readonly timelineNatives: Record<string, (this: unknown, ...args: unknown[]) => unknown> = {};
+
   private mouseTargetUnder(target: PointerTarget, under: readonly DisplayObject[]): Avm1Record | null {
     for (const d of under) {
       const t = this.mouseTarget(d as unknown as PointerTarget);

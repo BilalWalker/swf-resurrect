@@ -535,6 +535,25 @@ describe('getBytesLoaded and getBytesTotal (get_bytes_total)', () => {
   });
 });
 
+describe('rt.targetAction and rt.timelineCall run the built-in action', () => {
+  it('a child clip named play, stop or gotoAndStop does not take a bare timeline call', () => {
+    // A start button is often an instance named "play": `play();` on its timeline is still the Play action.
+    const scene = sceneOf(sprite([[entry(1, 2, 'play'), entry(2, 2, 'stop'), entry(3, 2, 'gotoAndStop')], [], []]), { '2': sprite([[]]) });
+    const t = run(scene, [
+      frameUnit('f1', 'root', 1, (self, s, rt) => {
+        rt.targetAction(s, 'stop');
+        s.trace(typeof s.play);
+        rt.targetAction(s, 'gotoAndStop', 3);
+        s.trace(self._currentframe);
+        rt.timelineCall(s, 'gotoAndStop', 1 + 1);
+        s.trace(self._currentframe);
+      }),
+    ]);
+    expect(t.errors).toEqual([]);
+    expect(t.lines).toEqual(['object', '3', '2']);
+  });
+});
+
 describe('rt.targetAction (tell_target_invalid)', () => {
   it('acts on a target that was found and does nothing, the root included, for one that was not', () => {
     const scene = sceneOf(sprite([[entry(1, 2, 'kid')], [entry(1, 2, 'kid')], [entry(1, 2, 'kid')]]), { '2': sprite([[], [], []]) });

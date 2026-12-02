@@ -19,6 +19,8 @@ export interface Avm1Runtime {
   construct(ctor: any, args: any[]): any;
   keys(v: any): string[];
   withScope(s: Avm1Scope, obj: any): Avm1Scope;
+  targetAction(s: Avm1Scope, name: string, ...args: any[]): void;
+  timelineCall(s: Avm1Scope, name: string, ...args: any[]): void;
   add(a: any, b: any): any;
   eq(a: any, b: any): boolean;
   strictEq(a: any, b: any): boolean;
@@ -92,6 +94,9 @@ export function makeRt(): Avm1Runtime {
         },
       });
     },
+    // The stand-in has no clips: a timeline action is the function of that name on the scope.
+    targetAction: (s, name, ...args) => void s[name]?.(...args),
+    timelineCall: (s, name, ...args) => void s[name]?.(...args),
     add: (a, b) => a + b,
     eq: (a, b) => a == b,
     strictEq: (a, b) => a === b,

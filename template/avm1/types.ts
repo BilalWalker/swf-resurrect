@@ -85,6 +85,12 @@ export interface Avm1Runtime {
    * not found. A computed frame (`gotoAndPlay(n)`) is GotoFrame2, which falls back to the root, and stays a plain call.
    */
   targetAction(s: Avm1Scope, name: string, ...args: unknown[]): void;
+  /**
+   * A timeline function called with a computed frame or more than one argument (`gotoAndPlay(n)`,
+   * `gotoAndStop("Scene", 5)`): GotoFrame2 on the scope's target clip, the root when a tellTarget found none.
+   * Like targetAction it runs the built-in action, never a variable or clip that happens to have the same name.
+   */
+  timelineCall(s: Avm1Scope, name: string, ...args: unknown[]): void;
   /** AVM1 `+` (Add2). */
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   add(a: unknown, b: unknown): any;

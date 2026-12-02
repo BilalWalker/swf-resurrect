@@ -219,11 +219,12 @@ export function buildPrototypes(e: Avm1Engine): Prototypes {
   const mcNatives: Record<string, (this: unknown, ...args: unknown[]) => unknown> = {
     play(this: unknown) {
       const r = clipOf(this);
-      if (r !== undefined && r.display instanceof MovieClip) r.display.play();
+      // Through the prototype: a child named "play" is a property of the shim clip and would hide the method.
+      if (r !== undefined && r.display instanceof MovieClip) MovieClip.prototype.play.call(r.display);
     },
     stop(this: unknown) {
       const r = clipOf(this);
-      if (r !== undefined && r.display instanceof MovieClip) r.display.stop();
+      if (r !== undefined && r.display instanceof MovieClip) MovieClip.prototype.stop.call(r.display);
     },
     gotoAndPlay(this: unknown, ...args: unknown[]) {
       goto(this, args, true);
@@ -434,6 +435,9 @@ export function buildPrototypes(e: Avm1Engine): Prototypes {
   ]) mcNatives[name] = unsupported(`MovieClip.${name}`);
   (mcNatives['toString'] as { avm1Native?: boolean }).avm1Native = true;
 
+  // The timeline actions as the runtime calls them for a bare play(), stop(), gotoAndStop(...): the built-in ones,
+  // whatever a clip or a variable of the same name holds.
+  for (const name of ['play', 'stop', 'gotoAndPlay', 'gotoAndStop', 'nextFrame', 'prevFrame']) e.timelineNatives[name] = mcNatives[name]!;
   const movieClip: Avm1Object = {};
   defineNatives(movieClip, mcNatives);
   Object.defineProperty(movieClip, 'enabled', { value: true, writable: true, configurable: true, enumerable: false });

@@ -219,8 +219,11 @@ export function makeRuntime(e: Avm1Engine): Avm1Runtime {
       if (info === undefined) throw new Error('rt.targetAction: not a scope');
       // tell_target_invalid: `tellTarget(undefined) { gotoAndStop(5); }` (SWF 7) moves no clip, the root included.
       if (info.noTarget === true) return;
-      const f = (s as Record<string, unknown>)[name];
-      if (typeof f === 'function') (f as (this: unknown, ...a: unknown[]) => unknown).apply(s, args);
+      e.timelineNatives[name]?.apply(s, args);
+    },
+    timelineCall(s, name, ...args) {
+      if (scopeInfo(s) === undefined) throw new Error('rt.timelineCall: not a scope');
+      e.timelineNatives[name]?.apply(s, args);
     },
     add: (a, b) => v.add(a, b),
     eq: (a, b) => v.eq(a, b),

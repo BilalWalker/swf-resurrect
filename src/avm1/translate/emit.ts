@@ -521,14 +521,14 @@ export class Emitter {
       // by `this` being the scope, resolves the target (a clip or a path string) at run time and takes off the 16384 the
       // compiler adds to the depth of the global duplicateMovieClip only.
       if (OUTSIDE_FUNCTIONS.has(name)) this.limit(name, line, `${name}(...) is passed to the runtime; what it does there is not checked`);
-      // Inside a tellTarget a timeline call with nothing computed is one of the SWF actions that need the target clip
-      // (GotoFrame, GotoLabel, Play, Stop, NextFrame, PreviousFrame): with a target that was not found they do
-      // nothing, while any other call in the body runs on the root. The runtime decides (rt.targetAction).
-      if (ctx.tellTarget === true && isTargetAction(name, args)) {
-        return `rt.targetAction(${ctx.scope}, ${JSON.stringify(name)}${args.length > 0 ? `, ${this.args(ctx, args)}` : ''})`;
-      }
-      if (TIMELINE_FUNCTIONS.has(name) && ctx.scope !== 's' && ctx.tellTarget !== true) {
-        this.limit('with-timeline-function', line, `${name}() inside with: looked up on the with object first, AVM1 acts on the current target`);
+      // play(), stop(), gotoAndStop(...) and the like are SWF actions, not calls of a name: they act on the current
+      // target clip whatever the scope holds, so a clip that is itself named "play" (a start button often is) or a
+      // with object does not get in the way. With nothing computed they are Play, Stop, NextFrame, PreviousFrame,
+      // GotoFrame and GotoLabel, which do nothing when a tellTarget did not find its target (rt.targetAction); with a
+      // computed frame they are GotoFrame2, which then falls back to the root (rt.timelineCall).
+      if (TIMELINE_FUNCTIONS.has(name)) {
+        const helper = isTargetAction(name, args) ? 'targetAction' : 'timelineCall';
+        return `rt.${helper}(${ctx.scope}, ${JSON.stringify(name)}${args.length > 0 ? `, ${this.args(ctx, args)}` : ''})`;
       }
     }
     if (callee.type === 'Member') {

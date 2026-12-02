@@ -43,15 +43,15 @@ function run(units: Avm1ScriptUnit[], clip: Avm1Object = {}): string[] {
 }
 
 describe('frame scripts (scope item a)', () => {
-  it('goto_frame frame 4: free names through s, timeline calls with ?.(), a member write through rt.set', () => {
+  it('goto_frame frame 4: free names through s, bare timeline calls as built-in actions, a member write through rt.set', () => {
     const src = 'trace("// frame 4");\nstop();\ntrace("// clip.run()");\nclip.run = function()\n{\n   trace("   // gotoAndStop(5)");\n   gotoAndStop(5);\n   trace(_currentframe);\n};\nclip.play();\n';
     expect(code(src)).toBe([
       's.trace?.("// frame 4");',
-      's.stop?.();',
+      'rt.targetAction(s, "stop");',
       's.trace?.("// clip.run()");',
       'rt.set(s.clip, "run", rt.fn(self, s, function (this: any) {',
       '  s.trace?.("   // gotoAndStop(5)");',
-      '  s.gotoAndStop?.(5);',
+      '  rt.targetAction(s, "gotoAndStop", 5);',
       '  s.trace?.(s._currentframe);',
       '}));',
       's.clip?.play?.();',
@@ -400,20 +400,27 @@ describe("FFDec's placeholder for a script it could not decompile (getproperty, 
 describe('tellTarget (tell_target, tell_target_invalid)', () => {
   it('runs the body in a scope whose base is the target; a top-level var goes to the target', () => {
     expect(code('tellTarget("clip2")\n{\n   var n = 2;\n   gotoAndPlay(n);\n}\n')).toBe(
-      '{\n  const $t1 = rt.tellTarget(s, "clip2");\n  $t1.n = 2;\n  $t1.gotoAndPlay?.($t1.n);\n}',
+      '{\n  const $t1 = rt.tellTarget(s, "clip2");\n  $t1.n = 2;\n  rt.timelineCall($t1, "gotoAndPlay", $t1.n);\n}',
     );
   });
-  it('writes a timeline call with nothing computed as a target action, and leaves a computed frame a plain call', () => {
+  it('writes a timeline call with nothing computed as a target action and a computed frame as a timeline call', () => {
     // GotoFrame, GotoLabel, Play, Stop, NextFrame and PreviousFrame need the target clip; GotoFrame2 (a computed
     // frame) does not. tell_target_invalid has both forms.
     expect(code('tellTarget("/map")\n{\n   gotoAndStop(1);\n   gotoAndPlay("go");\n   stop();\n   play();\n   nextFrame();\n   prevFrame();\n}\n')).toBe(
       '{\n  const $t1 = rt.tellTarget(s, "/map");\n  rt.targetAction($t1, "gotoAndStop", 1);\n  rt.targetAction($t1, "gotoAndPlay", "go");\n  rt.targetAction($t1, "stop");\n  rt.targetAction($t1, "play");\n  rt.targetAction($t1, "nextFrame");\n  rt.targetAction($t1, "prevFrame");\n}',
     );
     expect(code('tellTarget("/map")\n{\n   gotoAndStop(n + 1);\n   a.stop();\n}\n')).toBe(
-      '{\n  const $t1 = rt.tellTarget(s, "/map");\n  $t1.gotoAndStop?.(rt.add($t1.n, 1));\n  $t1.a?.stop?.();\n}',
+      '{\n  const $t1 = rt.tellTarget(s, "/map");\n  rt.timelineCall($t1, "gotoAndStop", rt.add($t1.n, 1));\n  $t1.a?.stop?.();\n}',
     );
-    // Outside a tellTarget nothing changes.
-    expect(code('gotoAndStop(1);\nstop();\n')).toBe('s.gotoAndStop?.(1);\ns.stop?.();');
+    // Outside a tellTarget the same: a bare timeline call is the built-in action on the clip, never a look-up of
+    // the name, so a clip that is itself named "play" does not take the call. A method call stays a method call.
+    expect(code('gotoAndStop(1);\nstop();\nplay();\ngotoAndPlay(n);\nthis.play();\n')).toBe(
+      'rt.targetAction(s, "gotoAndStop", 1);\nrt.targetAction(s, "stop");\nrt.targetAction(s, "play");\nrt.timelineCall(s, "gotoAndPlay", s.n);\nself.play?.();',
+    );
+    // Inside a with the action still goes to the clip, not to the with object, and no limit is listed any more.
+    const w = translateAvm1Unit(unit('with(o)\n{\n   stop();\n}\n'), { swfVersion: 8 });
+    expect(w.ok && w.code).toContain('rt.targetAction($w1, "stop");');
+    expect(w.ok && w.limits).toEqual([]);
   });
   it('records no with-timeline limit for timeline calls in the body', () => {
     const r = translateAvm1Unit(unit('tellTarget(a) { stop(); }\n'), { swfVersion: 8 });
@@ -447,8 +454,8 @@ describe('computed eval and set, delete of a local', () => {
 describe('ifFrameLoaded', () => {
   it('always runs its body, with the scene form too, and lists that as a limit', () => {
     // The usual loading loop: frame 1 waits for a frame, frame 2 goes back to 1. Skipping the body loops for ever.
-    expect(code('ifFrameLoaded(27)\n{\n   gotoAndPlay(3);\n}\n')).toBe('{\n  s.gotoAndPlay?.(3);\n}');
-    expect(code('ifFrameLoaded("Scene 2", 5)\n{\n   play();\n}\nstop();\n')).toBe('{\n  s.play?.();\n}\ns.stop?.();');
+    expect(code('ifFrameLoaded(27)\n{\n   gotoAndPlay(3);\n}\n')).toBe('{\n  rt.targetAction(s, "gotoAndPlay", 3);\n}');
+    expect(code('ifFrameLoaded("Scene 2", 5)\n{\n   play();\n}\nstop();\n')).toBe('{\n  rt.targetAction(s, "play");\n}\nrt.targetAction(s, "stop");');
     const r = translateAvm1Unit(unit('ifFrameLoaded(27)\n{\n   gotoAndPlay(3);\n}\n'), { swfVersion: 8 });
     expect(r.ok && r.limits.map((l) => [l.construct, l.line])).toEqual([['ifFrameLoaded', 1]]);
   });
