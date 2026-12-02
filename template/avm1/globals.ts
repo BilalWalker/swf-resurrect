@@ -14,6 +14,8 @@ import { unwatchProperty, watchProperty } from './watch';
 import { buildXml } from './xml';
 
 export interface GlobalState {
+  /** Once per frame step: every sound started since the last one is over; its onSoundComplete runs. */
+  soundTick(): void;
   /** Calls `method` on every Mouse listener (`onMouseDown`, `onMouseUp`, `onMouseMove`). */
   notifyMouse(method: string): void;
   /** Updates Key.isDown / Key.getCode and calls the Key listeners. */
@@ -647,9 +649,55 @@ export function buildGlobals(e: Avm1Engine): { global: Avm1Object; state: Global
   def('XMLNode', xml.XMLNode);
   def('XML', xml.XML);
 
+  // ---- Sound: silent. No audio is played (a Named_Limit says so once), but the object keeps what a script sets
+  // and its timing contract in the smallest form: a sound that was started is over on the next frame, and its
+  // onSoundComplete runs then. A timeline that stops and waits for a voice-over or a jingle to end goes on that way
+  // instead of waiting for ever. A sound that was stopped, or started with nothing attached, completes nothing.
+  const startedSounds = new Set<Avm1Object>();
+  let dueSounds: Avm1Object[] = [];
+  const soundLimit = (): void => namedLimit('avm1-sound-silent', 'Sound is not played: a started sound is over on the next frame, where its onSoundComplete runs; position and duration are 0');
+  const SoundCtor = function (this: Avm1Object): void {
+    soundLimit();
+    hidden(this, '$volume', 100);
+    hidden(this, '$pan', 0);
+    hidden(this, '$attached', false);
+  } as unknown as Avm1Object;
+  const soundProto: Avm1Object = {};
+  hidden(soundProto, 'attachSound', function (this: Avm1Object): void {
+    hidden(this, '$attached', true);
+  });
+  hidden(soundProto, 'loadSound', function (this: Avm1Object): void {
+    limit('Sound.loadSound');
+  });
+  hidden(soundProto, 'start', function (this: Avm1Object): void {
+    if (this['$attached'] === true) startedSounds.add(this);
+  });
+  hidden(soundProto, 'stop', function (this: Avm1Object): void {
+    startedSounds.delete(this);
+  });
+  hidden(soundProto, 'setVolume', function (this: Avm1Object, n: unknown): void {
+    hidden(this, '$volume', v.toNumber(n));
+  });
+  hidden(soundProto, 'getVolume', function (this: Avm1Object): unknown {
+    return this['$volume'];
+  });
+  hidden(soundProto, 'setPan', function (this: Avm1Object, n: unknown): void {
+    hidden(this, '$pan', v.toNumber(n));
+  });
+  hidden(soundProto, 'getPan', function (this: Avm1Object): unknown {
+    return this['$pan'];
+  });
+  hidden(soundProto, 'getBytesLoaded', (): undefined => undefined);
+  hidden(soundProto, 'getBytesTotal', (): undefined => undefined);
+  hidden(soundProto, 'position', 0);
+  hidden(soundProto, 'duration', 0);
+  hidden(soundProto, 'constructor', SoundCtor);
+  SoundCtor['prototype'] = soundProto;
+  def('Sound', SoundCtor);
+
   // ---- not implemented: every use is reported by name ----
   for (const name of [
-    'Sound', 'XMLSocket', 'LoadVars', 'SharedObject', 'LocalConnection', 'NetConnection', 'NetStream',
+    'XMLSocket', 'LoadVars', 'SharedObject', 'LocalConnection', 'NetConnection', 'NetStream',
     'Video', 'Camera', 'Microphone', 'TextField', 'TextFormat', 'TextSnapshot', 'ContextMenu', 'ContextMenuItem', 'PrintJob',
     'MovieClipLoader', 'CustomActions', 'ExternalInterface',
   ]) def(name, stubClass(name));
@@ -679,6 +727,13 @@ export function buildGlobals(e: Avm1Engine): { global: Avm1Object; state: Global
   def('flash', packageObject('flash', { geom: packageObject('flash.geom', geom) }));
 
   const state: GlobalState = {
+    soundTick() {
+      // Two steps, so that a sound is over on the frame after the one that started it, never in the same one.
+      const over = dueSounds.filter((snd) => startedSounds.has(snd));
+      for (const snd of over) startedSounds.delete(snd);
+      dueSounds = [...startedSounds];
+      for (const snd of over) e.callFunction(snd['onSoundComplete'], snd, [], 'AVM1 onSoundComplete');
+    },
     notifyMouse(method) {
       (Mouse['broadcastMessage'] as Native).call(Mouse, method);
     },

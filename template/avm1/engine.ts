@@ -590,6 +590,9 @@ export class Avm1Engine {
       this.processChanges(rec, 'advance');
     }
     this.queue.drain();
+    // After the frame's own scripts: a sound they started is over one frame later, not in the same one.
+    this.state.soundTick();
+    this.queue.drain();
   }
 
   /** Reconciles every live record (after code that may change the display list outside a frame step), then drains. */

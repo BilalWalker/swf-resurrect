@@ -193,8 +193,9 @@ describe('errors and Named_Limits', () => {
   it('unsupported classes, functions and methods record a Named_Limit by name', () => {
     const t = run(sceneOf(sprite([[]])), [
       frameUnit('f1', 'root', 1, (self, s, rt) => {
-        const snd = rt.construct(s.Sound, []);
-        snd.attachSound('x');
+        // Sound is a silent class of its own now (see 'Sound (silent)'); LoadVars is still not implemented.
+        const lv = rt.construct(s.LoadVars, []);
+        lv.load('x');
         s.loadMovie('a.swf', 1);
         self.createTextField('t', 1, 0, 0, 10, 10);
         s.trace(s._root.attachMovie('x', 'y', 1));
@@ -202,7 +203,7 @@ describe('errors and Named_Limits', () => {
     ]);
     expect(t.lines).toEqual(['undefined']);
     expect(t.limits()).toEqual(
-      expect.arrayContaining(['avm1-unsupported:Sound', 'avm1-unsupported:Sound.attachSound', 'avm1-unsupported:MovieClip.loadMovie', 'avm1-unsupported:MovieClip.createTextField', 'avm1-exports-missing']),
+      expect.arrayContaining(['avm1-unsupported:LoadVars', 'avm1-unsupported:LoadVars.load', 'avm1-unsupported:MovieClip.loadMovie', 'avm1-unsupported:MovieClip.createTextField', 'avm1-exports-missing']),
     );
   });
   it('an event this runtime never sends is named at start', () => {
@@ -568,6 +569,37 @@ describe('rt.tellTarget (tell_target, tell_target_invalid, tell_target_invalid_s
       }),
     ]);
     expect(t.lines).toEqual(['kid', 'kid', 'root', 'kid', '1']);
+  });
+});
+
+describe('Sound (silent)', () => {
+  it('a started sound is over on the next frame and runs onSoundComplete once; a stopped or empty one does not', () => {
+    const t = run(sceneOf(sprite([[], [], [], []])), [
+      frameUnit('f1', 'root', 1, (self, s, rt) => {
+        s.a = rt.construct(s.Sound, [self]);
+        s.a.attachSound('voice');
+        s.a.onSoundComplete = () => s.trace(`a complete at ${self._currentframe}`);
+        s.a.setVolume(85);
+        s.trace(`${s.a.getVolume()},${s.a.position},${s.a.duration}`);
+        s.a.start(0, 1);
+        s.b = rt.construct(s.Sound, []);
+        s.b.attachSound('jingle');
+        s.b.onSoundComplete = () => s.trace('b complete');
+        s.b.start();
+        s.b.stop();
+        s.c = rt.construct(s.Sound, []);
+        s.c.onSoundComplete = () => s.trace('c complete');
+        s.c.start();
+      }),
+    ]);
+    expect(t.lines).toEqual(['85,0,0']);
+    t.step();
+    expect(t.lines).toEqual(['85,0,0']);
+    t.step();
+    expect(t.lines).toEqual(['85,0,0', 'a complete at 3']);
+    t.step();
+    expect(t.lines).toEqual(['85,0,0', 'a complete at 3']);
+    expect(t.limits()).toContain('avm1-sound-silent');
   });
 });
 
