@@ -1,7 +1,18 @@
 import type { DisplayObject } from './DisplayObject';
 import { InteractiveObject } from './InteractiveObject';
 import type { DisplayListEntry } from '../runtime/scene';
-import { addChildTo, announceAdded, announceRemoved, getChildAtOf, getChildByNameOf, removeChildFrom } from './containerOps';
+import {
+  addChildAtTo,
+  addChildTo,
+  announceAdded,
+  announceRemoved,
+  containsOf,
+  getChildAtOf,
+  getChildByNameOf,
+  getChildIndexOf,
+  removeChildFrom,
+} from './containerOps';
+import { ArgumentError } from './errors';
 import { Event } from './events';
 import { Graphics } from './Graphics';
 import {
@@ -40,6 +51,57 @@ export class DisplayObjectContainer extends InteractiveObject {
   /** Direct children only; first match in index order, or null. */
   getChildByName(name: string): DisplayObject | null {
     return getChildByNameOf(this, name);
+  }
+  /**
+   * Puts the child at `index` (0 is the back). RangeError when the index is out of range. A child of this container
+   * only changes place, with no event.
+   */
+  addChildAt<T extends DisplayObject>(child: T, index: number): T {
+    return addChildAtTo(this, child, index);
+  }
+  /** Removes and returns the child at `index`. RangeError when the index is out of range. */
+  removeChildAt(index: number): DisplayObject {
+    return this.removeChild(getChildAtOf(this, index));
+  }
+  /**
+   * Removes the children from `beginIndex` to `endIndex`, both included; all of them with no arguments. RangeError
+   * when an index is out of range. An end past the last child means the last child.
+   */
+  removeChildren(beginIndex = 0, endIndex = 0x7fffffff): void {
+    const count = this._children.length;
+    const end = endIndex === 0x7fffffff ? count - 1 : endIndex;
+    if (count === 0 && beginIndex === 0 && end < 0) return;
+    if (!Number.isInteger(beginIndex) || !Number.isInteger(end) || beginIndex < 0 || end >= count || beginIndex > end + 1) {
+      throw new RangeError(`removeChildren: ${beginIndex} to ${endIndex} is out of range`);
+    }
+    // A copy first: a `removed` listener may change the list.
+    for (const child of this._children.slice(beginIndex, end + 1)) if (child._parent === this) this.removeChild(child);
+  }
+  /** The index of a direct child. ArgumentError for an object that is not one. */
+  getChildIndex(child: DisplayObject): number {
+    return getChildIndexOf(this, child, () => new ArgumentError('Error #2025: The supplied DisplayObject must be a child of the caller.', 2025));
+  }
+  /** Moves a child to `index`; the others close the gap. ArgumentError for a non-child, RangeError for a bad index. */
+  setChildIndex(child: DisplayObject, index: number): void {
+    const from = this.getChildIndex(child);
+    if (!Number.isInteger(index) || index < 0 || index >= this._children.length) throw new RangeError(`setChildIndex: index ${index} is out of range`);
+    this._children.splice(from, 1);
+    this._children.splice(index, 0, child);
+  }
+  /** Exchanges the places of two children. ArgumentError when one is not a child. */
+  swapChildren(child1: DisplayObject, child2: DisplayObject): void {
+    this.swapChildrenAt(this.getChildIndex(child1), this.getChildIndex(child2));
+  }
+  /** Exchanges the children at two indices. RangeError when one is out of range. */
+  swapChildrenAt(index1: number, index2: number): void {
+    const a = getChildAtOf(this, index1);
+    const b = getChildAtOf(this, index2);
+    this._children[index1] = b;
+    this._children[index2] = a;
+  }
+  /** True for this container itself and for every object below it, at any depth. */
+  contains(child: DisplayObject | null): boolean {
+    return containsOf(this, child);
   }
 }
 /** A child created from the timeline and the display-list entry it was created from. */
