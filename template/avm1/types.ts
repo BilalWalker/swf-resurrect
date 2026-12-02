@@ -93,6 +93,12 @@ export interface Avm1Runtime {
    * Like targetAction it runs the built-in action, never a variable or clip that happens to have the same name.
    */
   timelineCall(s: Avm1Scope, name: string, ...args: unknown[]): void;
+  /**
+   * A call whose function name is a path string (`"../:play"()`, `"/menu:show"(1)`): the clip part is resolved from
+   * the scope's clip (slash or dot syntax, `:` or the last `.` or `/` before the name), and the function of that clip
+   * is called with the clip as `this`. Undefined when the clip or the function is not found.
+   */
+  callPath(s: Avm1Scope, path: string, ...args: unknown[]): unknown;
   /** AVM1 `+` (Add2). */
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   add(a: unknown, b: unknown): any;

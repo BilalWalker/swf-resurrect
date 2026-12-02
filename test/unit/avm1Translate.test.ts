@@ -352,10 +352,15 @@ describe('named problems: nothing is dropped silently', () => {
     expect(problems('§§push(1);\n')).toEqual([['ffdec-stack-op', 1]]);
     // call(frame) is translated now (see 'call(frame)' below).
     expect(problems('trace(1)\ntrace(2) trace(3);\n')).toEqual([['syntax', 2]]);
-    expect(problems('"/:foo"();\n')).toEqual([['call-path', 1]]);
+    // A call of a path string is translated now (see 'a call of a path string' below).
+    expect(problems('"/:foo"();\n')).toEqual([]);
     expect(problems('set(name + "x", 1);\n')).toEqual([]);
     expect(problems('set(name + "x");\n')).toEqual([['set', 1]]);
     expect(problems('trace(getProperty("/a/b",_x));\n')).toEqual([['target-path', 1]]);
+  });
+  it('a call of a path string: rt.callPath with the path and the arguments', () => {
+    expect(ok(translateAvm1Unit(unit('stop();\n"../:play"();\n"/menu:show"(1, x);\n'), { swfVersion: 6 }))).toContain('rt.callPath(s, "../:play");');
+    expect(ok(translateAvm1Unit(unit('"/menu:show"(1, x);\n'), { swfVersion: 6 }))).toContain('rt.callPath(s, "/menu:show", 1, s.x);');
   });
   it('names super reads that are not calls', () => {
     const r = translateAvm1Unit(unit('class A extends B\n{\n   function f()\n   {\n      var tp = super.p;\n   }\n}\n', 'class', { className: 'A' }), { swfVersion: 8 });

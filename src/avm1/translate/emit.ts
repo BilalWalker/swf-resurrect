@@ -568,8 +568,8 @@ export class Emitter {
     }
     if (callee.type === 'Str') {
       if (/^[A-Za-z_$][\w$]*$/.test(callee.value)) return this.call(ctx, { type: 'Ident', line, name: callee.value }, args, line);
-      this.problem('call-path', line, `a call of the path string ${JSON.stringify(callee.value)}`);
-      return 'undefined';
+      // A function name that is a path ("../:play"): CallFunction resolves it like a variable path (rt.callPath).
+      return `rt.callPath(${ctx.scope}, ${JSON.stringify(callee.value)}${args.length > 0 ? `, ${this.args(ctx, args)}` : ''})`;
     }
     const f = this.expr(ctx, callee);
     const wrapped = callee.type === 'Ident' || callee.type === 'Call' ? f : `(${f})`;

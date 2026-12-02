@@ -234,6 +234,20 @@ export function makeRuntime(e: Avm1Engine): Avm1Runtime {
       if (info.noTarget === true) return;
       e.timelineNatives[name]?.apply(s, args);
     },
+    callPath(s, path, ...args) {
+      const info = scopeInfo(s);
+      if (info === undefined) throw new Error('rt.callPath: not a scope');
+      const base = e.recordOfObject(info.target);
+      if (base === undefined) return undefined;
+      const colon = path.lastIndexOf(':');
+      const cut = colon >= 0 ? colon : Math.max(path.lastIndexOf('/'), path.lastIndexOf('.'));
+      const clipPath = cut >= 0 ? path.slice(0, cut) : '';
+      const name = cut >= 0 ? path.slice(cut + 1) : path;
+      const rec = clipPath === '' ? base : e.resolvePath(base, clipPath);
+      if (rec === undefined || rec.removed || name === '') return undefined;
+      const f = rec.obj[name];
+      return typeof f === 'function' ? (f as (...a: unknown[]) => unknown).apply(rec.obj, args) : undefined;
+    },
     timelineCall(s, name, ...args) {
       if (scopeInfo(s) === undefined) throw new Error('rt.timelineCall: not a scope');
       e.timelineNatives[name]?.apply(s, args);

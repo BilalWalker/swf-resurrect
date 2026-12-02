@@ -638,6 +638,28 @@ describe('rt.targetAction and rt.timelineCall run the built-in action', () => {
   });
 });
 
+describe('rt.callPath', () => {
+  it('calls the function of the clip a path string names: ../:play plays the parent, /kid:f calls a function of a clip', () => {
+    const scene = sceneOf(sprite([[entry(1, 2, 'kid')], [entry(1, 2, 'kid')], [entry(1, 2, 'kid')]]), { '2': sprite([[], [], []]) });
+    const t = run(scene, [
+      frameUnit('f1', 'root', 1, (self, s, rt) => {
+        s.stop();
+        self.kid.stop();
+        self.kid.f = (a: number) => a * 2;
+      }),
+      frameUnit('k1', 2, 1, (_self, s, rt) => {
+        if (s._parent._currentframe === 1) return;
+      }),
+    ]);
+    const kidScope = (t.engine.recordOf((t.player.root as any)._children[0]) as any).scope;
+    t.engine.rt.callPath(kidScope, '../:play');
+    t.step();
+    expect((t.player.root as any).currentFrame).toBe(2);
+    expect(t.engine.rt.callPath(kidScope, '/kid:f', 21)).toBe(42);
+    expect(t.engine.rt.callPath(kidScope, '/nothing:f', 1)).toBeUndefined();
+  });
+});
+
 describe('rt.targetAction inside with', () => {
   it('a timeline call in `with (clip)` moves that clip, not the timeline the script is on (CallFunction in the bytecode)', () => {
     const scene = sceneOf(sprite([[entry(1, 2, 'notes')], [entry(1, 2, 'notes')], [entry(1, 2, 'notes')]]), { '2': sprite([[], [], []]) });
