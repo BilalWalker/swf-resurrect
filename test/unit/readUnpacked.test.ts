@@ -1,9 +1,9 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parseSymbolsCsv } from '../../src/convert/symbolsCsv';
-import { readUnpacked } from '../../src/convert/readUnpacked';
+import { readUnpacked, svgFileId } from '../../src/convert/readUnpacked';
 import { readDumpHeader } from '../../src/convert/ffdecXml';
 import type { UnpackResult } from '../../src/unpack/unpack';
 import { readFileSync } from 'node:fs';
@@ -49,6 +49,29 @@ describe('readUnpacked', () => {
     expect(parseSymbolsCsv('2;"fl.controls.Slider"\n')).toEqual([{ id: 2, className: 'fl.controls.Slider' }]);
   });
 
+  it('reads a shape whose file carries its linkage name (<id>_<export name>.svg)', async () => {
+    // FFDec names the SVG of a character with an ExportAssets name `<id>_<name>.svg`; read by its bare id only, the
+    // shape counted as not exported and the run ended with an internal error.
+    expect([svgFileId('178.svg'), svgFileId('178_S4_LIGHT_1.svg'), svgFileId('178_a.b.SVG'), svgFileId('x178.svg'), svgFileId('178.png'), svgFileId('_1.svg')]).toEqual([178, 178, 178, null, null, null]);
+    const src = resolve(__dirname, '../fixtures/clickgoto');
+    const dir = mkdtempSync(join(tmpdir(), 'swf-shapes-'));
+    try {
+      cpSync(resolve(src, 'shapes'), join(dir, 'shapes'), { recursive: true });
+      renameSync(join(dir, 'shapes', '2.svg'), join(dir, 'shapes', '2_WHEEL_1.svg'));
+      // A second file for an id that has its bare file already is not read: the bare name wins.
+      writeFileSync(join(dir, 'shapes', '4_other.svg'), '<svg><g></svg>');
+      const { xmlVersion, header } = readDumpHeader(readFileSync(resolve(src, 'structure.xml'), 'utf8'));
+      const model = await readUnpacked({
+        workDir: dir, shapesDir: join(dir, 'shapes'), textsDir: resolve(src, 'texts'), structureDumpPath: resolve(src, 'structure.xml'),
+        scriptsDir: resolve(src, 'scripts'), header, xmlVersion,
+      });
+      expect(model.shapeAssets.map((s) => s.id)).toEqual([1, 2, 4, 5]);
+      expect(model.shapeAssets.every((s) => s.svg !== null && s.svg !== '')).toBe(true);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   describe('static text assets (12.1)', () => {
     /** clickgoto dump plus static text 20, 21, 22 and an edit text 23; texts/ holds the files given. */
     async function readWithTexts(files: Record<string, string>) {
@@ -92,6 +115,11 @@ describe('readUnpacked', () => {
       expect(model.textAssets.map((a) => a.id)).toEqual([20, 21, 22]);
       expect(model.textAssets[0]!.origin).toEqual({ x: 1, y: 2 });
       expect(model.unsupported.some((o) => o.characterId === 20 || o.characterId === 21 || o.characterId === 22)).toBe(false);
+    });
+
+    it('reads a text whose file carries its linkage name', async () => {
+      const model = await readWithTexts({ '20_TITLE.svg': TEXT_SVG, '21.svg': TEXT_SVG, '22.svg': TEXT_SVG });
+      expect(model.textAssets.map((a) => a.id)).toEqual([20, 21, 22]);
     });
 
     it('a missing, empty or invalid text file records a text limit and no asset (10.4)', async () => {

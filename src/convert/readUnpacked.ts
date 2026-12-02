@@ -26,6 +26,17 @@ async function listSvgFiles(shapesDir: string): Promise<string[] | null> {
   }
 }
 
+/**
+ * The character id of an exported SVG file name: `<id>.svg`, or `<id>_<export name>.svg`, which is how FFDec names
+ * the file of a character that has a linkage name (ExportAssets). Null for any other name.
+ */
+export function svgFileId(file: string): number | null {
+  const m = /^(\d+)(?:_.*)?\.svg$/i.exec(file);
+  if (m === null) return null;
+  const id = Number(m[1]);
+  return Number.isSafeInteger(id) ? id : null;
+}
+
 async function readOptional(path: string): Promise<string | null> {
   try {
     return await readFile(path, 'utf8');
@@ -63,9 +74,11 @@ export async function readUnpacked(unpacked: UnpackResult): Promise<TagsModel> {
     throw new MissingExportError(['shapes']);
   }
   const shapeAssets: ShapeAssetModel[] = [];
+  const shapeSeen = new Set<number>();
   for (const file of files ?? []) {
-    const id = Number(file.slice(0, -'.svg'.length));
-    if (!Number.isSafeInteger(id) || id < 0) continue;
+    const id = svgFileId(file);
+    if (id === null || shapeSeen.has(id)) continue; // `<id>.svg` sorts before `<id>_<name>.svg` and wins
+    shapeSeen.add(id);
     const svg = await readFile(join(unpacked.shapesDir, file), 'utf8');
     if (svg === '') {
       shapeAssets.push({ id, svg: '', origin: null });
@@ -80,8 +93,14 @@ export async function readUnpacked(unpacked: UnpackResult): Promise<TagsModel> {
   // Static edit texts (wasStatic and readOnly) are in staticTextIds too (D12, F7); other edit texts are never looked up.
   const textAssets: ShapeAssetModel[] = [];
   const unsupported: UnsupportedObservation[] = [...structure.unsupported];
+  // A text with a linkage name is `texts/<id>_<export name>.svg`, as for shapes.
+  const textFileById = new Map<number, string>();
+  for (const file of (await listSvgFiles(unpacked.textsDir)) ?? []) {
+    const id = svgFileId(file);
+    if (id !== null && !textFileById.has(id)) textFileById.set(id, file);
+  }
   for (const id of [...new Set(structure.staticTextIds)].sort((a, b) => a - b)) {
-    const svg = await readOptional(join(unpacked.textsDir, `${id}.svg`));
+    const svg = await readOptional(join(unpacked.textsDir, textFileById.get(id) ?? `${id}.svg`));
     if (svg === null || svg === '' || XMLValidator.validate(svg) !== true) {
       unsupported.push({
         kind: 'text',
