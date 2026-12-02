@@ -79,7 +79,8 @@ describe('rewrite: expressions', () => {
   });
 
   it('makes int used as a value unsupported', () => {
-    const { out } = run(fn('      var a:* = int.MAX_VALUE;\n      b();'));
+    // int.MAX_VALUE is a number (labelsIntConstants.test.ts); the class itself as a value is still refused.
+    const { out } = run(fn('      var a:* = int;\n      b();'));
     expect(out.diagnostics.filter((d) => d.kind === 'unsupported-construct')).toHaveLength(1);
     expect(out.text).toContain('// AS3:');
   });

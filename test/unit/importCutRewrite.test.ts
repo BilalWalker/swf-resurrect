@@ -67,7 +67,7 @@ describe('import-cycle cut', () => {
     expect(base?.text).toContain("getDefinitionByName('Scene')");
   });
 
-  it('records import-cycle with the path when the only import is used in a static initialiser', () => {
+  it('a static initialiser runs on first use, so its uses do not close a cycle at load', () => {
     const r = planTranslate(
       [
         { className: 'Base', source: cls('Base', '    public static var s:* = Scene;\n    public function Base() {\n    }') },
@@ -77,34 +77,45 @@ describe('import-cycle cut', () => {
       sceneWith(['Fly']),
       tsSyntaxCheck,
     );
-    // Base and Scene also need Scene and Fly while their modules are evaluated, and each reaches the other.
-    expect(r.importCycles).toEqual([
-      { className: 'Base', path: ['Scene', 'Fly', 'Base'] },
-      { className: 'Fly', path: ['Base', 'Scene', 'Fly'] },
-      { className: 'Scene', path: ['Fly', 'Base', 'Scene'] },
-    ]);
-    expect(r.classes.map((c) => c.className)).toEqual(['Base', 'Fly', 'Scene']);
-    expect(r.classes.find((c) => c.className === 'Base')?.text).not.toContain('getDefinitionByName');
+    // Fly extends Base and Base reaches Fly through Scene; the first import of Base on that path is cut.
+    expect(r.importCycles ?? []).toEqual([]);
+    const base = r.classes.find((c) => c.className === 'Base')?.text ?? '';
+    expect(base).toContain("Base.__s_s = (getDefinitionByName('Scene'));");
+    expect(base).toContain('public static get s(): any {');
   });
 
-  it('cuts the import back to a class whose static initialiser builds an instance, and the cut target registers itself', () => {
-    // MathUtil.zero is built while MathUtil's module is evaluated; Vec reads MathUtil in a method and in a field.
+  it('a static initialiser that builds an instance runs in __clinit, on the first read or write of a static', () => {
     const r = planTranslate(
       [
-        { className: 'MathUtil', source: cls('MathUtil', '    public static var zero:Vec = new Vec();\n    public function MathUtil() {\n    }') },
-        { className: 'Vec', source: cls('Vec', '    public var m:* = MathUtil;\n    public function len():Number {\n      return MathUtil.zero == null ? 0 : 1;\n    }') },
+        { className: 'MathUtil', source: cls('MathUtil', '    public static const ONE:int = 1;\n    public static var zero:Vec = new Vec();\n    public static var names:Array = ["a", 2, -3];\n    public function MathUtil() {\n    }') },
+        { className: 'Vec', source: cls('Vec', '    public var m:* = MathUtil;\n    public function len():Number {\n      return MathUtil.zero == null ? 0 : MathUtil.ONE;\n    }') },
       ],
       sceneWith(['MathUtil']),
       tsSyntaxCheck,
     );
     expect(r.importCycles ?? []).toEqual([]);
-    const vec = r.classes.find((c) => c.className === 'Vec');
-    const util = r.classes.find((c) => c.className === 'MathUtil');
-    expect(vec?.text).toContain("getDefinitionByName('MathUtil')");
-    expect(vec?.text).not.toContain('registerDefinitions');
-    // The cut target registers itself after its class, so Vec can read it while other modules are still evaluated.
-    expect(util?.text).toMatch(/import \{[^}]*registerDefinitions[^}]*\} from/);
-    expect(util?.text.trimEnd().endsWith('registerDefinitions({ "MathUtil": MathUtil });')).toBe(true);
+    const util = r.classes.find((c) => c.className === 'MathUtil')?.text ?? '';
+    const vec = r.classes.find((c) => c.className === 'Vec')?.text ?? '';
+    // Literal initialisers stay plain fields; the computed one is lazy and needs no cut.
+    expect(util).toContain('public static readonly ONE: number = 1;');
+    expect(util).toContain('public static names: any[] | null = ["a", 2, -3];');
+    expect(util).toContain('private static __s_zero: Vec | null;');
+    expect(util).toMatch(/public static get zero\(\): Vec \| null \{\s*MathUtil.__clinit\(\);\s*return MathUtil.__s_zero;\s*\}/);
+    expect(util).toMatch(/public static set zero\(v: Vec \| null\) \{\s*MathUtil.__clinit\(\);\s*MathUtil.__s_zero = v;\s*\}/);
+    expect(util).toMatch(/private static __clinit\(\): void \{\s*if \(MathUtil.__clinitDone\) return;\s*MathUtil.__clinitDone = true;\s*MathUtil.__s_zero = new Vec\(\);\s*\}/);
+    expect(vec).not.toContain('getDefinitionByName');
+    expect(tsSyntaxCheck(util)).toEqual([]);
+  });
+
+  it('a static const with a computed initialiser has a getter and no setter', () => {
+    const r = planTranslate(
+      [{ className: 'K', source: cls('K', '    public static const ZERO:Object = new Object();\n    public function K() {\n    }') }],
+      sceneWith(['K']),
+      tsSyntaxCheck,
+    );
+    const k = r.classes[0].text;
+    expect(k).toContain('public static get ZERO(): any {');
+    expect(k).not.toContain('static set ZERO');
   });
 
   it('registers every emitted class in classes.ts only when a cut exists', () => {

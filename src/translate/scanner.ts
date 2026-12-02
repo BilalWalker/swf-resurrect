@@ -176,6 +176,8 @@ export interface StatementNode extends NodeBase {
   elseOpenLine: number;
   /** Last line of the statement header (up to `{` when the body is braced). */
   headEndLine: number;
+  /** `name:` in front of the statement, or the target of `break name` / `continue name`. */
+  label?: string;
 }
 
 export interface UnsupportedNode extends NodeBase {
@@ -978,6 +980,14 @@ class Scanner {
           this.p += 2;
           return this.emptyStmt(this.mkBase(startP, this.p), 'empty');
         }
+        // `loop1: while (...) {...}`: a labelled loop or block, the target of `break loop1` / `continue loop1`.
+        const next = this.peek(2);
+        if (next !== undefined && (this.isP(next, '{') || (next.kind === 'id' && (next.text === 'while' || next.text === 'do' || next.text === 'for')))) {
+          this.p += 2;
+          const inner = this.statement();
+          if (inner.kind !== 'statement') return inner;
+          return { ...inner, label: t.text, ...this.mkBase(startP, this.p) };
+        }
         return this.unsupportedSkip(startP, 'labels are not supported');
       }
       switch (t.text) {
@@ -1044,8 +1054,10 @@ class Scanner {
     const startP = this.p;
     this.p++;
     const { a, b } = this.simpleEnd();
+    const kind = word === 'break' ? 'break' : 'continue';
+    if (b === a + 1 && this.tk(a)?.kind === 'id') return { ...this.emptyStmt(this.mkBase(startP, this.p), kind), label: (this.tk(a) as Token).text };
     if (b > a) return this.unsupportedRange(startP, this.p, 'labels are not supported');
-    return this.emptyStmt(this.mkBase(startP, this.p), word === 'break' ? 'break' : 'continue');
+    return this.emptyStmt(this.mkBase(startP, this.p), kind);
   }
 
   /** Parse `( ... )` at `this.p`; returns the inner sig range and the line of `)`. */

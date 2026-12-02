@@ -251,6 +251,8 @@ class Emitter {
   private hoisted: ReadonlySet<string> = new Set();
   /** Nested `super(...)` statements already emitted at the top of their constructor (BodyItem movedSuper). */
   private readonly movedSupers = new Set<Node>();
+  /** Lazy static initialisers of the class being emitted: `Cls.__s_name = <init>;`, in declaration order. */
+  private lazyStatics: string[] = [];
   /** Nested `super(...)` statements of a class without a base (no TypeScript there); emitted as `;`. */
   private readonly droppedSupers = new Set<Node>();
 
@@ -537,6 +539,8 @@ class Emitter {
       if (synthAt < 0) synthAt = members.length;
     }
     const savedHoisted = this.hoisted;
+    const savedLazy = this.lazyStatics;
+    this.lazyStatics = [];
     this.hoisted = new Set((plan ?? []).flatMap((it) => (it.kind === 'super' ? it.hoists.map((h) => h.decl.name) : [])));
     const first = this.hooks.firstInstanceMember?.(n) ?? null;
     if (first !== null) this.push(d + 1, first);
@@ -548,6 +552,19 @@ class Emitter {
       else this.node(m, d + 1, n, '');
     }
     this.hoisted = savedHoisted;
+    if (this.lazyStatics.length > 0) {
+      // AS3 initialises a class's statics when the class is first used; JavaScript at module evaluation, before the
+      // classes it uses may be defined. Statics with a computed initialiser run here, together and in order, on the
+      // first read or write of any of them.
+      this.blankBefore();
+      this.push(d + 1, 'private static __clinitDone = false;');
+      this.push(d + 1, 'private static __clinit(): void {');
+      this.push(d + 2, `if (${n.name}.__clinitDone) return;`);
+      this.push(d + 2, `${n.name}.__clinitDone = true;`);
+      for (const line of this.lazyStatics) this.push(d + 2, line);
+      this.push(d + 1, '}');
+    }
+    this.lazyStatics = savedLazy;
     this.push(d, '}');
     this.span(n.body.closeLine, n.body.closeLine, 'structural');
   }
@@ -640,6 +657,12 @@ class Emitter {
     const savedMember = this.member;
     this.member = this.curClass === null ? null : { isStatic, fieldInit: !isStatic, className: this.curClass.name };
     try {
+      if (isStatic && n.decl.declarators.some((dc) => dc.init !== null && !this.isLiteralInit(dc.init))) {
+        this.member = { isStatic: true, className: (this.curClass as ClassNode).name };
+        this.lazyStaticDeclarators(n, d);
+        this.span(n.startLine, n.endLine, 'translated');
+        return;
+      }
       this.fieldDeclarators(n, mods, isStatic, d);
     } finally {
       this.member = savedMember;
@@ -675,6 +698,51 @@ class Emitter {
       let text = this.declaratorText(dc, 'field', dflt, false, this.emitName(isStatic, dc.name));
       if (declare) text = 'declare ' + text;
       this.push(d, `${mods}${text};`);
+    }
+  }
+
+  /**
+   * True when an initialiser is a literal only (numbers, strings, true, false, null, undefined, NaN, Infinity, signs,
+   * and array literals of those): it can run at module evaluation like any constant, so the field stays a plain field.
+   */
+  private isLiteralInit(r: TokRange): boolean {
+    for (let i = r.from; i < r.to; i++) {
+      const t = this.tokens[i];
+      if (t.kind === 'comment' || t.kind === 'num' || t.kind === 'str') continue;
+      if (t.kind === 'id' && (t.text === 'true' || t.text === 'false' || t.text === 'null' || t.text === 'undefined' || t.text === 'NaN' || t.text === 'Infinity')) continue;
+      if (t.kind === 'punct' && (t.text === '-' || t.text === '+' || t.text === '[' || t.text === ']' || t.text === ',')) continue;
+      return false;
+    }
+    return true;
+  }
+
+  /**
+   * A static field with a computed initialiser (see classBody): private storage `__s_<name>`, a getter (and a setter
+   * unless const) that run the class's static initialisers first, and `<Cls>.__s_<name> = <init>;` for `__clinit`.
+   * A declarator with a literal initialiser or none keeps the same storage and accessors and is set in order too.
+   */
+  private lazyStaticDeclarators(n: FieldNode, d: number): void {
+    const cls = (this.curClass as ClassNode).name;
+    let vis = '';
+    for (const m of ['public', 'protected', 'private']) if (n.modifiers.indexOf(m) >= 0) vis = m + ' ';
+    for (const dc of n.decl.declarators) {
+      const t = this.type(dc.type, dc.line, 'field');
+      const typed = t === '' ? '' : ': ' + t;
+      let init: string;
+      if (dc.init !== null) init = this.expr(dc.init);
+      else init = this.rw.fieldDefault?.(dc.type === null ? null : this.slice(dc.type)) ?? 'undefined as any';
+      this.push(d, `private static __s_${dc.name}${typed};`);
+      this.push(d, `${vis}static get ${dc.name}()${typed} {`);
+      this.push(d + 1, `${cls}.__clinit();`);
+      this.push(d + 1, `return ${cls}.__s_${dc.name};`);
+      this.push(d, '}');
+      if (!n.decl.isConst) {
+        this.push(d, `${vis}static set ${dc.name}(v${typed}) {`);
+        this.push(d + 1, `${cls}.__clinit();`);
+        this.push(d + 1, `${cls}.__s_${dc.name} = v;`);
+        this.push(d, '}');
+      }
+      this.lazyStatics.push(`${cls}.__s_${dc.name} = ${init};`);
     }
   }
 
@@ -775,7 +843,7 @@ class Emitter {
   }
 
   private statement(n: StatementNode, d: number, prefix: string): void {
-    const p = prefix;
+    const p = n.label !== undefined && n.stmt !== 'break' && n.stmt !== 'continue' ? `${prefix}${n.label}: ` : prefix;
     const whole = (): void => this.span(n.startLine, n.endLine, 'translated');
     switch (n.stmt) {
       case 'empty':
@@ -797,7 +865,7 @@ class Emitter {
       }
       case 'break':
       case 'continue':
-        this.push(d, `${p}${n.stmt};`);
+        this.push(d, `${p}${n.stmt}${n.label === undefined ? '' : ' ' + n.label};`);
         return whole();
       case 'block': {
         const b = n.body as Body;

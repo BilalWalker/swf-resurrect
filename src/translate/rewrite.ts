@@ -53,6 +53,14 @@ const PRIMITIVE_IS_TYPES: ReadonlySet<string> = new Set([
   'int', 'uint', 'Number', 'String', 'Boolean', 'Object', 'Array',
 ]);
 
+/** The static constants of int and uint. */
+const INT_CONSTANTS: Readonly<Record<string, string>> = {
+  'int.MAX_VALUE': '2147483647',
+  'int.MIN_VALUE': '(-2147483648)',
+  'uint.MAX_VALUE': '4294967295',
+  'uint.MIN_VALUE': '0',
+};
+
 /** Class names whose call form converts a value (or builds one) instead of casting it; never rewritten as a cast. */
 const CONVERSION_NAMES: ReadonlySet<string> = new Set([
   'int', 'uint', 'Number', 'String', 'Boolean', 'Object', 'Array', 'XML', 'XMLList', 'Date', 'RegExp', 'Function', 'Class', 'Vector', 'Namespace', 'QName',
@@ -774,6 +782,11 @@ class ExprRewriter {
 
   private intCall(i: number, hi: number): Parsed {
     const word = this.toks[i].text;
+    // int.MAX_VALUE and the like: the constants of the class, as numbers.
+    if (this.isP(i + 1, '.') && this.toks[i + 2] !== undefined && this.toks[i + 2].kind === 'id') {
+      const value = INT_CONSTANTS[`${word}.${this.toks[i + 2].text}`];
+      if (value !== undefined) return { text: value, next: i + 3 };
+    }
     if (!this.isP(i + 1, '(')) throw new ExprError(`"${word}" used as a value`);
     const close = this.closeOf(i + 1, hi);
     if (close === i + 2) throw new ExprError(`${word}() without an argument`);
