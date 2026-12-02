@@ -272,6 +272,10 @@ class Emitter {
   private readonly hooks: EmitHooks;
   /** Facts about the function being emitted, passed to the Rewriter. */
   private fn: { locals: ReadonlySet<string>; localTypes: ReadonlyMap<string, string>; hasValueReturn: boolean } | null = null;
+  /** Locals of the current function whose declaration was left untranslated: a statement that uses one is too. */
+  private dropped = new Set<string>();
+  /** Locals of the current function declared by a translated declaration or a parameter: never dropped. */
+  private declaredOk = new Set<string>();
   /** Getters of the class being emitted, by name (for the accessor type check). */
   private getters: ReadonlyMap<string, AccessorNode> = new Map();
   /** The member being emitted, for implicit-this resolution. */
@@ -410,6 +414,11 @@ class Emitter {
       default:
         break;
     }
+    const usesDropped = n.kind === 'statement' ? this.droppedUse(n) : null;
+    if (usesDropped !== null) {
+      this.unsupported(n, `uses "${usesDropped}", whose declaration is not translated`, d, prefix);
+      return;
+    }
     const mark = { l: this.lines.length, s: this.spans.length, d: this.diags.length, f: this.rw.forcedMark?.() ?? 0 };
     try {
       this.supported(n, d, cls, prefix);
@@ -421,6 +430,12 @@ class Emitter {
       this.rw.forcedRollback?.(mark.f);
       this.unsupported(n, e.reason, d, prefix);
       return;
+    }
+    if (n.kind === 'statement' && this.fn !== null) {
+      for (const dc of n.decl?.declarators ?? []) {
+        this.declaredOk.add(dc.name);
+        this.dropped.delete(dc.name);
+      }
     }
     if (n.trailing !== undefined && this.lines.length > 0) {
       this.lines[this.lines.length - 1] += ' ' + this.tokens[n.trailing].text;
@@ -447,7 +462,60 @@ class Emitter {
     return this.tokens[n.range.to - 1].end;
   }
 
+  /** The first dropped local that the header of `n` reads or writes (not its bodies), or null. */
+  private droppedUse(n: StatementNode): string | null {
+    if (this.fn === null || this.dropped.size === 0) return null;
+    const ranges: TokRange[] = [];
+    for (const r of [n.expr, n.init, n.step, n.lhs, n.iterable]) if (r !== null) ranges.push(r);
+    for (const dc of n.decl?.declarators ?? []) if (dc.init !== null) ranges.push(dc.init);
+    for (const c of n.cases ?? []) if (c.test !== null) ranges.push(c.test);
+    for (const r of ranges) {
+      for (let k = r.from; k < r.to; k++) {
+        const t = this.tokens[k];
+        if (t.kind !== 'id' || !this.dropped.has(t.text)) continue;
+        let q = k - 1;
+        while (q >= 0 && this.tokens[q].kind === 'comment') q--;
+        const prev = this.tokens[q];
+        if (prev !== undefined && prev.kind === 'punct' && (prev.text === '.' || prev.text === '::')) continue;
+        return t.text;
+      }
+    }
+    return null;
+  }
+
+  /** Inside a function, the names an untranslated `var`/`const` statement declares become dropped locals. */
+  private noteDroppedDecl(n: Node): void {
+    if (this.fn === null) return;
+    if (n.kind === 'statement') {
+      for (const dc of n.decl?.declarators ?? []) if (!this.declaredOk.has(dc.name)) this.dropped.add(dc.name);
+      return;
+    }
+    if (n.kind !== 'unsupported') return;
+    // `var a:T = x, b:T` as raw tokens: the name after `var`/`const` and after each depth-0 `,`.
+    let k = n.range.from;
+    while (k < n.range.to && this.tokens[k].kind === 'comment') k++;
+    const first = this.tokens[k];
+    if (first === undefined || first.kind !== 'id' || (first.text !== 'var' && first.text !== 'const')) return;
+    let depth = 0;
+    let expectName = true;
+    for (k++; k < n.range.to; k++) {
+      const t = this.tokens[k];
+      if (t.kind === 'comment') continue;
+      if (expectName) {
+        if (t.kind === 'id' && !this.declaredOk.has(t.text)) this.dropped.add(t.text);
+        expectName = false;
+        continue;
+      }
+      if (t.kind !== 'punct') continue;
+      if (t.text === '(' || t.text === '[' || t.text === '{') depth++;
+      else if (t.text === ')' || t.text === ']' || t.text === '}') depth--;
+      else if (depth === 0 && t.text === ',') expectName = true;
+      else if (depth === 0 && t.text === ';') break;
+    }
+  }
+
   private unsupported(n: Node, reason: string, d: number, prefix: string): void {
+    this.noteDroppedDecl(n);
     const text = this.source.slice(this.tokens[n.range.from].start, this.endOffset(n));
     const inner = prefix === '' ? d : d + 1;
     if (prefix !== '') this.lines.push(this.ind(d) + prefix + '{');
@@ -849,6 +917,10 @@ class Emitter {
     const saved = this.fn;
     const savedMember = this.member;
     this.fn = { locals, localTypes: collectFunctionLocalTypes(n.params, n.body.nodes), hasValueReturn: this.hasValueReturn(n.body.nodes) };
+    const savedDropped = this.dropped;
+    const savedDeclared = this.declaredOk;
+    this.dropped = new Set<string>();
+    this.declaredOk = new Set<string>(n.params.map((p) => p.name));
     this.member = this.curClass === null
       ? null
       : { isStatic: n.modifiers.indexOf('static') >= 0, className: this.curClass.name };
@@ -876,6 +948,8 @@ class Emitter {
       this.span(n.body.closeLine, n.body.closeLine, 'structural');
     } finally {
       this.fn = saved;
+      this.dropped = savedDropped;
+      this.declaredOk = savedDeclared;
       this.member = savedMember;
     }
   }
