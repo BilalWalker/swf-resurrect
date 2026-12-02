@@ -156,11 +156,11 @@ export class DisplayObject extends EventDispatcher {
   }
   private _transform: Transform | null = null;
   /**
-   * `transform`, its 3D part only (Transform.ts): made on first use and kept. It is the root's transform, with a
+   * `transform` (Transform.ts): made on first use and kept. It is the root's transform, with a
    * PerspectiveProjection from the start, when this object is the root clip at that first use.
    */
   get transform(): Transform {
-    this._transform ??= new Transform(this._isStageRoot);
+    this._transform ??= new Transform(this._isStageRoot, this);
     return this._transform;
   }
   /** `loaderInfo`: the one of the movie (movieInfo.ts), for every display object. */

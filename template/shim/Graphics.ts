@@ -3,6 +3,21 @@ import { namedLimit } from './errorSink';
 /** The winding names of `flash.display.GraphicsPathWinding`. */
 export const GraphicsPathWinding = { NON_ZERO: 'nonZero', EVEN_ODD: 'evenOdd' } as const;
 
+/** flash.display.GradientType, SpreadMethod and InterpolationMethod: the names that beginGradientFill takes. */
+export class GradientType {
+  static readonly LINEAR = 'linear';
+  static readonly RADIAL = 'radial';
+}
+export class SpreadMethod {
+  static readonly PAD = 'pad';
+  static readonly REFLECT = 'reflect';
+  static readonly REPEAT = 'repeat';
+}
+export class InterpolationMethod {
+  static readonly RGB = 'rgb';
+  static readonly LINEAR_RGB = 'linearRGB';
+}
+
 /** One recorded call. The runtime's graphics plan turns a list of these into draw operations. */
 export type GfxPrim =
   | { k: 'lineStyle'; width: number; color: number }
@@ -48,6 +63,16 @@ export class Graphics {
     this._fillHasShape = false;
     this._prims.push({ k: 'beginFill', color: num(color) });
     this.version++;
+  }
+
+  /**
+   * Drawn as a plain fill in the first colour of the gradient: gradients made by script are not drawn (Named_Limit
+   * `gradient-fill-solid`). The other arguments are accepted and not used.
+   */
+  beginGradientFill(_type: string, colors: ArrayLike<number>, alphas?: ArrayLike<number> | null, ..._rest: unknown[]): void {
+    namedLimit('gradient-fill-solid', 'beginGradientFill: a gradient made by script is drawn as one colour, its first');
+    const a = alphas?.[0];
+    this.beginFill(num(colors?.[0]), typeof a === 'number' ? a : 1);
   }
 
   endFill(): void {

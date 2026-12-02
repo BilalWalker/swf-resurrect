@@ -201,7 +201,7 @@ Ruffle's entry format, read in `tests/input-format/src/format.rs` and `tests/fra
 | Class | `InteractiveObject` is added between `DisplayObject` and `DisplayObjectContainer` and takes `mouseEnabled`. `TextField extends InteractiveObject`. Defaults per Requirement 15.4. `width` sets the box, not `scaleX`. |
 | Measure | Injected function `(text, font) => number`. The Pixi page uses canvas `measureText` with `12px "Times New Roman"`; tests use a fixed width per character. `textWidth` is computed in the `text` setter, so it is valid at once (`AsteroidsGame.as:71`). |
 | Draw | `RenderBackend.setText(node, { text, color, width, height } \| null)`; Pixi uses a `Text` child. One line, no wrap. |
-| Not provided | `htmlText`, `autoSize`, `defaultTextFormat`, `multiline` are named in the Translation_Report (Requirement 15.8). |
+| Provided later, with limits | `htmlText`, `autoSize`, `defaultTextFormat`, `multiline` were not provided at first and were named in the Translation_Report (Requirement 15.8). They exist now: `defaultTextFormat` and `multiline` set the field; `htmlText` is shown without its tags (Named_Limit `textfield-htmlText-plain`); `autoSize` is stored and does not resize the field (Named_Limit `textfield-autoSize-stored`). |
 | filters | `DisplayObject.filters` copies on set and on get. `GlowFilter` stores its five values. Setting a non-empty list calls `namedLimit('filter-not-drawn:GlowFilter')`. Pixi 8.22 has no glow and `pixi-filters` would be a new dependency, so the glow is not drawn. |
 
 ### Timer

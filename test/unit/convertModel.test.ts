@@ -197,13 +197,21 @@ describe('convertModel', () => {
     expect(texts.filter((u) => u.context !== undefined)).toHaveLength(1);
   });
 
-  // as3-coverage Requirement 15 replaced the old rule that the Shim has no TextField: the class exists and still leaves
-  // htmlText, autoSize, defaultTextFormat and multiline out, so a script that uses one stays a type-check diagnostic.
-  it('provides a minimal TextField and leaves htmlText, autoSize, defaultTextFormat and multiline out (15.8)', async () => {
+  // as3-coverage Requirement 15.8 left htmlText, autoSize, defaultTextFormat and multiline out of the TextField, so a
+  // script that used one stayed a type-check diagnostic. They are provided now (a game that builds its text by script
+  // stopped without them). The rule's aim stays: the two that do not behave as in Flash say so by name at run time.
+  it('provides htmlText, autoSize, defaultTextFormat and multiline, and names the two that differ from Flash (15.8)', async () => {
     const shim = await import('../../template/shim');
+    const { takeNamedLimits } = await import('../../template/shim/errorSink');
     expect(Object.keys(shim)).toContain('TextField');
     const tf = new shim.TextField();
-    for (const m of ['htmlText', 'autoSize', 'defaultTextFormat', 'multiline']) expect(m in tf).toBe(false);
+    for (const m of ['htmlText', 'autoSize', 'defaultTextFormat', 'multiline']) expect(m in tf).toBe(true);
+    takeNamedLimits();
+    tf.htmlText = '<b>x</b>';
+    tf.autoSize = 'left';
+    const ids = takeNamedLimits().map((l) => l.id);
+    expect(ids).toContain('textfield-htmlText-plain');
+    expect(ids).toContain('textfield-autoSize-stored');
   });
 
   it('still throws UnknownSymbolError for an id nobody defines', () => {

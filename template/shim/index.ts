@@ -5,6 +5,7 @@ export type { Listener } from './events';
 export { DisplayObject } from './DisplayObject';
 export { InteractiveObject } from './InteractiveObject';
 export { TextField } from './TextField';
+export { TextFormat, TextFormatAlign } from './TextFormat';
 export { GlowFilter } from './GlowFilter';
 export { DisplayObjectContainer, Sprite } from './Sprite';
 export { SimpleButton } from './SimpleButton';
@@ -30,7 +31,7 @@ export { BitmapData, BitmapDataChannel } from './BitmapData';
 export { Bitmap, PixelSnapping } from './Bitmap';
 export { defineInterface, declareImplements } from './interfaces';
 export type { AS3InterfaceToken } from './interfaces';
-export { Graphics, GraphicsPathWinding } from './Graphics';
+export { GradientType, Graphics, GraphicsPathWinding, InterpolationMethod, SpreadMethod } from './Graphics';
 
 export { Timer, TimerEvent } from './Timer';
 
