@@ -70,8 +70,8 @@ ext_frame, movie_clip.rs line 840: only when the current frame is below the fram
     return Math.max(1, this._ctx?.symbol.frameCount ?? 1);
   }
 
-  get currentLabels(): ReadonlyArray<{ name: string; frame: number }> {
-    return (this._ctx?.symbol.labels ?? []).map((l) => ({ name: l.name, frame: l.frame }));
+  get currentLabels(): ReadonlyArray<FrameLabel> {
+    return (this._ctx?.symbol.labels ?? []).map((l) => new FrameLabel(l.name, l.frame));
   }
 
   /** Pairs of (0-based frame index, function). An invalid pair warns and is ignored. */
@@ -225,3 +225,9 @@ ext_frame, movie_clip.rs line 840: only when the current frame is below the fram
 }
 
 registerClassName(MovieClip, 'MovieClip');
+
+/** `flash.display.FrameLabel`: the name and the 1-based frame of one label, as `currentLabels` lists them. */
+export class FrameLabel {
+  constructor(readonly name: string, readonly frame: number) {}
+}
+registerClassName(FrameLabel, 'FrameLabel');

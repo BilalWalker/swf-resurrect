@@ -6,6 +6,8 @@ const STUB = [
   'flash.net.navigateToURL',
   'flash.net.LocalConnection', 'flash.system.Security', 'flash.external.ExternalInterface',
   'flash.net.SharedObject',
+  // The right-click menu is the browser's: the three classes are silent stubs.
+  'flash.ui.ContextMenu', 'flash.ui.ContextMenuBuiltInItems', 'flash.ui.ContextMenuItem',
 ];
 // Stream 5: the loading classes left the stub list and are real (over the project's own side files).
 const REAL = [

@@ -12,7 +12,7 @@ const names = (t: ReturnType<typeof extractShimMembers>, cls: string) => t[cls]!
 describe("extractShimMembers on the current Shim", () => {
   const table = extractShimMembers(readShim());
   it("lists the exported classes and their chains", () => {
-    expect(Object.keys(table)).toEqual(["ArgumentError", "Dictionary", "DisplayObject", "DisplayObjectContainer", "Event", "EventDispatcher", "GlowFilter", "Graphics", "IOErrorEvent", "IllegalOperationError", "InteractiveObject", "Keyboard", "KeyboardEvent", "Loader", "LoaderInfo", "MouseEvent", "MovieClip", "Point", "ProgressEvent", "Rectangle", "SecurityErrorEvent", "Shape", "SimpleButton", "Sprite", "Stage", "StageScaleMode", "TextField", "Timer", "TimerEvent", "URLLoader", "URLRequest", "URLVariables"]);
+    expect(Object.keys(table)).toEqual(["ArgumentError", "Dictionary", "DisplayObject", "DisplayObjectContainer", "Event", "EventDispatcher", "FrameLabel", "GlowFilter", "Graphics", "IOErrorEvent", "IllegalOperationError", "InteractiveObject", "Keyboard", "KeyboardEvent", "Loader", "LoaderInfo", "MouseEvent", "MovieClip", "Point", "ProgressEvent", "Rectangle", "SecurityErrorEvent", "Shape", "SimpleButton", "Sprite", "Stage", "StageScaleMode", "TextField", "Timer", "TimerEvent", "URLLoader", "URLRequest", "URLVariables"]);
     expect(table.MovieClip!.extends).toBe("Sprite");
     expect(table.EventDispatcher!.extends).toBeNull();
   });

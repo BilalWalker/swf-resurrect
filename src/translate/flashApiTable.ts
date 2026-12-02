@@ -123,6 +123,45 @@ export const FLASH_API_TABLE: readonly FlashApiEntry[] = [
     ],
   },
   {
+    qualified: 'flash.ui.ContextMenu', policy: 'stub', extends: 'EventDispatcher',
+    reason: 'the right-click menu is the browser\'s: nothing is added to it or hidden in it, and menuSelect is never dispatched',
+    members: [
+      ctor(),
+      method('hideBuiltInItems', 'void', null),
+      field('customItems', 'Array', []),
+      ...prop('builtInItems', 'ContextMenuBuiltInItems', stubObject('ContextMenuBuiltInItems')),
+    ],
+  },
+  {
+    qualified: 'flash.ui.ContextMenuBuiltInItems', policy: 'stub',
+    reason: NO_EFFECT,
+    members: [
+      ctor(),
+      field('forwardAndBack', 'Boolean', true),
+      field('loop', 'Boolean', true),
+      field('play', 'Boolean', true),
+      field('print', 'Boolean', true),
+      field('quality', 'Boolean', true),
+      field('rewind', 'Boolean', true),
+      field('save', 'Boolean', true),
+      field('zoom', 'Boolean', true),
+    ],
+  },
+  {
+    qualified: 'flash.ui.ContextMenuItem', policy: 'stub', extends: 'EventDispatcher',
+    reason: 'an item of the right-click menu, which is the browser\'s: it is never shown and menuItemSelect is never dispatched',
+    members: [
+      ctor(
+        [['caption', 'String'], ['separatorBefore', 'Boolean', 'false'], ['enabled', 'Boolean', 'true'], ['visible', 'Boolean', 'true']],
+        [['caption', 'caption'], ['separatorBefore', 'separatorBefore'], ['enabled', 'enabled'], ['visible', 'visible']],
+      ),
+      field('caption', 'String', ''),
+      field('separatorBefore', 'Boolean', false),
+      field('enabled', 'Boolean', true),
+      field('visible', 'Boolean', true),
+    ],
+  },
+  {
     qualified: 'flash.net.navigateToURL', policy: 'stub',
     reason: 'no navigation: the call does nothing',
     members: [

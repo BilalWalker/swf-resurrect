@@ -10,7 +10,7 @@ export { DisplayObjectContainer, Sprite } from './Sprite';
 export { SimpleButton } from './SimpleButton';
 export { Stage } from './Stage';
 export { StageScaleMode } from './StageScaleMode';
-export { MovieClip } from './MovieClip';
+export { FrameLabel, MovieClip } from './MovieClip';
 export { Dictionary } from './Dictionary';
 export { Shape } from './Shape';
 export { Rectangle } from './Rectangle';
@@ -27,6 +27,9 @@ export { Timer, TimerEvent } from './Timer';
 // Generated API stubs (npm run gen:api-stubs, from src/translate/flashApiTable.ts). They ship in every project.
 export { ExternalInterface } from './stubs/ExternalInterface';
 export { LocalConnection } from './stubs/LocalConnection';
+export { ContextMenu } from './stubs/ContextMenu';
+export { ContextMenuBuiltInItems } from './stubs/ContextMenuBuiltInItems';
+export { ContextMenuItem } from './stubs/ContextMenuItem';
 export { navigateToURL } from './stubs/navigateToURL';
 export { Security } from './stubs/Security';
 export { SharedObject } from './stubs/SharedObject';
