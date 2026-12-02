@@ -586,6 +586,10 @@ class ExprRewriter {
 
   private step(i: number, hi: number, lo: number): Parsed {
     const t = this.toks[i];
+    if (t.kind === 'punct' && (t.text === '++' || t.text === '--')) {
+      const pre = this.dictionaryPrefix(i, hi);
+      if (pre !== null) return pre;
+    }
     // `§§push(x)`, `§§pop()`, `§§goto(addr)`: FFDec could not decompile this code (it prints stack operations and
     // jumps). They are no TypeScript; the statement is left untranslated instead of breaking the whole file.
     if (t.text.includes('§')) throw new ExprError('FFDec could not decompile this code (a §§ stack or jump form)');
@@ -599,6 +603,7 @@ class ExprRewriter {
       }
       return this.raw(i);
     }
+    if (t.text === 'new' && this.isP(i + 1, '<')) return this.vectorLiteral(i, hi);
     const bound = this.chainBinding(i);
     if (bound !== null) return bound;
     const cast = this.classCast(i, hi);
@@ -803,6 +808,27 @@ class ExprRewriter {
     return { text: inner.text + '[]', next };
   }
 
+  /**
+   * `new <T>[a, b]`, the Vector literal: an array literal, as a Vector is an array in the project (`Vector.<T>` is
+   * `T[]`). The element type is dropped; elements of an int or uint Vector are not coerced.
+   */
+  private vectorLiteral(i: number, hi: number): Parsed {
+    let depth = 0;
+    let q = i + 1;
+    for (; q < hi; q++) {
+      const t = this.toks[q];
+      if (t.kind !== 'punct') continue;
+      if (t.text === '<' || t.text === '.<') depth++;
+      else if (t.text === '>') depth--;
+      else if (t.text === '>>') depth -= 2;
+      else if (t.text === '>>>') depth -= 3;
+      if (depth <= 0) break;
+    }
+    if (depth !== 0 || !this.isP(q + 1, '[')) throw new ExprError('unsupported Vector literal');
+    const close = this.closeOf(q + 1, hi);
+    return { text: `[${this.range(q + 2, close)}]`, next: close + 1 };
+  }
+
   /** `Vector.<T>(x)`: a copy of x as an array; int and uint elements go through the int and uint coercion. */
   private vectorCopy(i: number, inner: Parsed, open: number, hi: number): Parsed {
     const close = this.closeOf(open, hi);
@@ -882,7 +908,11 @@ class ExprRewriter {
     const key = this.range(open + 1, close);
     const after = this.toks[close + 1];
     if (after !== undefined && after.kind === 'punct' && (after.text === '++' || after.text === '--')) {
-      throw new ExprError(`"${after.text}" on a Dictionary index cannot be translated`);
+      // `R[k]++`: the new value is stored and the expression gives the old one.
+      if (!this.simpleKey(open + 1, close)) throw new ExprError(`"${after.text}" on a Dictionary index with a computed key cannot be translated`);
+      const op = after.text[0];
+      const back = op === '+' ? '-' : '+';
+      return { text: `(${recv}.set(${key}, ${recv}.get(${key}) ${op} 1), ${recv}.get(${key}) ${back} 1)`, next: close + 2 };
     }
     if (after !== undefined && after.kind === 'punct' && ASSIGN_OPS.has(after.text)) {
       const end = this.assignmentEnd(close + 2, hi);
@@ -896,6 +926,25 @@ class ExprRewriter {
       return { text: `${recv}.set(${key}, ${recv}.get(${key}) ${op} (${value}))`, next: end };
     }
     return { text: `${recv}.get(${key})`, next: close + 1 };
+  }
+
+  /** `++R[k]` and `--R[k]` on a receiver typed Dictionary: the new value is stored and the expression gives it. */
+  private dictionaryPrefix(i: number, hi: number): Parsed | null {
+    if (this.toks[i + 1] === undefined || this.toks[i + 1].kind !== 'id') return null;
+    const r = this.receiver(i + 1);
+    if (r === null || r.kind !== 'dict' || !this.isP(r.next, '[')) return null;
+    const open = r.next;
+    const close = this.closeOf(open, hi);
+    if (close === open + 1) throw new ExprError('Dictionary index without a key');
+    if (!this.simpleKey(open + 1, close)) {
+      throw new ExprError(`"${this.toks[i].text}" on a Dictionary index with a computed key cannot be translated`);
+    }
+    const after = this.toks[close + 1];
+    if (after !== undefined && after.kind === 'punct' && (after.text === '.' || after.text === '[' || after.text === '(')) return null;
+    const recv = r.text();
+    const key = this.range(open + 1, close);
+    const op = this.toks[i].text[0];
+    return { text: `(${recv}.set(${key}, ${recv}.get(${key}) ${op} 1), ${recv}.get(${key}))`, next: close + 1 };
   }
 
   /** `delete R[k]` on a receiver typed Dictionary becomes `R.delete(k)`; null leaves the JS `delete`. */

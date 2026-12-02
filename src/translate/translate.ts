@@ -111,6 +111,11 @@ function nestedSuperToMove(tokens: readonly Token[], ctor: MethodNode): Node | n
   return call;
 }
 
+/** `names` with `name` added once (a file that calls getDefinitionByName itself and also has a cut import). */
+function withName(names: readonly string[], name: string): string[] {
+  return names.includes(name) ? [...names] : [...names, name];
+}
+
 /** Method names a class binds in its constructor, in declaration order (Requirement 22.13). */
 export type MethodValues = ReadonlyMap<string, readonly string[]>;
 
@@ -440,7 +445,7 @@ export function translateCore(source: string, options: TranslateOptions): Transl
   } else {
     // Pass 1 drops every cut import; a cut class still named in a type position gets `import type` in pass 2.
     const drop = new Map<string, 'drop' | 'type'>([...cutActive].map((q) => [q, 'drop']));
-    imports = createImportLines(plan, selfPath, [...shimUsed, 'getDefinitionByName'], drop);
+    imports = createImportLines(plan, selfPath, withName(shimUsed, 'getDefinitionByName'), drop);
     out = emitOnce(imports);
     const remaining = identifiersOf(out.text);
     const typed = new Map<string, 'drop' | 'type'>();
@@ -451,7 +456,7 @@ export function translateCore(source: string, options: TranslateOptions): Transl
     const usesRegistry = out.text.indexOf("getDefinitionByName('") >= 0;
     const needsPass2 = [...typed.values()].some((m) => m === 'type') || !usesRegistry;
     if (needsPass2) {
-      imports = createImportLines(plan, selfPath, usesRegistry ? [...shimUsed, 'getDefinitionByName'] : shimUsed, typed);
+      imports = createImportLines(plan, selfPath, usesRegistry ? withName(shimUsed, 'getDefinitionByName') : shimUsed, typed);
       out = emitOnce(imports);
     }
   }
@@ -466,7 +471,7 @@ export function translateCore(source: string, options: TranslateOptions): Transl
         typed.set(q, remaining.has(binding) ? 'type' : 'drop');
       }
       const reg = out.text.indexOf("getDefinitionByName('") >= 0;
-      imports = createImportLines(plan, selfPath, reg ? [...shimUsed, 'getDefinitionByName'] : shimUsed, typed);
+      imports = createImportLines(plan, selfPath, reg ? withName(shimUsed, 'getDefinitionByName') : shimUsed, typed);
     } else {
       imports = createImportLines(plan, selfPath, shimUsed);
     }
