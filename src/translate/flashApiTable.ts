@@ -218,6 +218,15 @@ export const FLASH_API_TABLE: readonly FlashApiEntry[] = [
     qualified: 'flash.geom.Point', policy: 'real',
     reason: 'small pure class with exact semantics; implemented as in Flash, not stubbed',
   },
+  // Real for the same reason they could not be stubs: their results feed computation, so they compute them.
+  {
+    qualified: 'flash.geom.Matrix', policy: 'real',
+    reason: 'pure value class; the formulas of the AS1/2 class, which is checked against Ruffle\'s matrix test',
+  },
+  {
+    qualified: 'flash.geom.ColorTransform', policy: 'real',
+    reason: 'pure value class; the formulas of the AS1/2 class, which is checked against Ruffle\'s color_transform test',
+  },
   // The loading classes (Stream 5): real, over the project's own side files only (template/runtime/localUrl.ts).
   {
     qualified: 'flash.net.URLRequest', policy: 'real',
@@ -246,8 +255,6 @@ export const FLASH_API_TABLE: readonly FlashApiEntry[] = [
     ['flash.display.Bitmap', 'data calls need BitmapData; out of scope (BitmapData manipulation)'],
     ['XML', 'E4X is out of scope; a parsed result cannot be neutral'],
     ['XMLList', 'E4X is out of scope; a parsed result cannot be neutral'],
-    ['flash.geom.Matrix', 'geometry results feed computation; a neutral value would be silently wrong'],
-    ['flash.geom.ColorTransform', 'colour results feed computation; a neutral value would be silently wrong'],
     ['flash.system.ApplicationDomain', 'reflection result feeds computation'],
     ['flash.utils.getDefinitionByName', 'reflection result feeds computation'],
     ['flash.system.Capabilities', 'a device value feeds computation; a neutral value would be silently wrong'],
