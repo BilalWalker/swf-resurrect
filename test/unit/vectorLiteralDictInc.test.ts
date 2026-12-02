@@ -61,3 +61,27 @@ describe('a cut in a file that calls getDefinitionByName itself', () => {
     expect(importLine.match(/getDefinitionByName/g)).toHaveLength(1);
   });
 });
+
+describe('loops over a Dictionary', () => {
+  it('walk its keys (for in) and values (for each); other loops are unchanged', () => {
+    const src = `package {
+ import flash.utils.Dictionary;
+ public class K {
+  public var d:Dictionary = new Dictionary();
+  public function f(o:Object):int {
+   var n:int = 0; var k:*;
+   var loc:Dictionary = d;
+   for (k in loc) n++;
+   for each (var v:* in this.d) n += v;
+   for (var key:String in o) n++;
+   return n;
+  }
+ }
+}
+`;
+    const ts = translate([{ className: 'K', source: src }], 'K').get('K') ?? '';
+    expect(ts).toContain('for (k of loc.keys()) {');
+    expect(ts).toContain('for (const v of this.d.values()) {');
+    expect(ts).toContain('for (var key in o) {');
+  });
+});

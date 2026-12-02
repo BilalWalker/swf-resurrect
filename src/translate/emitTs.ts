@@ -82,6 +82,8 @@ export interface Rewriter {
   forcedMark?(): number;
   /** Truncate the forced-import list to a length from `forcedMark`. */
   forcedRollback?(mark: number): void;
+  /** True when the expression is a whole receiver typed Dictionary (a local, a field, `this.f`). */
+  isDictionary?(slice: TokenSlice, ctx: RewriteContext): boolean;
   /** Classes that expressions kept so far want imported, in source order. */
   forcedTargets?(): readonly string[];
   /** Value uses of imported classes that expressions kept so far (import-cycle analysis, Requirement 37). */
@@ -909,7 +911,19 @@ class Emitter {
       }
       case 'forIn': {
         const b = n.body as Body;
-        const it = this.expr(n.iterable as TokRange);
+        let it = this.expr(n.iterable as TokRange);
+        // A Dictionary is a Map: `for (k in d)` walks its keys and `for each (v in d)` its values.
+        const ir = n.iterable as TokRange;
+        if (this.rw.isDictionary?.(this.slice(ir), { line: this.tokens[ir.from].line, locals: this.fn?.locals, localTypes: this.fn?.localTypes, member: this.member ?? undefined }) === true) {
+          it = `${it}.${n.forEach ? 'values' : 'keys'}()`;
+          const name = n.decl !== null ? n.decl.declarators[0].name : this.expr(n.lhs as TokRange);
+          this.push(d, `${p}for (${n.decl !== null ? (n.forEach ? 'const ' : 'var ') : ''}${name} of ${it}) {`);
+          this.span(n.startLine, n.headEndLine, 'translated');
+          this.bodyNodes(b, d);
+          this.push(d, '}');
+          this.closer(b);
+          return;
+        }
         let head: string;
         if (n.decl !== null) {
           const name = n.decl.declarators[0].name;

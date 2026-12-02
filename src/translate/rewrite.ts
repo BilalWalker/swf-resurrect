@@ -121,6 +121,11 @@ export function createRewriter(nodes: readonly Node[], options: RewriteOptions):
     },
     forcedTargets: () => log.flatMap((e) => ('forced' in e ? [e.forced] : [])),
     classUses: () => log.flatMap((e) => ('use' in e ? [e.use] : [])),
+    isDictionary(slice: TokenSlice, ctx: RewriteContext): boolean {
+      const toks = sigTokens(slice);
+      if (toks.length === 0) return false;
+      return new ExprRewriter(slice.source, toks, env, ctx.locals ?? EMPTY_SET, ctx.member ?? null, ctx.localTypes ?? EMPTY_MAP).wholeDictionary();
+    },
     expression(slice: TokenSlice, ctx: RewriteContext): RewriteResult {
       const toks = sigTokens(slice);
       if (toks.length === 0) return { text: '' };
@@ -939,6 +944,12 @@ class ExprRewriter {
       return { text: `${recv}.set(${key}, ${recv}.get(${key}) ${op} (${value}))`, next: end };
     }
     return { text: `${recv}.get(${key})`, next: close + 1 };
+  }
+
+  /** True when all the tokens are one receiver typed Dictionary. */
+  wholeDictionary(): boolean {
+    const r = this.receiver(0);
+    return r !== null && r.kind === 'dict' && r.next === this.toks.length;
   }
 
   /** `++R[k]` and `--R[k]` on a receiver typed Dictionary: the new value is stored and the expression gives it. */

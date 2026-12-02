@@ -29,4 +29,14 @@ export class Dictionary {
   delete(key: any): boolean {
     return this._map.delete(key);
   }
+
+  /** The keys, for `for (k in d)` (the translator writes `for (k of d.keys())`). */
+  keys(): IterableIterator<any> {
+    return this._map.keys();
+  }
+
+  /** The values, for `for each (v in d)` (the translator writes `for (v of d.values())`). */
+  values(): IterableIterator<any> {
+    return this._map.values();
+  }
 }
