@@ -192,10 +192,10 @@ describe("ByteArray", () => {
     p.writeByte(42);
     expect([p.kind, p.first(), p instanceof Packet]).toEqual([3, 42, true]);
   });
-  it("compression and AMF objects throw, each with its Named_Limit", () => {
+  it("lzma and AMF objects throw, each with its Named_Limit", () => {
     takeNamedLimits();
     const b = new ByteArray();
-    for (const call of [() => b.compress(), () => b.uncompress(), () => b.deflate(), () => b.inflate()]) {
+    for (const call of [() => b.compress("lzma"), () => b.uncompress("lzma")]) {
       expect(call).toThrow(IllegalOperationError);
     }
     expect(() => b.writeObject({})).toThrow(IllegalOperationError);

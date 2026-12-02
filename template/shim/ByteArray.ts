@@ -1,6 +1,7 @@
 import { registerClassName } from './classNames';
 import { namedLimit } from './errorSink';
-import { EOFError, IllegalOperationError } from './errors';
+import { EOFError, IOError, IllegalOperationError } from './errors';
+import { ZlibDataError, deflateRawStored, deflateZlibStored, inflateRaw, inflateZlib } from './zlib';
 
 /** flash.utils.Endian. */
 export class Endian {
@@ -36,8 +37,11 @@ function oneByte(text: string, limit: number): Uint8Array {
  * Evidence: from the AS3 language reference as remembered, and the wire formats (IEEE 754, UTF-8, the two-byte
  * length of writeUTF). Not measured against Flash or Ruffle.
  *
+ * uncompress and inflate read any zlib or DEFLATE data (zlib.ts). compress and deflate write valid data that is not
+ * smaller: the bytes go into stored blocks (`bytearray-compress-stored`).
+ *
  * Not here, and said by name when called (each throws IllegalOperationError, so nothing wrong is computed):
- * compress, uncompress, deflate, inflate (`bytearray-no-compression`); writeObject, readObject (`bytearray-no-amf`).
+ * the "lzma" algorithm (`bytearray-no-compression`); writeObject, readObject (`bytearray-no-amf`).
  * A character set that the browser cannot decode, or that this class cannot encode, is handled as UTF-8 and named
  * (`bytearray-charset:<name>`).
  */
@@ -276,25 +280,52 @@ export class ByteArray {
     return decodeUtf8(this._buf.subarray(0, this._len));
   }
 
-  private _noCompression(name: string): never {
-    namedLimit('bytearray-no-compression', `ByteArray.${name}: compression ${NOT_HERE}; the call throws`);
-    throw new IllegalOperationError(`ByteArray.${name} ${NOT_HERE}`);
+  private _noCompression(name: string, algorithm: string): never {
+    namedLimit('bytearray-no-compression', `ByteArray.${name}("${algorithm}"): this algorithm ${NOT_HERE}; the call throws`);
+    throw new IllegalOperationError(`ByteArray.${name}("${algorithm}") ${NOT_HERE}`);
   }
   private _noAmf(name: string): never {
     namedLimit('bytearray-no-amf', `ByteArray.${name}: AMF object encoding ${NOT_HERE}; the call throws`);
     throw new IllegalOperationError(`ByteArray.${name} ${NOT_HERE}`);
   }
-  compress(_algorithm = 'zlib'): void {
-    this._noCompression('compress');
+  /**
+   * Replaces the content with a zlib ("zlib", the default) or raw DEFLATE ("deflate") stream of it; the position
+   * goes to the end, as in Flash. The stream is valid and not smaller: stored blocks (Named_Limit
+   * `bytearray-compress-stored`). "lzma" throws.
+   */
+  compress(algorithm = 'zlib'): void {
+    if (algorithm !== 'zlib' && algorithm !== 'deflate') this._noCompression('compress', algorithm);
+    namedLimit('bytearray-compress-stored', 'ByteArray.compress and deflate write valid data that is not smaller: the bytes are stored, not compressed');
+    const src = this._buf.subarray(0, this._len);
+    const packed = algorithm === 'zlib' ? deflateZlibStored(src) : deflateRawStored(src);
+    this._buf = packed.slice();
+    this._len = packed.length;
+    this._pos = packed.length;
   }
-  uncompress(_algorithm = 'zlib'): void {
-    this._noCompression('uncompress');
+  /**
+   * Replaces the content with what its zlib ("zlib", the default) or raw DEFLATE ("deflate") stream holds; the
+   * position goes to 0. Data that is not such a stream throws IOError #2058 and leaves the content as it was.
+   * "lzma" throws IllegalOperationError.
+   */
+  uncompress(algorithm = 'zlib'): void {
+    if (algorithm !== 'zlib' && algorithm !== 'deflate') this._noCompression('uncompress', algorithm);
+    const src = this._buf.subarray(0, this._len);
+    let plain: Uint8Array;
+    try {
+      plain = algorithm === 'zlib' ? inflateZlib(src) : inflateRaw(src).out;
+    } catch (e) {
+      if (e instanceof ZlibDataError) throw new IOError('Error #2058: There was an error decompressing the data.', 2058);
+      throw e;
+    }
+    this._buf = plain.length === 0 ? new Uint8Array(64) : plain.slice();
+    this._len = plain.length;
+    this._pos = 0;
   }
   deflate(): void {
-    this._noCompression('deflate');
+    this.compress('deflate');
   }
   inflate(): void {
-    this._noCompression('inflate');
+    this.uncompress('deflate');
   }
   writeObject(_object: unknown): void {
     this._noAmf('writeObject');

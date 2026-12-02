@@ -250,7 +250,7 @@ export const FLASH_API_TABLE: readonly FlashApiEntry[] = [
   },
   {
     qualified: 'flash.utils.ByteArray', policy: 'real',
-    reason: 'real bytes, position and byte order; compression and AMF objects are not there and throw by name (bytearray-no-compression, bytearray-no-amf)',
+    reason: 'real bytes, position and byte order; uncompress reads zlib and DEFLATE, compress stores without compressing (bytearray-compress-stored); lzma and AMF objects are not there and throw by name (bytearray-no-compression, bytearray-no-amf)',
   },
   {
     qualified: 'flash.text.Font', policy: 'real',
@@ -259,6 +259,10 @@ export const FLASH_API_TABLE: readonly FlashApiEntry[] = [
   {
     qualified: 'flash.utils.Endian', policy: 'real',
     reason: 'the two byte-order names that ByteArray.endian takes',
+  },
+  {
+    qualified: 'flash.errors.IOError', policy: 'real',
+    reason: 'thrown by ByteArray.uncompress for data that is not a zlib or DEFLATE stream; the base class of EOFError',
   },
   {
     qualified: 'flash.errors.EOFError', policy: 'real',
