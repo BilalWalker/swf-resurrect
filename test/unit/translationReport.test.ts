@@ -24,7 +24,6 @@ const method = (body: string) => `    public function m(x:*, k:*):void\n    {\n$
 describe('Translation_Report names the commented-out construct, class and line', () => {
   const cases: Array<[string, string]> = [
     ['delete', method('      delete k;')],
-    ['flash_proxy', '    flash_proxy override function getProperty(name:*):* { return 1; }'],
     // switch and try are translated now; `with` is the statement that still holds these words unsupported.
     ['is Array', method('      with (x)\n      {\n        var b:Boolean = k is Array;\n      }')],
     ['Dictionary', method('      with (x)\n      {\n        var d:Dictionary = null;\n      }')],
@@ -54,5 +53,12 @@ describe('Translation_Report names the commented-out construct, class and line',
     const { r, entries } = report(method('      delete x[k];\n      var a:Boolean = x is Array;\n      var v:Vector.<int> = Vector.<int>(x);'));
     expect(r.diagnostics.filter((d) => d.kind === 'unsupported-construct')).toEqual([]);
     expect(entries).toEqual([]);
+  });
+
+  it('leaves a member in a namespace (flash_proxy, b2internal) out of the report: it is read as public', () => {
+    const { r, entries } = report('    flash_proxy function getProperty(name:*):* { return 1; }');
+    expect(r.diagnostics.filter((d) => d.kind === 'unsupported-construct')).toEqual([]);
+    expect(entries).toEqual([]);
+    expect(r.text).toContain('public getProperty(name: any): any {');
   });
 });

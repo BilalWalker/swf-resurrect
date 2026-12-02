@@ -5,6 +5,7 @@
 // constructor hook (design 1.6) and method binding (design 1.7). `translate` adds
 // the injected syntax check and the D5 fallback.
 
+import { stripUserNamespaces } from './userNamespaces';
 import { canonicalClassPath } from '../convert/qualifiedName';
 import { emitTs, escapeComment } from './emitTs';
 import type { BodyItem, EmitHooks, SuperHoist } from './emitTs';
@@ -338,7 +339,7 @@ export function translate(source: string, options: TranslateOptions): TranslateR
 /** Translate one AS3 file. Does not run the syntax check. */
 export function translateCore(source: string, options: TranslateOptions): TranslateResult {
   // Guard registers an obfuscator reads and nothing writes are declared first (registers.ts).
-  const src = declareUnwrittenRegisters(normalizeNewlines(source));
+  const src = declareUnwrittenRegisters(stripUserNamespaces(normalizeNewlines(source)));
   const tokens = tokenize(src);
   const { nodes } = scan(tokens);
 

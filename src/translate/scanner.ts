@@ -274,6 +274,10 @@ class Bail extends Error {
   }
 }
 
+/** Words that start a declaration or statement: never a user namespace in modifier position. */
+const DECLARATION_WORDS: ReadonlySet<string> = new Set([
+  'var', 'const', 'function', 'class', 'interface', 'namespace', 'use', 'import', 'package', 'get', 'set', 'include',
+]);
 const MODIFIERS: ReadonlySet<string> = new Set([
   'public', 'private', 'protected', 'internal', 'static', 'override', 'final', 'dynamic', 'native',
 ]);
@@ -626,6 +630,8 @@ class Scanner {
     if (level === 'file' && this.isId(t, 'package')) return this.packageNode();
     if (this.isId(t, 'import')) return this.importNode();
     if (this.isP(t, '[')) return this.metadataNode();
+    const ns = this.namespaceItem(startP);
+    if (ns !== null) return ns;
     const modifiers = this.takeModifiers();
     if (this.isId(this.peek(), 'class')) return this.classNode(startP, modifiers);
     if (this.isId(this.peek(), 'interface') && this.peek(1)?.kind === 'id') return this.interfaceNode(startP, modifiers);
@@ -653,8 +659,35 @@ class Scanner {
           continue;
         }
       }
+      // A user namespace in modifier position (`b2internal var x`, `mx_internal function f()`): every class that opens
+      // the namespace can reach the member, so it is read as public.
+      if (t !== undefined && t.kind === 'id' && !MODIFIERS.has(t.text) && !DECLARATION_WORDS.has(t.text)) {
+        const nx = this.peek(1);
+        if (nx !== undefined && nx.kind === 'id' && (MODIFIERS.has(nx.text) || nx.text === 'var' || nx.text === 'const' || nx.text === 'function')) {
+          if (!mods.includes('public')) mods.push('public');
+          this.p++;
+          continue;
+        }
+      }
       return mods;
     }
+  }
+
+  /**
+   * `use namespace ns;` and a namespace declaration (`public namespace ns = "uri";`): user namespaces only scope
+   * names, and members in them are read as public, so both are dropped like metadata. Null when the tokens at the
+   * cursor are neither.
+   */
+  private namespaceItem(startP: number): Node | null {
+    let q = this.p;
+    if (this.isId(this.tk(q), 'use') && this.isId(this.tk(q + 1), 'namespace')) q += 2;
+    else {
+      while (this.tk(q) !== undefined && (this.tk(q) as Token).kind === 'id' && MODIFIERS.has((this.tk(q) as Token).text)) q++;
+      if (!this.isId(this.tk(q), 'namespace') || this.tk(q + 1)?.kind !== 'id') return null;
+    }
+    this.p = q;
+    this.simpleEnd();
+    return { kind: 'metadata', name: 'namespace', ...this.mkBase(startP, this.p) };
   }
 
   private packageNode(): Node {
@@ -870,6 +903,8 @@ class Scanner {
     const startP = this.p;
     const t = this.peek() as Token;
     if (this.isP(t, '[')) return this.metadataNode();
+    const ns = this.namespaceItem(startP);
+    if (ns !== null) return ns;
     const modifiers = this.takeModifiers();
     const k = this.peek();
     if (this.isId(k, 'var') || this.isId(k, 'const')) return this.fieldNode(startP, modifiers);
