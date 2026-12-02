@@ -43,4 +43,11 @@ describe('function expressions', () => {
     expect(text).toContain('Update();\n');
     expect(tsSyntaxCheck(text)).toEqual([]);
   });
+
+  it('says so when a function expression uses this explicitly', () => {
+    const src = 'package {\n public class K {\n  public var n:int;\n  public function f():void {\n   var g:Function = function():void { this.n = 1; };\n   var h:Function = function():void { n = 2; };\n  }\n }\n}\n';
+    const sc = { formatVersion: 1, rootSymbolId: 0, symbols: { '0': { type: 'sprite', frames: [], labels: {}, className: 'K' } } } as unknown as SceneJson;
+    const c = planTranslate([{ className: 'K', source: src }], sc, tsSyntaxCheck).classes[0];
+    expect(c.diagnostics.filter((d) => d.message.includes('inside a function expression')).map((d) => d.line)).toEqual([5]);
+  });
 });

@@ -899,6 +899,19 @@ class Emitter {
     }
     const node = this.fnExprByToken.get(tok);
     if (node === undefined) return null;
+    // In AS3 `this` inside an anonymous function is the global object (or what call/apply passes), not the instance;
+    // the arrow keeps the instance. Only an explicit `this` differs: bare member names resolve the same either way.
+    for (let i = node.range.from; i < node.range.to; i++) {
+      const t = this.tokens[i];
+      if (t.kind === 'id' && t.text === 'this') {
+        this.diags.push({
+          kind: 'loose-type',
+          line: t.line,
+          message: '"this" inside a function expression is the enclosing instance here; in AS3 it is the global object or what call/apply passes',
+        });
+        break;
+      }
+    }
     const savedLines = this.lines;
     const savedSpans = this.spans;
     const savedFn = this.fn;
