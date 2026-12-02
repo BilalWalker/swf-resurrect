@@ -42,6 +42,11 @@ export interface Avm1StartOptions {
    * them; Scene_JSON does not carry them. Absent: both report a Named_Limit and do nothing.
    */
   exports?: Record<string, number>;
+  /**
+   * The SWF's FileLength (uncompressed), for `getBytesTotal()` and `getBytesLoaded()` of the root. Absent: both give
+   * 1, as before this was known, and a loading screen that waits for a number of bytes never ends.
+   */
+  fileLength?: number;
 }
 
 /** The AVM1 view of one clip or button. */

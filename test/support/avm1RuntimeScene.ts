@@ -3,7 +3,7 @@ import { ManualClock } from '../../template/runtime/clock';
 import { Player } from '../../template/runtime/player';
 import type { ButtonSymbol, DisplayListEntry, SceneJson, SpriteSymbol } from '../../template/runtime/scene';
 import type { Avm1Engine } from '../../template/avm1/engine';
-import { clearAvm1Scripts, registerAvm1Script, startAvm1 } from '../../template/avm1/registry';
+import { clearAvm1Scripts, registerAvm1Script, setAvm1FileLength, startAvm1 } from '../../template/avm1/registry';
 import { setTraceSink } from '../../template/shim/trace';
 import { takeNamedLimits } from '../../template/shim/errorSink';
 import type { HandUnit } from './avm1RuntimeHarness';
@@ -47,12 +47,21 @@ export interface Started {
   done(): void;
 }
 
+let nextFileLength: number | undefined;
+
+/** The next `start` runs as a project whose index set this file length (as `registerAvm1Scripts` does); one start only. */
+export function setAvm1FileLengthForNextStart(bytes: number): void {
+  nextFileLength = bytes;
+}
+
 export function start(scene: SceneJson, units: readonly HandUnit[], opts: { swfVersion?: number; exports?: Record<string, number> } = {}): Started {
   const lines: string[] = [];
   const errors: Started['errors'] = [];
   takeNamedLimits();
   setTraceSink((...args: unknown[]) => void lines.push(String(args[0])));
   clearAvm1Scripts();
+  if (nextFileLength !== undefined) setAvm1FileLength(nextFileLength);
+  nextFileLength = undefined;
   for (const u of units) registerAvm1Script(u.meta, u.fn);
   const backend = new FakeBackend();
   const clock = new ManualClock();

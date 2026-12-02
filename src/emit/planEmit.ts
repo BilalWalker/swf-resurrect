@@ -195,7 +195,7 @@ export function planEmitDetailed(
   // AVM1: one file per translated unit, the index that registers them, and main.ts started with them.
   if (input.avm1 !== undefined) {
     for (const u of input.avm1.units) files.set(`src/avm1/${u.unit.id}.ts`, renderAvm1UnitFile(u.unit, u.code));
-    files.set('src/avm1/index.ts', renderAvm1Index(input.avm1.units.map((u) => u.unit), input.avm1.swfVersion, input.avm1.exports));
+    files.set('src/avm1/index.ts', renderAvm1Index(input.avm1.units.map((u) => u.unit), input.avm1.swfVersion, input.avm1.exports, input.avm1.fileLength));
     const main = files.get(MAIN_PATH);
     if (main === undefined) throw new Error(`template has no ${MAIN_PATH}; the AVM1 start cannot be added`);
     files.set(MAIN_PATH, patchMainForAvm1(main));

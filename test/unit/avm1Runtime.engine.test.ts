@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { MovieClip } from '../../template/shim/MovieClip';
 import { frameUnit, clipEventUnit, buttonUnit, type HandUnit } from '../support/avm1RuntimeHarness';
-import { button, entry, sceneOf, sprite, start, type Started } from '../support/avm1RuntimeScene';
+import { button, entry, sceneOf, setAvm1FileLengthForNextStart, sprite, start, type Started } from '../support/avm1RuntimeScene';
 
 let current: Started | null = null;
 function run(...args: Parameters<typeof start>): Started {
@@ -516,6 +516,22 @@ describe('rt.tellTarget (tell_target, tell_target_invalid, tell_target_invalid_s
       }),
     ]);
     expect(t.lines).toEqual(['kid', 'kid', 'root', 'kid', '1']);
+  });
+});
+
+describe('getBytesLoaded and getBytesTotal (get_bytes_total)', () => {
+  it('the root gives the file length the project was started with; a child clip, and a start without one, give 1', () => {
+    const scene = sceneOf(sprite([[entry(1, 2, 'kid')]]), { '2': sprite([[]]) });
+    const script = frameUnit('f1', 'root', 1, (self, s) => {
+      s.trace(`${s.getBytesLoaded()},${s.getBytesTotal()},${self.getBytesTotal()},${s._root.getBytesLoaded()}`);
+      s.trace(`${self.kid.getBytesLoaded()},${self.kid.getBytesTotal()}`);
+      // The usual loading screen: wait until everything is loaded and it is more than a few bytes.
+      s.trace(s.getBytesLoaded() === s.getBytesTotal() && s.getBytesLoaded() > 500);
+    });
+    setAvm1FileLengthForNextStart(2068563);
+    expect(run(scene, [script]).lines).toEqual(['2068563,2068563,2068563,2068563', '1,1', 'true']);
+    current?.done();
+    expect(run(scene, [script]).lines).toEqual(['1,1,1,1', '1,1', 'false']);
   });
 });
 

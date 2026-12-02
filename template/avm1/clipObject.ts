@@ -188,6 +188,12 @@ export function buildPrototypes(e: Avm1Engine): Prototypes {
     return live(r) && r.kind === 'movieclip' ? r : undefined;
   };
 
+  const movieBytes = (t: unknown): number => {
+    const r = self(t).rec;
+    const n = e.options.fileLength;
+    return r === e.root && n !== undefined && n > 0 ? n : 1;
+  };
+
   const goto = (t: unknown, args: unknown[], play: boolean): void => {
     const { rec, global } = self(t);
     if (!live(rec) || rec.kind !== 'movieclip') return;
@@ -376,11 +382,13 @@ export function buildPrototypes(e: Avm1Engine): Prototypes {
     stopDrag() {
       e.stopDrag();
     },
-    getBytesLoaded() {
-      return 1;
+    // get_bytes_total: the root gives the movie's FileLength for both (the converted project is loaded whole before
+    // any script runs). Any other clip gives 1: the size of its own tag is not kept.
+    getBytesLoaded(this: unknown) {
+      return movieBytes(this);
     },
-    getBytesTotal() {
-      return 1;
+    getBytesTotal(this: unknown) {
+      return movieBytes(this);
     },
     toString(this: unknown) {
       const r = self(this).rec;

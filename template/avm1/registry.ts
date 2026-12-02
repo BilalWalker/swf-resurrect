@@ -26,9 +26,21 @@ export function registerAvm1Script(unitMeta: Avm1UnitMeta, fn: Avm1UnitFn): void
   });
 }
 
-/** Test seam: forgets every registered unit. */
+/** Test seam: forgets every registered unit and the movie's file length. */
 export function clearAvm1Scripts(): void {
   units.length = 0;
+  fileLength = undefined;
+}
+
+let fileLength: number | undefined;
+
+/**
+ * The length of the original SWF as its header gives it (the uncompressed FileLength), which `getBytesTotal()` and
+ * `getBytesLoaded()` of the root return. `src/avm1/index.ts` sets it with the scripts; startAvm1 reads it unless its
+ * options give one.
+ */
+export function setAvm1FileLength(bytes: number): void {
+  fileLength = bytes;
 }
 
 let current: Avm1Engine | null = null;
@@ -51,7 +63,7 @@ const MAX_CLASS_PASSES = 32;
  * Known difference: init-clip units run at start, not when the frame that holds their DoInitAction is reached.
  */
 export function startAvm1(player: Player, options: Avm1StartOptions): Avm1Engine {
-  const engine = new Avm1Engine(player, options, units.slice());
+  const engine = new Avm1Engine(player, options.fileLength === undefined && fileLength !== undefined ? { ...options, fileLength } : options, units.slice());
   current = engine;
   runClassUnits(engine);
   engine.startRoot();

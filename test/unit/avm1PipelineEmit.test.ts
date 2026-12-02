@@ -46,6 +46,17 @@ describe('AVM1 files of the emit plan', () => {
     expect(at('startAvm1(player')).toBeLessThan(at('if (play) {'));
   });
 
+  it('sets the file length with the scripts when it is known, and leaves the index as it was when it is not', () => {
+    const withLength = renderAvm1Index([u], 8, [], 356);
+    expect(withLength).toContain("import { registerAvm1Script, setAvm1FileLength } from '");
+    expect(withLength).toContain('export function registerAvm1Scripts(): void {\n  setAvm1FileLength(356);');
+    for (const bad of [undefined, 0, -1, 1.5, Number.NaN]) {
+      const text = renderAvm1Index([u], 8, [], bad);
+      expect(text).toBe(renderAvm1Index([u], 8, []));
+      expect(text).not.toContain('setAvm1FileLength');
+    }
+  });
+
   it('writes the export table into the index as an exported constant, in the order given', () => {
     const text = renderAvm1Index([u], 8, [['Clip', 2], ['__proto__', 4], ['a"b', 3]]);
     expect(text).toContain([

@@ -98,7 +98,7 @@ describe('AVM1 branch of runPipeline', () => {
     expect(exit).toBe(0);
     expect(run.unpackInputs[0]).toMatchObject({ acceptAvm1: true });
     expect(run.emitted).toHaveLength(1);
-    expect(run.emitted[0].avm1).toEqual({ swfVersion: 8, units: [{ unit: translation.units[0], code: 's.trace?.(1);' }, { unit: translation.units[1], code: 's.stop?.();' }], exports: [['Clip', 2], ['ball', 5]] });
+    expect(run.emitted[0].avm1).toEqual({ swfVersion: 8, units: [{ unit: translation.units[0], code: 's.trace?.(1);' }, { unit: translation.units[1], code: 's.stop?.();' }], exports: [['Clip', 2], ['ball', 5]], fileLength: (await readFile(join(tmp, 'a.swf'))).length });
     expect(run.emitted[0].translated).toEqual([]);
     const o = await json('outcome.json');
     expect(o.outcome).toBe('converted-with-gaps');
