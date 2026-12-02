@@ -1005,17 +1005,24 @@ class Emitter {
     }
     const node = this.fnExprByToken.get(tok);
     if (node === undefined) return null;
-    // In AS3 `this` inside an anonymous function is the global object (or what call/apply passes), not the instance;
-    // the arrow keeps the instance. Only an explicit `this` differs: bare member names resolve the same either way.
+    // In AS3 `this` inside an anonymous function is the receiver of the call (`o.f()`, call/apply) or the global object,
+    // not the instance. Bare member names resolve the same either way. In a static method or a package function they
+    // are written with the class, so the function keeps its own `this`: a `function`, not an arrow. In an instance
+    // method they are written `this.x`, so the arrow keeps the instance, and an explicit `this` is reported.
+    const ownThis = this.member === null || this.member.isStatic;
+    let explicitThis = false;
+    let callee = false;
     for (let i = node.range.from; i < node.range.to; i++) {
       const t = this.tokens[i];
-      if (t.kind === 'id' && t.text === 'this') {
+      if (t.kind === 'id' && t.text === 'arguments' && this.tokens[i + 1]?.text === '.' && this.tokens[i + 2]?.text === 'callee') callee = true;
+      if (t.kind === 'id' && t.text === 'this' && !explicitThis) {
+        explicitThis = true;
+        if (ownThis) continue;
         this.diags.push({
           kind: 'loose-type',
           line: t.line,
           message: '"this" inside a function expression is the enclosing instance here; in AS3 it is the global object or what call/apply passes',
         });
-        break;
       }
     }
     const savedLines = this.lines;
@@ -1035,8 +1042,18 @@ class Emitter {
       };
       const params = node.params.map((p) => this.paramText(p)).join(', ');
       this.nodeList(hoistFunctions(node.body.nodes), d + 1, null);
-      const inner = this.lines;
-      const text = `(${params}) => {` + (inner.length > 0 ? '\n' + inner.join('\n') : '') + '\n' + this.ind(d) + '}';
+      let inner = this.lines;
+      // `arguments.callee` throws in a module (strict code): the function refers to itself by a name instead.
+      if (callee) inner = inner.map((l) => l.split('arguments.callee').join('__callee'));
+      const body = (inner.length > 0 ? '\n' + inner.join('\n') : '') + '\n' + this.ind(d) + '}';
+      let text: string;
+      if (explicitThis && ownThis) {
+        text = `function ${callee ? '__callee' : ''}(this: any${params === '' ? '' : ', ' + params}) {` + body;
+      } else if (callee) {
+        text = `(() => { const __callee = (${params}) => {` + body + '; return __callee; })()';
+      } else {
+        text = `(${params}) => {` + body;
+      }
       return { text, end: this.tokens[node.endToken] };
     } finally {
       this.lines = savedLines;
