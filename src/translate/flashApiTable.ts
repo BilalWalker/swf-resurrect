@@ -227,6 +227,10 @@ export const FLASH_API_TABLE: readonly FlashApiEntry[] = [
     qualified: 'flash.geom.ColorTransform', policy: 'real',
     reason: 'pure value class; the formulas of the AS1/2 class, which is checked against Ruffle\'s color_transform test',
   },
+  {
+    qualified: 'flash.system.Capabilities', policy: 'real',
+    reason: 'answers with chosen player values and the browser\'s language and screen size; not neutral, and the first read is reported (capabilities-chosen-values)',
+  },
   // The loading classes (Stream 5): real, over the project's own side files only (template/runtime/localUrl.ts).
   {
     qualified: 'flash.net.URLRequest', policy: 'real',
@@ -257,7 +261,6 @@ export const FLASH_API_TABLE: readonly FlashApiEntry[] = [
     ['XMLList', 'E4X is out of scope; a parsed result cannot be neutral'],
     ['flash.system.ApplicationDomain', 'reflection result feeds computation'],
     ['flash.utils.getDefinitionByName', 'reflection result feeds computation'],
-    ['flash.system.Capabilities', 'a device value feeds computation; a neutral value would be silently wrong'],
     ['flash.net.NetConnection', 'networking and video are out of scope'],
     ['flash.net.NetStream', 'networking and video are out of scope'],
     ['flash.media.Video', 'video is out of scope'],
