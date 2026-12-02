@@ -15,20 +15,46 @@ interface Poly {
   area: number;
 }
 
-/** The on-curve points of a subpath: the endpoint of every command (control points are skipped). */
+/** Pieces each curve is cut into for the nesting test. */
+const CURVE_PIECES = 4;
+
+/**
+ * The points of a subpath for the nesting test: the endpoint of every command, and points along each curve. With the
+ * on-curve points alone, a round outline drawn with few curves (a letter "o") is a much smaller polygon than the
+ * outline, its counter reaches outside it, and the counter was taken for an outer contour and filled.
+ */
 function onCurvePoints(cmds: readonly PathCmd[]): Pt[] {
   const pts: Pt[] = [];
+  let x = 0;
+  let y = 0;
   for (const c of cmds) {
     switch (c[0]) {
       case 'M':
       case 'L':
-        pts.push([c[1], c[2]]);
+        x = c[1];
+        y = c[2];
+        pts.push([x, y]);
         break;
       case 'Q':
-        pts.push([c[3], c[4]]);
+        for (let i = 1; i <= CURVE_PIECES; i++) {
+          const t = i / CURVE_PIECES;
+          const u = 1 - t;
+          pts.push([u * u * x + 2 * u * t * c[1] + t * t * c[3], u * u * y + 2 * u * t * c[2] + t * t * c[4]]);
+        }
+        x = c[3];
+        y = c[4];
         break;
       case 'C':
-        pts.push([c[5], c[6]]);
+        for (let i = 1; i <= CURVE_PIECES; i++) {
+          const t = i / CURVE_PIECES;
+          const u = 1 - t;
+          pts.push([
+            u * u * u * x + 3 * u * u * t * c[1] + 3 * u * t * t * c[3] + t * t * t * c[5],
+            u * u * u * y + 3 * u * u * t * c[2] + 3 * u * t * t * c[4] + t * t * t * c[6],
+          ]);
+        }
+        x = c[5];
+        y = c[6];
         break;
       case 'Z':
         break;
@@ -107,7 +133,10 @@ export function groupContours(subpaths: readonly (readonly PathCmd[])[]): Contou
       if (best === -1 || polys[j].area < polys[best].area) best = j;
     }
     const target = outerOf.get(best);
+    // A hole with no outer around it (only possible when subpaths cross) is kept as an outer of its own rather than
+    // dropped: under even-odd, its part outside the other subpaths is filled.
     if (target !== undefined) target.holes.push([...subpaths[i]]);
+    else contours.push({ outer: [...subpaths[i]], holes: [] });
   }
   return contours;
 }
