@@ -23,6 +23,10 @@ const SRC = `package {
    };
   }
   public static function tick():void {}
+  public static function showPre(opts:Object):void {
+   var options:Object = { clip: opts.clip, ad_started: function():void { if (this.clip is MovieClip) { this.clip.stop(); } } };
+   options.ad_started();
+  }
   public function inst():void {
    var g:Function = function():void { k = 2; this.k = 3; };
   }
@@ -37,6 +41,9 @@ describe('function expressions: this and arguments.callee', () => {
     expect(c.text).toMatch(/chk\["onEnterFrame"\] = function \(this: any\) \{\s*if \(!this\.parent\) \{\s*delete this\["onEnterFrame"\];/);
     expect(c.text).toContain('M.tick();');
   });
+  it('in a static method, a handler in an object literal gets the object as this', () => {
+    expect(c.text).toMatch(/ad_started: function \(this: any\) \{\s*if \(this\.clip instanceof MovieClip\) \{\s*this\.clip\.stop\(\);/);
+  });
   it('arguments.callee is the function itself', () => {
     expect(c.text).toContain('var f: Function | null = (() => { const __callee = (ev: any) => {');
     expect(c.text).toContain('ev.target.removeEventListener(ev.type, __callee);');
@@ -45,7 +52,7 @@ describe('function expressions: this and arguments.callee', () => {
   });
   it('in an instance method, the arrow keeps the instance and an explicit this is reported', () => {
     expect(c.text).toMatch(/var g: Function \| null = \(\) => \{\s*this\.k = 2;\s*this\.k = 3;/);
-    expect(c.diagnostics.filter((d) => d.kind === 'loose-type' && d.message.includes('"this" inside a function expression')).map((d) => d.line)).toEqual([21]);
+    expect(c.diagnostics.filter((d) => d.kind === 'loose-type' && d.message.includes('"this" inside a function expression')).map((d) => d.line)).toEqual([25]);
     expect(tsSyntaxCheck(c.text)).toEqual([]);
   });
 });
