@@ -48,6 +48,28 @@ function fixture(name: string): string {
 }
 
 describe('rewrite: expressions', () => {
+  it('writes a class cast in call form as its operand, and leaves conversions, functions and new alone', () => {
+    // `MovieClip(x)` is a cast in AS3; called as a function in JavaScript it throws for every x.
+    const { out } = run(fn([
+      '      var a:* = MovieClip(this.parent).currentFrame;',
+      '      var b:* = LeftButton(getChildAt(0));',
+      '      var c:* = String(a) + Number(b) + int(a);',
+      '      var d:* = new MovieClip();',
+      '      trace(a);',
+      '      var e:* = Error("x");',
+      '      var f:* = Point(a, b);',
+    ].join('\n')));
+    expect(out.text).toContain('var a: any = (this.parent as any).currentFrame;');
+    expect(out.text).toMatch(/var b: any = \(.*getChildAt\(0\) as any\);/);
+    expect(out.text).toContain('String(a) + Number(b)');
+    expect(out.text).toContain('new MovieClip()');
+    expect(out.text).toContain('trace(a);');
+    expect(out.text).toContain('Error("x")');
+    // Two arguments: not a cast, left as written.
+    expect(out.text).toContain('Point(a, b)');
+    expect(tsSyntaxCheck(out.text)).toEqual([]);
+  });
+
   it('rewrites int()/uint() with the precedence wrapping rule', () => {
     const { out } = run(fn('      var a:int = int(x);\n      var b:uint = uint(c ? 1 : 2);\n      var d:int = int(p || q);'));
     expect(out.text).toContain('var a: number = (x | 0);');

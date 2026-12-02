@@ -53,6 +53,11 @@ const PRIMITIVE_IS_TYPES: ReadonlySet<string> = new Set([
   'int', 'uint', 'Number', 'String', 'Boolean', 'Object', 'Array',
 ]);
 
+/** Class names whose call form converts a value (or builds one) instead of casting it; never rewritten as a cast. */
+const CONVERSION_NAMES: ReadonlySet<string> = new Set([
+  'int', 'uint', 'Number', 'String', 'Boolean', 'Object', 'Array', 'XML', 'XMLList', 'Date', 'RegExp', 'Function', 'Class', 'Vector', 'Namespace', 'QName',
+]);
+
 /** Depth-0 tokens that end the left operand of `is`: operators that bind looser than a relational one. */
 const OPERAND_STOPS: ReadonlySet<string> = new Set([
   '&&', '||', '?', ':', ',', '=', '+=', '-=', '*=', '/=', '%=', '&=', '|=', '^=', '<<=', '>>=', '>>>=', '&&=', '||=',
@@ -593,6 +598,8 @@ class ExprRewriter {
     }
     const bound = this.chainBinding(i);
     if (bound !== null) return bound;
+    const cast = this.classCast(i, hi);
+    if (cast !== null) return cast;
     const cutRef = this.classValue(i);
     if (cutRef !== null) return cutRef;
     if (t.text === 'this') this.noteExplicitThis(i);
@@ -728,6 +735,33 @@ class ExprRewriter {
       }
     }
     throw new ExprError('unbalanced parentheses');
+  }
+
+  /**
+   * `Type(x)` with a class name and one argument is an AS3 cast, not a call: it gives x itself (and throws a
+   * TypeError when x is of another type). JavaScript cannot call a class, so the call form throws for every x. The
+   * cast is written as its operand; the type check of the cast is not carried over. Names that convert instead of
+   * cast (String, Number, Array, XML, ...), Error classes (`Error("text")` makes an error) and a local variable of
+   * the same name are left as they are.
+   */
+  private classCast(i: number, hi: number): Parsed | null {
+    const t = this.toks[i];
+    if (t.kind !== 'id' || !this.isP(i + 1, '(')) return null;
+    if (!this.env.classNames.has(t.text) || this.locals.has(t.text) || !isReference(this.toks, i)) return null;
+    // The names in classNames include the Shim's functions (trace, getTimer, ...): a class starts with a capital.
+    if (!/^[A-Z]/.test(t.text) || CONVERSION_NAMES.has(t.text) || /Error$/.test(t.text)) return null;
+    if (this.isId(i - 1, 'new') || this.isId(i - 1, 'function')) return null;
+    const close = this.closeOf(i + 1, hi);
+    if (close === i + 2) return null;
+    let depth = 0;
+    for (let q = i + 2; q < close; q++) {
+      const x = this.toks[q];
+      if (x.kind !== 'punct') continue;
+      if (x.text === '(' || x.text === '[' || x.text === '{') depth++;
+      else if (x.text === ')' || x.text === ']' || x.text === '}') depth--;
+      else if (depth === 0 && x.text === ',') return null;
+    }
+    return { text: `(${this.range(i + 2, close)} as any)`, next: close + 1 };
   }
 
   private intCall(i: number, hi: number): Parsed {
