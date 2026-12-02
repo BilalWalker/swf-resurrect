@@ -18,6 +18,13 @@ export class InterpolationMethod {
   static readonly LINEAR_RGB = 'linearRGB';
 }
 
+/** What beginBitmapFill reads of a BitmapData (this file does not import it). */
+export interface BitmapFillSource {
+  readonly width: number;
+  readonly height: number;
+  getPixel32(x: number, y: number): number;
+}
+
 /** One recorded call. The runtime's graphics plan turns a list of these into draw operations. */
 export type GfxPrim =
   | { k: 'lineStyle'; width: number; color: number }
@@ -73,6 +80,42 @@ export class Graphics {
     namedLimit('gradient-fill-solid', 'beginGradientFill: a gradient made by script is drawn as one colour, its first');
     const a = alphas?.[0];
     this.beginFill(num(colors?.[0]), typeof a === 'number' ? a : 1);
+  }
+
+  /**
+   * The bitmap is not drawn (Named_Limit `bitmap-fill-solid`). The shape is filled with one colour, the average of
+   * up to 16 by 16 evenly spaced pixels of the bitmap, weighted by alpha. When the average alpha of those pixels is
+   * under one half the shape gets no fill, so a mostly transparent bitmap (smoke, a glow) does not become a solid
+   * block. matrix, repeat and smooth are accepted and not used.
+   */
+  beginBitmapFill(bitmap: BitmapFillSource, _matrix?: unknown, _repeat = true, _smooth = false): void {
+    if (bitmap === null || bitmap === undefined) throw new TypeError('Error #2007: Parameter bitmap must be non-null.');
+    namedLimit('bitmap-fill-solid', 'beginBitmapFill: the bitmap is not drawn; the shape gets its average colour, or no fill when the bitmap is mostly transparent');
+    const w = Math.max(0, Math.trunc(num(bitmap.width)));
+    const h = Math.max(0, Math.trunc(num(bitmap.height)));
+    const nx = Math.min(16, w);
+    const ny = Math.min(16, h);
+    let r = 0;
+    let g = 0;
+    let b = 0;
+    let a = 0;
+    for (let j = 0; j < ny; j++) {
+      for (let i = 0; i < nx; i++) {
+        const argb = bitmap.getPixel32(Math.floor(((i + 0.5) * w) / nx), Math.floor(((j + 0.5) * h) / ny)) >>> 0;
+        const pa = argb >>> 24;
+        a += pa;
+        r += ((argb >>> 16) & 0xff) * pa;
+        g += ((argb >>> 8) & 0xff) * pa;
+        b += (argb & 0xff) * pa;
+      }
+    }
+    const samples = nx * ny;
+    if (samples === 0 || a / samples < 127.5) {
+      // A new fill ends the one before it; this one draws nothing.
+      this.endFill();
+      return;
+    }
+    this.beginFill((Math.round(r / a) << 16) | (Math.round(g / a) << 8) | Math.round(b / a));
   }
 
   endFill(): void {
