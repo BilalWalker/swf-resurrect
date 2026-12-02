@@ -3,6 +3,7 @@ import { Shape } from '../shim/Shape';
 import { SimpleButton } from '../shim/SimpleButton';
 import { TextField } from '../shim/TextField';
 import { LoadedImage } from '../shim/Loader';
+import { Bitmap } from '../shim/Bitmap';
 import type { DisplayObjectContainer } from '../shim/Sprite';
 import { isStage, type Stage } from '../shim/Stage';
 import type { NodeHandle, RenderBackend, ShapeBounds, TextDraw } from './backend';
@@ -70,6 +71,8 @@ interface NodeRecord {
   textKey: string | null;
   /** A loaded image was pushed (its image never changes). */
   imagePushed: boolean;
+  /** The BitmapData and version a Bitmap last pushed (identity, version and smoothing). */
+  bitmapKey: unknown[] | null;
 }
 
 /** What a TextField asks the backend to draw; the layout fields only when they differ from a script-made field. */
@@ -105,6 +108,7 @@ export class NodeRegistry {
       gfxVersion: -1,
       textKey: null,
       imagePushed: false,
+      bitmapKey: null,
     });
   }
 
@@ -171,6 +175,18 @@ export class NodeRegistry {
       if (backend.setImage !== undefined) backend.setImage(r.node, obj._image);
       else namedLimit('loaded-image-not-drawn', 'this render backend cannot draw an image loaded with Loader');
     }
+    if (obj instanceof Bitmap) {
+      const bd = obj.bitmapData;
+      const live = bd !== null && bd._data !== null ? bd : null;
+      const key = [live, live?._version ?? -1, obj.smoothing];
+      const old = r.bitmapKey;
+      if (old === null || old[0] !== key[0] || old[1] !== key[1] || old[2] !== key[2]) {
+        r.bitmapKey = key;
+        obj._syncBox();
+        if (backend.setBitmap === undefined) namedLimit('bitmap-not-drawn', 'this render backend cannot draw a Bitmap');
+        else backend.setBitmap(r.node, live === null ? null : { width: live.width, height: live.height, data: live._data as Uint8ClampedArray, smoothing: obj.smoothing });
+      }
+    }
     if (r.visible !== obj.visible) {
       r.visible = obj.visible;
       backend.setVisible(r.node, r.visible);
@@ -228,6 +244,8 @@ export function buildHitView(obj: DisplayObject, isMask: (o: DisplayObject) => b
   if (obj instanceof TextField) return { ...view, bounds: { x: obj._box.x, y: obj._box.y, width: obj.width, height: obj.height } };
   // A loaded image is hit over its whole box; it is no InteractiveObject, so the Loader above it is the target.
   if (obj instanceof LoadedImage) return { ...view, bounds: { x: 0, y: 0, width: obj._image.width, height: obj._image.height } };
+  // A Bitmap is hit over its box; it is no InteractiveObject, so the container above it is the target.
+  if (obj instanceof Bitmap && obj._shapeBounds !== null) return { ...view, bounds: { ...obj._shapeBounds } };
   return view;
 }
 

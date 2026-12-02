@@ -1,5 +1,5 @@
-import { ColorMatrixFilter, Container, FillGradient, FillPattern, Graphics, ImageSource, Matrix, Sprite, Text, Texture, type FillInput } from 'pixi.js';
-import type { ImageDraw, NodeHandle, RenderBackend, ShapeBounds, TextDraw } from '../backend';
+import { BufferImageSource, ColorMatrixFilter, Container, FillGradient, FillPattern, Graphics, ImageSource, Matrix, Sprite, Text, Texture, type FillInput } from 'pixi.js';
+import type { BitmapDraw, ImageDraw, NodeHandle, RenderBackend, ShapeBounds, TextDraw } from '../backend';
 import { colourMatrix } from '../colourMatrix';
 import type { GfxDraw } from '../graphicsPlan';
 import type { ColorTransform8 } from '../scene';
@@ -283,6 +283,7 @@ export class PixiBackend implements RenderBackend {
   private readonly texts = new WeakMap<Container, Text>();
   /** The Sprite child of a loaded-image node. */
   private readonly images = new WeakMap<Container, Sprite>();
+  private readonly bitmaps = new WeakMap<Container, Sprite>();
   private readonly errorHost: HTMLElement | undefined;
   private readonly caps: DrawnFills;
   private errorElement: HTMLElement | null = null;
@@ -461,6 +462,29 @@ export class PixiBackend implements RenderBackend {
     this.images.set(c, sprite);
     c.addChild(sprite);
   }
+  /** A Bitmap: one Sprite child at the node origin whose texture holds a copy of the pixels; replaced on each change. */
+  setBitmap(node: NodeHandle, bitmap: BitmapDraw | null): void {
+    const c = node as Container;
+    const old = this.bitmaps.get(c);
+    if (old !== undefined) {
+      this.bitmaps.delete(c);
+      old.destroy({ texture: true, textureSource: true });
+    }
+    if (bitmap === null || bitmap.width <= 0 || bitmap.height <= 0) return;
+    const source = new BufferImageSource({
+      resource: new Uint8Array(bitmap.data),
+      width: bitmap.width,
+      height: bitmap.height,
+      format: 'rgba8unorm',
+      alphaMode: 'premultiply-alpha-on-upload',
+      scaleMode: bitmap.smoothing ? 'linear' : 'nearest',
+    });
+    const sprite = new Sprite(new Texture({ source }));
+    this.bitmaps.set(c, sprite);
+    // Below the node's own children, as the content of a leaf.
+    c.addChildAt(sprite, 0);
+  }
+
   destroyNode(node: NodeHandle): void {
     // Releases the subtree. The shared GraphicsContext belongs to the template; a code-made one is destroyed here.
     this.destroyGfx(node as Container);

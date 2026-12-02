@@ -13,8 +13,8 @@ function gapsOf(imports: string, body: string) {
 
 describe('flash-api-gap (Requirement 17.5)', () => {
   it('names a class with policy gap', () => {
-    const g = gapsOf('import flash.display.BitmapData;', '    public var b:BitmapData;');
-    expect(g).toEqual([{ qualified: 'flash.display.BitmapData', line: 6 }]);
+    const g = gapsOf('import flash.media.Video;', '    public var b:Video;');
+    expect(g).toEqual([{ qualified: 'flash.media.Video', line: 6 }]);
   });
 
   it('names a Flash class that is neither in the Shim nor in the table', () => {

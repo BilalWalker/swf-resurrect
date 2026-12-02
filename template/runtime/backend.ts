@@ -36,6 +36,14 @@ export interface ImageDraw {
   width: number;
   height: number;
 }
+/** The pixels a Bitmap shows (shim Bitmap.ts): RGBA bytes, not premultiplied, row by row. */
+export interface BitmapDraw {
+  width: number;
+  height: number;
+  data: Uint8ClampedArray;
+  /** Linear sampling when the Bitmap is scaled; nearest otherwise. */
+  smoothing: boolean;
+}
 /** The only surface the PixiJS adapter implements. */
 export interface RenderBackend {
   /**
@@ -82,6 +90,17 @@ export interface RenderBackend {
    * it draws no loaded image, and the runtime records Named_Limit `loaded-image-not-drawn`.
    */
   setImage?(node: NodeHandle, image: ImageDraw | null): void;
+  /**
+   * Draws a Bitmap's pixels at the node origin at their own size; null removes them. Called again with new pixels
+   * whenever the BitmapData changes. Optional: a backend without it draws no Bitmap (Named_Limit `bitmap-not-drawn`).
+   */
+  setBitmap?(node: NodeHandle, bitmap: BitmapDraw | null): void;
+  /**
+   * Renders the subtree of `node` through `matrix` (a, b, c, d, tx, ty; its own transform, alpha and visibility left
+   * out) into a `width` x `height` area and gives the pixels, RGBA not premultiplied. Optional: without it
+   * BitmapData.draw of a display object draws nothing.
+   */
+  rasterize?(node: NodeHandle, matrix: readonly [number, number, number, number, number, number], width: number, height: number): Uint8ClampedArray | null;
   destroyNode(node: NodeHandle): void;
   /** On-page error text. */
   showError(message: string): void;

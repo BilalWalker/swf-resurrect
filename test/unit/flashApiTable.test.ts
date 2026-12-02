@@ -14,9 +14,11 @@ const REAL = [
   'flash.geom.Point', 'flash.geom.Matrix', 'flash.geom.ColorTransform', 'flash.system.Capabilities', 'flash.system.ApplicationDomain',
   'flash.geom.Vector3D', 'flash.geom.Matrix3D', 'flash.geom.PerspectiveProjection', 'flash.geom.Transform',
   'flash.utils.ByteArray', 'flash.utils.Endian', 'flash.errors.EOFError', 'flash.net.URLRequest', 'flash.net.URLLoader', 'flash.net.URLVariables', 'flash.display.Loader', 'flash.display.LoaderInfo',
+  // The user moved BitmapData and Bitmap from gap to real (2026-12-02).
+  'flash.display.BitmapData', 'flash.display.Bitmap', 'flash.display.BitmapDataChannel', 'flash.display.PixelSnapping',
 ];
 const GAP = [
-  'flash.display.BitmapData', 'flash.display.Bitmap', 'XML', 'XMLList',
+  'XML', 'XMLList',
   'flash.utils.getDefinitionByName', 'flash.net.NetConnection',
   'flash.net.NetStream', 'flash.media.Video', 'flash.net.Socket', 'flash.net.XMLSocket',
   'flash.net.FileReference', 'flash.media.Camera', 'flash.media.Microphone', 'flash.display3D.Context3D',
@@ -50,7 +52,8 @@ describe('Flash_API_Table', () => {
   });
 
   it('keeps the policy of gap and real classes for any member', () => {
-    expect(policyOf('flash.display.BitmapData', 'getPixel')).toBe('gap');
+    expect(policyOf('flash.display.BitmapData', 'getPixel')).toBe('real');
+    expect(policyOf('XML', 'children')).toBe('gap');
     expect(policyOf('flash.geom.Matrix', 'identity')).toBe('real');
     expect(policyOf('flash.geom.Point', 'distance')).toBe('real');
   });

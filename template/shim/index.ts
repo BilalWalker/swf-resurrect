@@ -26,6 +26,8 @@ export { trace, setTraceSink } from './trace';
 export { getDefinitionByName, getQualifiedClassName, getTimer, isInstanceOf, registerDefinitions } from './utils';
 export { ArgumentError, EOFError, IllegalOperationError } from './errors';
 export { ByteArray, Endian } from './ByteArray';
+export { BitmapData, BitmapDataChannel } from './BitmapData';
+export { Bitmap, PixelSnapping } from './Bitmap';
 export { defineInterface, declareImplements } from './interfaces';
 export type { AS3InterfaceToken } from './interfaces';
 export { Graphics, GraphicsPathWinding } from './Graphics';

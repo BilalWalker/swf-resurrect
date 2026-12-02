@@ -281,13 +281,27 @@ export const FLASH_API_TABLE: readonly FlashApiEntry[] = [
     reason: 'loads PNG, JPEG and GIF images from the project\'s side files; a child SWF is reported, not converted; another host is refused',
   },
   {
+    qualified: 'flash.display.BitmapData', policy: 'real',
+    reason: 'real pixels (RGBA, not premultiplied): get/set, fillRect, copyPixels, copyChannel, draw of bitmaps in code and of display objects through the renderer, colorTransform, scroll, floodFill, get/setPixels; noise, perlinNoise, threshold, applyFilter and the like are Named_Limits',
+  },
+  {
+    qualified: 'flash.display.Bitmap', policy: 'real',
+    reason: 'shows a BitmapData as a texture, updated when the pixels change',
+  },
+  {
+    qualified: 'flash.display.BitmapDataChannel', policy: 'real',
+    reason: 'the channel constants',
+  },
+  {
+    qualified: 'flash.display.PixelSnapping', policy: 'real',
+    reason: 'the pixel snapping constants (stored, not applied)',
+  },
+  {
     qualified: 'flash.display.LoaderInfo', policy: 'real',
     reason: 'the contentLoaderInfo of a Loader: its events and what was loaded',
   },
   // ---- gap ----
   ...gaps([
-    ['flash.display.BitmapData', 'pixel data feeds computation; out of scope (BitmapData manipulation)'],
-    ['flash.display.Bitmap', 'data calls need BitmapData; out of scope (BitmapData manipulation)'],
     ['XML', 'E4X is out of scope; a parsed result cannot be neutral'],
     ['XMLList', 'E4X is out of scope; a parsed result cannot be neutral'],
     ['flash.utils.getDefinitionByName', 'reflection result feeds computation'],
