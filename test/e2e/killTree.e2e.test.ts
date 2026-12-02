@@ -14,7 +14,8 @@ vi.mock('node:child_process', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:child_process')>();
   const spawn = ((command: string, args: readonly string[], options: object) => {
     if (command !== 'fake-java') return (actual.spawn as (...a: unknown[]) => unknown)(command, args, options);
-    const child = actual.spawn(process.execPath, args.slice(1), options as never);
+    // Drop the JVM options and `-jar` (spawnFfdec passes FFDEC_JVM_OPTIONS before it); node runs the "jar" script.
+    const child = actual.spawn(process.execPath, args.slice(args.indexOf('-jar') + 1), options as never);
     if (child.pid !== undefined) spawnedPids.push(child.pid);
     return child;
   }) as typeof actual.spawn;
