@@ -93,8 +93,13 @@ function statementsIn(nodes: readonly Node[], out: Node[] = []): Node[] {
  * `this` may not be used before super returns, and the binds use it, so the call is moved to the top. Null when there
  * is none, more than one, or its arguments read a local of the constructor (they could not be read at the top).
  */
+/** The `super(...)` statements nested in blocks of a constructor (not its top-level statements). */
+function nestedSuperCalls(tokens: readonly Token[], ctor: MethodNode): Node[] {
+  return statementsIn(ctor.body.nodes).filter((n) => !ctor.body.nodes.includes(n) && isSuperCall(tokens, n));
+}
+
 function nestedSuperToMove(tokens: readonly Token[], ctor: MethodNode): Node | null {
-  const nested = statementsIn(ctor.body.nodes).filter((n) => !ctor.body.nodes.includes(n) && isSuperCall(tokens, n));
+  const nested = nestedSuperCalls(tokens, ctor);
   if (nested.length !== 1) return null;
   const call = nested[0] as Extract<Node, { kind: 'statement' }>;
   const locals = new Set<string>();
@@ -128,9 +133,11 @@ function constructorHook(
     /* A class without extends cannot call super() (TS2335); an AS3 super() there is dropped. */
     const superIdx = body.findIndex((n) => isSuperCall(tokens, n));
     const hoisting = extendsBase && superIdx >= 0 && superArgumentFields(tokens, cls, ctor, body[superIdx]).length > 0;
-    if (!hoisting && binds.length === 0 && (extendsBase ? superIdx === 0 : superIdx < 0) && nestedSuperToMove(tokens, ctor) === null) return null;
+    // A class without a base: nested super() calls (an obfuscator's guarded ones) are dropped like a top-level one.
+    const nestedDropped = extendsBase ? [] : nestedSuperCalls(tokens, ctor);
+    if (!hoisting && binds.length === 0 && (extendsBase ? superIdx === 0 : superIdx < 0) && nestedSuperToMove(tokens, ctor) === null && nestedDropped.length === 0) return null;
 
-    const items: BodyItem[] = [];
+    const items: BodyItem[] = nestedDropped.map((node) => ({ kind: 'movedSuper', node, drop: true }));
     if (extendsBase) {
       const moved = superIdx < 0 ? nestedSuperToMove(tokens, ctor) : null;
       if (moved !== null) items.push({ kind: 'movedSuper', node: moved });

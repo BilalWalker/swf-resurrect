@@ -90,7 +90,10 @@ export function declareUnwrittenRegisters(src: string): string {
       while (q > f.open && toks[q].kind === 'comment') q--;
       const prev = toks[q];
       if (isP(prev, '.')) continue;
-      if (prev.kind === 'id' && (prev.text === 'var' || prev.text === 'const')) declared.add(t.text);
+      // A declaration whose statement holds a `§§` form (`var _loc5_ = §§pop()`) is not translated, so it declares nothing.
+      if (prev.kind === 'id' && (prev.text === 'var' || prev.text === 'const')) {
+        if (!statementHasStackForm(toks, k, f.close)) declared.add(t.text);
+      }
       // `var a:int, _loc3_:int` declares the later names too.
       else if (isP(prev, ',') && declaresAfterComma(toks, f.open, q)) declared.add(t.text);
       else if (!used.includes(t.text)) used.push(t.text);
@@ -117,6 +120,22 @@ function declaresAfterComma(toks: readonly Token[], from: number, comma: number)
         depth--;
       } else if (t.text === ';' && depth === 0) return false;
     } else if (t.kind === 'id' && depth === 0 && (t.text === 'var' || t.text === 'const')) return true;
+  }
+  return false;
+}
+
+/** True when the statement from token `from` to its `;` (or `limit`) at depth 0 holds a `§§` form of FFDec. */
+function statementHasStackForm(toks: readonly Token[], from: number, limit: number): boolean {
+  let depth = 0;
+  for (let k = from; k < limit; k++) {
+    const t = toks[k];
+    if (t.text.includes('§')) return true;
+    if (t.kind !== 'punct') continue;
+    if (t.text === '(' || t.text === '[' || t.text === '{') depth++;
+    else if (t.text === ')' || t.text === ']' || t.text === '}') {
+      if (depth === 0) return false;
+      depth--;
+    } else if (t.text === ';' && depth === 0) return false;
   }
   return false;
 }

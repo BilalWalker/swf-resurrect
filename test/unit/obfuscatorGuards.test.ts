@@ -89,3 +89,65 @@ describe('a guarded constructor', () => {
     expect(ts).not.toContain('called at the top');
   });
 });
+
+const UNDECOMPILED = `package {
+   public class Jumps {
+      public var a:int;
+      public function Jumps() {
+         super();
+      }
+      public function f() : void {
+         var _loc5_:* = §§pop();
+         if(a > 0) {
+            §§goto(addr00d1);
+         }
+         a = 1;
+         addr00d1:
+         if(_loc5_) {
+            a = 2;
+         } else {
+            a = 3;
+         }
+      }
+      public function g() : int {
+         return a;
+      }
+   }
+}
+`;
+
+describe('code FFDec could not decompile', () => {
+  it('leaves §§ forms untranslated, keeps the rest of the class, and reads a jump label as an empty statement', () => {
+    const ts = translateOne('Jumps', UNDECOMPILED);
+    expect(tsSyntaxCheck(ts)).toEqual([]);
+    expect(ts).not.toMatch(/^[^/]*§§/m); // only in // AS3: comments
+    expect(ts).toContain('public g(): number {');
+    // The if/else after the label is translated whole (no orphan else).
+    expect(ts).toMatch(/if \(_loc5_\) \{\s*this\.a = 2;\s*\} else \{\s*this\.a = 3;\s*\}/);
+  });
+
+  it('declares a register whose declaration holds a §§ form, since that statement is not translated', () => {
+    expect(declareUnwrittenRegisters(UNDECOMPILED)).toContain('public function f() : void { var _loc5_;');
+  });
+});
+
+describe('a guarded super() in a class without a base', () => {
+  it('is dropped, as a top-level one is', () => {
+    const src = `package {
+   public class NoBase {
+      public function NoBase() {
+         if(!_loc2_) {
+            super();
+         }
+         x = 1;
+      }
+      public var x:int;
+   }
+}
+`;
+    const ts = translateOne('NoBase', src);
+    expect(ts).not.toMatch(/^\s*super\(/m);
+    expect(ts).toContain('; // super(): the class has no base class');
+    expect(tsSyntaxCheck(ts)).toEqual([]);
+  });
+});
