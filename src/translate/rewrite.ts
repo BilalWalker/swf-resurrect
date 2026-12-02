@@ -130,6 +130,7 @@ export function createRewriter(nodes: readonly Node[], options: RewriteOptions):
       const toks = sigTokens(slice);
       if (toks.length === 0) return { text: '' };
       const rw = new ExprRewriter(slice.source, toks, env, ctx.locals ?? EMPTY_SET, ctx.member ?? null, ctx.localTypes ?? EMPTY_MAP);
+      rw.functionExpr = ctx.functionExpr ?? null;
       try {
         const text = rw.run();
         for (const target of rw.importTargets) {
@@ -534,6 +535,8 @@ class ExprRewriter {
   readonly importTargets: string[] = [];
   /** Value uses of imported classes in this expression (for the import-cycle analysis). */
   readonly classUses: ClassUse[] = [];
+  /** Renders a function expression at its `function` token (the emitter's; see RewriteContext.functionExpr). */
+  functionExpr: ((tok: Token) => { text: string; end: Token } | null) | null = null;
 
   constructor(
     private readonly src: string,
@@ -604,6 +607,14 @@ class ExprRewriter {
     }
     // `§§push(x)`, `§§pop()`, `§§goto(addr)`: FFDec could not decompile this code (it prints stack operations and
     // jumps). They are no TypeScript; the statement is left untranslated instead of breaking the whole file.
+    if (t.kind === 'id' && t.text === 'function' && this.functionExpr !== null) {
+      const fx = this.functionExpr(t);
+      if (fx === null) throw new ExprError('function expressions are not supported');
+      let k = i;
+      while (k < hi && this.toks[k] !== fx.end) k++;
+      if (k >= hi) throw new ExprError('function expression past the end of the expression');
+      return { text: fx.text, next: k + 1 };
+    }
     if (t.text.includes('§')) throw new ExprError('FFDec could not decompile this code (a §§ stack or jump form)');
     if (t.kind !== 'id') return this.raw(i);
     if (i > 0 && (this.isP(i - 1, '.') || this.isP(i - 1, '::'))) {

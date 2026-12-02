@@ -285,6 +285,24 @@ export interface ScanResult {
   nodes: Node[];
 }
 
+/** `function [name](params)[:Type] { body }` used as a value, keyed by the index of its `function` token. */
+export interface FunctionExprNode extends NodeBase {
+  kind: 'functionExpr';
+  name: string;
+  params: Param[];
+  returnType: TokRange | null;
+  body: Body;
+  /** Index (in the full token list) of the `}` that ends it. */
+  endToken: number;
+}
+
+const functionExprsByTokens = new WeakMap<readonly Token[], Map<number, FunctionExprNode>>();
+
+/** The function expressions the scan of `tokens` found, by the index of their `function` token. */
+export function functionExprsOf(tokens: readonly Token[]): ReadonlyMap<number, FunctionExprNode> {
+  return functionExprsByTokens.get(tokens) ?? new Map();
+}
+
 /** Scan a whole file. Never throws on AS3 input. */
 export function scan(tokens: readonly Token[]): ScanResult {
   return { nodes: new Scanner(tokens).scanFile() };
@@ -299,8 +317,53 @@ class Scanner {
   /** Next full-token index not yet examined for standalone comments. */
   private ci = 0;
 
+  private readonly fnExprs = new Map<number, FunctionExprNode>();
+
   constructor(private readonly tokens: readonly Token[]) {
     for (let i = 0; i < tokens.length; i++) if (tokens[i].kind !== 'comment') this.sig.push(i);
+    functionExprsByTokens.set(tokens, this.fnExprs);
+  }
+
+  /**
+   * Reads a function expression whose `function` is at sig position `q`; registers it and returns the sig position
+   * after its `}`, or -1 when it is not one that can be read.
+   */
+  private functionExpr(q: number): number {
+    const saved = this.p;
+    try {
+      this.p = q;
+      this.p++; // function
+      let name = '';
+      if (this.peek()?.kind === 'id') {
+        name = (this.peek() as Token).text;
+        this.p++;
+      }
+      if (!this.isP(this.peek(), '(')) return -1;
+      const open = this.p;
+      const close = this.skipGroup(open);
+      if (close < 0) return -1;
+      const params = this.params(open + 1, close - 1);
+      this.p = close;
+      let returnType: TokRange | null = null;
+      if (this.isP(this.peek(), ':')) {
+        const te = this.typeEnd(this.p + 1);
+        if (te < 0) return -1;
+        returnType = this.rangeOf(this.p + 1, te);
+        this.p = te;
+      }
+      if (!this.isP(this.peek(), '{')) return -1;
+      const body = this.block();
+      const end = this.p;
+      this.fnExprs.set(this.sig[q], {
+        kind: 'functionExpr', name, params, returnType, body, endToken: this.sig[end - 1], ...this.mkBase(q, end),
+      });
+      return end;
+    } catch (e) {
+      if (!(e instanceof Bail)) throw e;
+      return -1;
+    } finally {
+      this.p = saved;
+    }
   }
 
   // -- token helpers -------------------------------------------------------
@@ -410,7 +473,12 @@ class Scanner {
         if (t.text === '.' && this.isP(this.tk(q + 1), '(')) return 'E4X filter expression';
       } else if (t.kind === 'id') {
         if (t.text === 'XML' || t.text === 'XMLList') return 'E4X (XML) is not supported';
-        if (t.text === 'function') return 'function expressions are not supported';
+        if (t.text === 'function') {
+          // A function expression is read on its own (functionExprsOf); the emitter writes it as an arrow function.
+          const end = this.functionExpr(q);
+          if (end < 0 || end > b) return 'function expressions are not supported';
+          q = end - 1;
+        }
       }
     }
     return null;

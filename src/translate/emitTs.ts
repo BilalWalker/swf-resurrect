@@ -16,7 +16,8 @@
 
 import { normalizeNewlines, tokenize } from './tokenizer';
 import type { Token } from './tokenizer';
-import { childBodies, scan } from './scanner';
+import { childBodies, functionExprsOf, scan } from './scanner';
+import type { FunctionExprNode } from './scanner';
 import { collectFunctionLocals, collectFunctionLocalTypes } from './implicitThis';
 import type {
   AccessorNode, Body, ClassNode, Declarator, FieldNode, InterfaceNode, MethodNode, Node, Param,
@@ -47,6 +48,11 @@ export interface RewriteContext {
   hasValueReturn?: boolean;
   /** The class member being emitted (method, accessor or field initialiser); absent outside a class. */
   member?: MemberContext;
+  /**
+   * The text of the function expression that starts at the `function` token `tok` (an arrow function) and its last
+   * token, or null when the scan did not read one there.
+   */
+  functionExpr?(tok: Token): { text: string; end: Token } | null;
 }
 
 export interface MemberContext {
@@ -63,6 +69,13 @@ export interface RewriteResult {
   /** Set to make the enclosing statement or member unsupported (text is then ignored). */
   unsupported?: string;
 }
+
+/** Members of an AS3 Array (and of Object); any other `a.name` read makes `a` a bag of named values. */
+const ARRAY_MEMBERS: ReadonlySet<string> = new Set([
+  'length', 'push', 'pop', 'shift', 'unshift', 'slice', 'splice', 'concat', 'join', 'reverse', 'sort', 'sortOn',
+  'indexOf', 'lastIndexOf', 'every', 'some', 'forEach', 'map', 'filter', 'toString', 'toLocaleString', 'valueOf',
+  'hasOwnProperty', 'propertyIsEnumerable', 'isPrototypeOf', 'setPropertyIsEnumerable', 'constructor', 'insertAt', 'removeAt',
+]);
 
 export interface Rewriter {
   /** An expression (a condition, an initialiser, a whole expression statement, ...). */
@@ -235,8 +248,8 @@ export function escapeComment(text: string): string {
 }
 
 class Emitter {
-  private readonly lines: string[] = [];
-  private readonly spans: LineSpan[] = [];
+  private lines: string[] = [];
+  private spans: LineSpan[] = [];
   private readonly diags: Diagnostic[] = [];
   private readonly source: string;
   private readonly tokens: readonly Token[];
@@ -314,6 +327,7 @@ class Emitter {
     const line = this.tokens[r.from].line;
     return this.take(this.rw.expression(this.slice(r), {
       line, locals: this.fn?.locals, localTypes: this.fn?.localTypes, member: this.member ?? undefined,
+      functionExpr: (tok: Token) => this.functionExpr(tok),
     }));
   }
 
@@ -757,8 +771,34 @@ class Emitter {
     return isStatic || this.curClass === null ? name : (this.hooks.memberName?.(this.curClass, name) ?? name);
   }
 
+  private bags: ReadonlySet<string> | null = null;
+  /**
+   * Names the file reads as `name.prop` or `this.name.prop` with a property that is not an Array member: an AS3 Array
+   * used as a bag of named values (`sounds.music`). A field or local of such a name declared Array is typed `any`, as
+   * a TypeScript array has no such property. A loose-type Diagnostic says so.
+   */
+  private arrayBags(): ReadonlySet<string> {
+    if (this.bags !== null) return this.bags;
+    const out = new Set<string>();
+    const sig = this.tokens.filter((t) => t.kind !== 'comment');
+    for (let i = 0; i + 2 < sig.length; i++) {
+      const a = sig[i];
+      const dot = sig[i + 1];
+      const prop = sig[i + 2];
+      if (a.kind !== 'id' || dot.kind !== 'punct' || dot.text !== '.' || prop.kind !== 'id') continue;
+      if (i > 0 && sig[i - 1].kind === 'punct' && sig[i - 1].text === '.' && !(i > 1 && sig[i - 2].text === 'this')) continue;
+      if (!ARRAY_MEMBERS.has(prop.text)) out.add(a.text);
+    }
+    this.bags = out;
+    return out;
+  }
+
   private declaratorText(dc: Declarator, role: TypeRole, dflt: string | null = null, dropInit = false, name = dc.name): string {
-    const t = this.type(dc.type, dc.line, role);
+    let t = this.type(dc.type, dc.line, role);
+    if (dc.typeText === 'Array' && this.arrayBags().has(dc.name)) {
+      t = 'any';
+      this.diags.push({ kind: 'loose-type', line: dc.line, message: `"${dc.name}" is an Array read by property name; typed any` });
+    }
     let s = name + (t === '' ? '' : ': ' + t);
     if (dropInit) return s;
     if (dc.init !== null) s += ' = ' + this.expr(dc.init);
@@ -843,7 +883,52 @@ class Emitter {
     if (b.braced) this.span(b.closeLine, b.closeLine, 'structural');
   }
 
+  /** Depth of the statement or field being emitted, for the lines of a function expression inside it. */
+  private depth = 2;
+  private readonly fnExprByToken = new Map<Token, FunctionExprNode>();
+
+  /**
+   * A function expression as an arrow function, so `this` and the class members keep the enclosing instance (an AS3
+   * closure finds them on its scope chain). Its body sees the enclosing function's locals as well as its own. The
+   * return type is left to TypeScript. A name it may have is dropped (a named function expression that calls itself
+   * by that name is not handled).
+   */
+  private functionExpr(tok: Token): { text: string; end: Token } | null {
+    if (this.fnExprByToken.size === 0) {
+      for (const [i, node] of functionExprsOf(this.tokens)) this.fnExprByToken.set(this.tokens[i], node);
+    }
+    const node = this.fnExprByToken.get(tok);
+    if (node === undefined) return null;
+    const savedLines = this.lines;
+    const savedSpans = this.spans;
+    const savedFn = this.fn;
+    const savedDepth = this.depth;
+    const d = this.depth;
+    this.lines = [];
+    this.spans = [];
+    try {
+      const own = collectFunctionLocals(node.params, node.body.nodes);
+      const ownTypes = collectFunctionLocalTypes(node.params, node.body.nodes);
+      this.fn = {
+        locals: new Set([...(savedFn?.locals ?? []), ...own]),
+        localTypes: new Map([...(savedFn?.localTypes ?? []), ...ownTypes]),
+        hasValueReturn: this.hasValueReturn(node.body.nodes),
+      };
+      const params = node.params.map((p) => this.paramText(p)).join(', ');
+      this.nodeList(node.body.nodes, d + 1, null);
+      const inner = this.lines;
+      const text = `(${params}) => {` + (inner.length > 0 ? '\n' + inner.join('\n') : '') + '\n' + this.ind(d) + '}';
+      return { text, end: this.tokens[node.endToken] };
+    } finally {
+      this.lines = savedLines;
+      this.spans = savedSpans;
+      this.fn = savedFn;
+      this.depth = savedDepth;
+    }
+  }
+
   private statement(n: StatementNode, d: number, prefix: string): void {
+    this.depth = d;
     const p = n.label !== undefined && n.stmt !== 'break' && n.stmt !== 'continue' ? `${prefix}${n.label}: ` : prefix;
     const whole = (): void => this.span(n.startLine, n.endLine, 'translated');
     switch (n.stmt) {

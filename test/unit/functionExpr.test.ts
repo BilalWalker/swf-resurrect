@@ -1,0 +1,46 @@
+// Function expressions as arrow functions. Fixture_Classes only.
+import { describe, expect, it } from 'vitest';
+import type { SceneJson } from '../../template/runtime/scene';
+import { planTranslate } from '../../src/translate/planTranslate';
+import { tsSyntaxCheck } from '../../src/translate/tsSyntaxCheck';
+
+const SRC = `package {
+ import flash.display.MovieClip;
+ import flash.events.Event;
+ public dynamic class K extends MovieClip {
+  public var score:int;
+  public function K() { addFrameScript(0, frame1); }
+  function frame1():* {
+   var total:int = 3;
+   var Update:Function = function():* {
+     score += total;
+     var inner:Function = function(e:Event):void { gotoAndStop(2); };
+     addEventListener(Event.ENTER_FRAME, inner);
+   };
+   var SetupSound:Function = function named(volume:Number = 1):void { trace(volume, score); };
+   Update();
+   SetupSound();
+   stage.addEventListener(Event.ENTER_FRAME, function(e:Event):void { Update(); });
+  }
+ }
+}
+`;
+
+function translateK(): { text: string; kinds: string[] } {
+  const sc = { formatVersion: 1, rootSymbolId: 0, symbols: { '0': { type: 'sprite', frames: [], labels: {}, className: 'K' } } } as unknown as SceneJson;
+  const c = planTranslate([{ className: 'K', source: SRC }], sc, tsSyntaxCheck).classes[0];
+  return { text: c.text, kinds: c.diagnostics.map((d) => d.kind).filter((k) => k !== 'loose-type') };
+}
+
+describe('function expressions', () => {
+  it('are arrow functions that keep the instance, the enclosing locals and their own parameters', () => {
+    const { text, kinds } = translateK();
+    expect(kinds).toEqual([]);
+    expect(text).toMatch(/var Update: Function \| null = \(\) => \{\s*this\.score \+= total;/);
+    expect(text).toMatch(/var inner: Function \| null = \(e: Event \| null\) => \{\s*this\.gotoAndStop\(2\);\s*\};/);
+    expect(text).toContain('var SetupSound: Function | null = (volume: number = 1) => {');
+    expect(text).toMatch(/this\.stage\.addEventListener\(Event\.ENTER_FRAME, \(e: Event \| null\) => \{\s*Update\(\);\s*\}\);/);
+    expect(text).toContain('Update();\n');
+    expect(tsSyntaxCheck(text)).toEqual([]);
+  });
+});
