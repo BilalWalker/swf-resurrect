@@ -360,3 +360,4 @@ Source: `169354d`, `6e006f3`, `caa1368`, `33ff07a`, `ff00d5b`, `f1c6a20`, `f17f5
 3. THE README SHALL have one section for ActionScript 1/2 with one line on its limit.
 4. WHEN the verify stage of a run was passed over, THE result page SHALL say "Raised, not measured." and "not run", and SHALL NOT say "It lives.".
 5. `docs/outcome.md` SHALL describe the AVM1_Path, its counts and its Named_Limits.
+6. THE README's AS1/2 limit line SHALL name what is carried over and what is not as of the latest commit, give the Scoreboard fixture count, and say when the Ruffle_Corpus figure was measured.

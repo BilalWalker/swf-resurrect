@@ -153,8 +153,8 @@ In part: dynamic text fields (one line, in a browser font, so glyph widths diffe
 Flash), filters (stored, not drawn), and the sound and storage classes (calls are accepted and
 reported, nothing is played or stored).
 
-Not yet: morph shapes, blend modes, `BitmapData` drawing, and some language constructs. Each
-of these is reported by name when a SWF uses it.
+Not yet: morph shapes, blend modes other than multiply, screen and add, and some language
+constructs. Each of these is reported by name when a SWF uses it.
 
 ### Newer: ActionScript 1/2, wrappers, several files
 
@@ -162,10 +162,13 @@ of these is reported by name when a SWF uses it.
   AS2 class becomes a TypeScript function, run by a small AVM1 runtime in the project
   (`template/avm1/`) over the same display list. Of the 727 Ruffle avm1 tests that have a
   recorded trace, 186 give that trace exactly (`scripts/avm1-corpus.ts` measures it and prints
-  the rest of the count); the thirteen in `test/fixtures/avm1/` are checked on every test run,
-  and `--verify` compares the frames as for ActionScript 3. Limit: most of those tests still
-  run and differ somewhere; `tellTarget`, `eval` of a computed path, text fields, sound, `loadMovie`,
-  `XML` and the `flash.*` classes are not carried over yet, and each is reported by name.
+  the rest of the count, measured on 2026-12-02 before the later fixes); the sixteen in
+  `test/fixtures/avm1/` are checked on every test run, and `--verify` compares the frames as
+  for ActionScript 3. Carried over since: `tellTarget`, `eval` of a computed path, text fields
+  (read, written and typed into), `XML` and `XMLNode`, `SharedObject.getLocal` (saved in the
+  browser), and `flash.geom` `Point`, `Rectangle`, `Matrix` and `ColorTransform`. Limit: most
+  of the Ruffle tests still run and differ somewhere; sound is silent, `loadMovie`, XML loading
+  and the other `flash.*` classes are not carried over, and each is reported by name.
 - **Wrapper files.** A loader that carries the real movie as embedded binary data is unwrapped:
   the SWF inside it is converted, and the result says so (rule in
   [docs/outcome.md](docs/outcome.md), "Wrapper files"). Limit: only when the wrapper holds
@@ -176,8 +179,8 @@ of these is reported by name when a SWF uses it.
   GIF) read them for real. Limit: the game's own files only; a request to another host is
   refused and reported, a child SWF loaded with `Loader` is reported by name as a gap, not
   converted, and for an ActionScript 1/2 file the side files are copied into the project and
-  child SWFs are named in the same way, but its scripts cannot load them yet (`loadMovie`,
-  `LoadVars` and `MovieClipLoader` are not carried over).
+  child SWFs are named in the same way; its scripts read them with `LoadVars` and
+  `loadVariables`, but `loadMovie` and `MovieClipLoader` are not carried over.
 
 The samples under `samples/` each have a `PROVENANCE.md` with their source, licence and
 checksum.

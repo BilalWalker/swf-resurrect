@@ -389,3 +389,11 @@ These are not planned work. Each names the commit that says it is not done.
 - [ ] 62. Text field formats, scrolling, `restrict`, `maxChars`, `autoSize`, border, background, password, and caret movement
   - Named_Limits `avm1-textfield:<name>` and `text-input-caret` (`44cc7d2`, `499b3de`).
   - _Requirements: 14.2, 14.4_
+
+### Follow-up
+
+- [x] 63. Docs: bring the README's ActionScript 1/2 lines up to date
+  - Fixes design findings W1 and W2. The AS1/2 bullet now names what later commits carried over (`tellTarget`, `eval` of a computed path, text fields, `XML` and `XMLNode`, `SharedObject.getLocal`, `flash.geom` `Point`, `Rectangle`, `Matrix`, `ColorTransform`) and what is still not (sound plays silent, `loadMovie`, XML loading, other `flash.*` classes); the fixture count is sixteen; the 186 figure is dated 2026-12-02. The side-files bullet says scripts read side files with `LoadVars` and `loadVariables` (`bef909a`). The AS3 "Not yet" line no longer lists `BitmapData` drawing (`b12a9b8`, `2b6ea58`) and names the blend modes that are drawn (`e06885d`).
+  - Commits: this commit.
+  - Tests: none (text only). W3 and W4 (texts in `src/sidefiles/sidePaths.ts` and `src/avm1/translate/emit.ts`) are code and stay open.
+  - _Requirements: 19.3, 19.6_

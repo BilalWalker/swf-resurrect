@@ -353,7 +353,7 @@ Each is stated as not done or not covered in the commit named.
 
 ## Findings while writing this spec
 
-These were seen in the code on 2026-12-03 while writing. They are not tasks of this spec and nothing was changed.
+These were seen in the code on 2026-12-03 while writing. They were not tasks of this spec when it was written; W1 and W2 are fixed by Task 63.
 
 | # | Finding | Where |
 |---|---|---|
