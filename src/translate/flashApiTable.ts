@@ -220,6 +220,27 @@ export const FLASH_API_TABLE: readonly FlashApiEntry[] = [
     ],
   },
   {
+    qualified: 'flash.system.LoaderContext', policy: 'stub',
+    reason: 'a Loader loads the project\'s own side files and does not read its context: the values are kept and change nothing',
+    members: [
+      // AS3 documentation defaults (checkPolicyFile false, both domains null), not measured.
+      ctor([['checkPolicyFile', 'Boolean', 'false'], ['applicationDomain', '*', 'null'], ['securityDomain', '*', 'null']]),
+      field('checkPolicyFile', 'Boolean', false),
+      field('applicationDomain', '*', null),
+      field('securityDomain', '*', null),
+      field('allowCodeImport', 'Boolean', true),
+      field('allowLoadBytesCodeExecution', 'Boolean', true),
+      field('parameters', 'Object', null),
+    ],
+  },
+  {
+    qualified: 'flash.system.SecurityDomain', policy: 'stub',
+    reason: 'no security sandbox in the page: currentDomain is an object that stands for the one domain',
+    members: [
+      getter('currentDomain', 'SecurityDomain', stubObject('SecurityDomain'), { static: true }),
+    ],
+  },
+  {
     qualified: 'flash.external.ExternalInterface', policy: 'stub',
     reason: 'no host page calls: available is false and call returns null',
     members: [
