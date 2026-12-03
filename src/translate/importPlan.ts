@@ -11,6 +11,7 @@
 
 import type { QualifiedName } from '../convert/qualifiedName';
 import type { Diagnostic } from './types';
+import { MODULE_RESERVED, moduleSafeName } from './moduleReserved';
 
 /** From the scanner's `ImportNode`: `path` has no trailing `.*`. */
 export interface ImportDecl {
@@ -165,12 +166,14 @@ export function planFileImports(input: ImportPlanInput): ImportPlan {
     }
     const target = cands[0];
     bindingOfBare.set(name, target);
-    bindingOfTarget.set(target, name);
-    takenBindings.add(name);
+    // A module-reserved name (`yield`) is bound as `yield$`; the rewriter writes the bare name as the binding.
+    const binding = moduleSafeName(name);
+    bindingOfTarget.set(target, binding);
+    takenBindings.add(binding);
   }
 
   const isTaken = (binding: string): boolean =>
-    takenBindings.has(binding) || declared.has(binding) || shimNames.has(binding) || ambiguous.has(binding);
+    MODULE_RESERVED.has(binding) || takenBindings.has(binding) || declared.has(binding) || shimNames.has(binding) || ambiguous.has(binding);
 
   const bindTarget = (target: QualifiedName): string => {
     const existing = bindingOfTarget.get(target);

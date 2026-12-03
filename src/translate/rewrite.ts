@@ -17,6 +17,7 @@ import type { MemberContext, RewriteContext, RewriteResult, Rewriter, TokenSlice
 import { isReference, resolveIdentifier } from './implicitThis';
 import { chainEnd, emittedMemberName, instanceFieldType, lookupInstance, staticFieldType } from './memberTables';
 import { coerceToDeclared } from './intCoerce';
+import { moduleSafeName } from './moduleReserved';
 import type { MemberKindFound, MemberTables } from './memberTables';
 import type { Diagnostic, ImportRecord } from './types';
 
@@ -116,10 +117,21 @@ export function createRewriter(nodes: readonly Node[], options: RewriteOptions):
   for (const p of options.plan.imports) bindingOfTarget.set(p.target, p.binding);
   const targetOfBinding = new Map<string, QualifiedName>();
   for (const p of options.plan.imports) targetOfBinding.set(p.binding, p.target);
+  // Bare names written as another binding: an imported module-reserved name (`yield` -> `yield$`), and the file's own
+  // package-level function of such a name, which emitTs declares as `yield$` (moduleReserved.ts).
+  const bareRename = new Map<string, { text: string; target: QualifiedName | null }>();
+  for (const [name, target] of options.plan.bindingOfBare) {
+    const binding = bindingOfTarget.get(target);
+    if (binding !== undefined && binding !== name) bareRename.set(name, { text: binding, target });
+  }
+  for (const name of packageFunctionNames(nodes)) {
+    if (moduleSafeName(name) !== name) bareRename.set(name, { text: moduleSafeName(name), target: null });
+  }
   const env: ExprEnv = {
     options, classNames, bindingOf: (q) => bindingOfTarget.get(q) ?? null, targetOfBinding,
     cut: options.cutTargets ?? EMPTY_SET,
     usesDictionary: declaresDictionary(nodes),
+    bareRename,
   };
   // Forced imports and class uses in source order; the statement rollback of emitTs truncates it (design 21.8).
   const log: Array<{ forced: QualifiedName } | { use: ClassUse }> = [];
@@ -377,6 +389,16 @@ export function collectOwnMethods(nodes: readonly Node[]): ReadonlySet<string> {
 const EMPTY_SET: ReadonlySet<string> = new Set();
 const EMPTY_MAP: ReadonlyMap<string, string> = new Map();
 
+/** Names of the package-level functions the file declares (a method outside any class). */
+function packageFunctionNames(nodes: readonly Node[]): string[] {
+  const out: string[] = [];
+  for (const n of nodes) {
+    if (n.kind === 'package') out.push(...packageFunctionNames(n.body));
+    else if (n.kind === 'method') out.push(n.name);
+  }
+  return out;
+}
+
 /** True when the file declares a field, parameter or local whose type is Dictionary. */
 function declaresDictionary(nodes: readonly Node[]): boolean {
   const isDict = (t: string | null): boolean => t !== null && (t === 'Dictionary' || t.endsWith('.Dictionary'));
@@ -439,6 +461,8 @@ interface ExprEnv {
   cut: ReadonlySet<QualifiedName>;
   /** The file declares something of type Dictionary: undecided index sites are then named (Requirement 13.6). */
   usesDictionary: boolean;
+  /** Bare names written as another binding (moduleReserved.ts), with the import target when imported. */
+  bareRename: ReadonlyMap<string, { text: string; target: QualifiedName | null }>;
 }
 
 /** The registry read of a cut class; parenthesised so `new` and member access keep their meaning. */
@@ -660,6 +684,11 @@ class ExprRewriter {
     }
     const bound = this.chainBinding(i);
     if (bound !== null) return bound;
+    const renamed = this.env.bareRename.get(t.text);
+    if (renamed !== undefined && !this.locals.has(t.text) && isReference(this.toks, i)) {
+      if (renamed.target !== null) this.noteUse(renamed.target);
+      return { text: renamed.text, next: i + 1 };
+    }
     if ((t.text === 'Class' || t.text === 'Function') && this.isP(i + 1, '(')) {
       const c = this.anyCast(i, hi);
       if (c !== null) return c;

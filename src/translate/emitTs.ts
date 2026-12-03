@@ -20,6 +20,7 @@ import { childBodies, functionExprsOf, scan } from './scanner';
 import { coerceToDeclared } from './intCoerce';
 import type { FunctionExprNode } from './scanner';
 import { collectFunctionLocals, collectFunctionLocalTypes } from './implicitThis';
+import { moduleSafeName } from './moduleReserved';
 import type {
   AccessorNode, Body, ClassNode, Declarator, FieldNode, InterfaceNode, MethodNode, Node, Param,
   StatementNode, TokRange, UnsupportedNode, VarDecl,
@@ -955,8 +956,11 @@ class Emitter {
         : this.type(n.returnType, n.startLine, n.kind === 'accessor' ? 'accessor' : 'return');
       const name = isCtor ? 'constructor' : (n.kind === 'accessor' ? n.accessor + ' ' : '') + (isCtor || n.modifiers.indexOf('static') >= 0 ? n.name : this.emitName(false, n.name));
       this.blankBefore();
-      // A package-level function: a module export of the same name.
-      const head = this.curClass === null && n.kind === 'method' ? `export function ${n.name}` : `${this.modifiers(n.modifiers, false)}${name}`;
+      // A package-level function: a module export of the same name. A module-reserved name (`yield`) is declared as
+      // `yield$` and exported under its own name after the function (moduleReserved.ts).
+      const pkgFn = this.curClass === null && n.kind === 'method';
+      const safe = moduleSafeName(n.name);
+      const head = pkgFn ? (safe === n.name ? `export function ${n.name}` : `function ${safe}`) : `${this.modifiers(n.modifiers, false)}${name}`;
       this.push(d, `${head}(${params})${ret === '' ? '' : ': ' + ret} {`);
       this.span(n.startLine, n.body.openLine, 'translated');
       // An int or uint parameter holds the coerced argument (AVM2 coerces on the call).
@@ -967,6 +971,10 @@ class Emitter {
       else this.nodeList(hoistFunctions(n.body.nodes), d + 1, cls);
       this.push(d, '}');
       this.span(n.body.closeLine, n.body.closeLine, 'structural');
+      if (pkgFn && safe !== n.name) {
+        this.push(d, `export { ${safe} as ${n.name} };`);
+        this.span(n.body.closeLine, n.body.closeLine, 'structural');
+      }
     } finally {
       this.fn = saved;
       this.dropped = savedDropped;
