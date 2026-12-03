@@ -87,8 +87,28 @@ describe('class Main next to the Boot_File (Requirement 6.6)', () => {
     expect(report.otherErrors).toEqual([]);
   });
 
-  it('type-checks the real mask_reapply Main.as with its two TS2339 errors attributed to the class', () => {
+  // Until the Shim had DisplayObject.mask this fixture gave two TS2339 errors (`maskee1.mask`, `mask2.mask`) and Main
+  // was a Loose_Class. The member exists now, so the real file type-checks clean.
+  it('type-checks the real mask_reapply Main.as clean now that the Shim has DisplayObject.mask', () => {
     const source = readFileSync(join(repoRoot, 'test/fixtures/mask_reapply/scripts/Main.as'), 'utf8');
+    const { plan, gate, report } = build(source, sceneOf('Main'));
+    const classes = plan.files.find((f) => f.path === 'src/classes.ts')?.content ?? '';
+    expect(classes).toContain("import { Main } from './Main.class';");
+    expect(classes).toContain('"Main": Main,');
+    expect(report.typeCheck).toBe('ran');
+    expect(report.otherErrors).toEqual([]);
+    expect(report.omittedClasses).toEqual([]);
+    expect(gate.errors).toEqual([]);
+    const main = report.classes.find((c) => c.className === 'Main');
+    expect(main?.loose).toBe(false);
+    expect(main?.omitted).toBe(false);
+    expect(main?.typeErrors).toEqual([]);
+  }, 30_000);
+
+  // The same file with a member the Shim does not have in place of `mask`: the two TS2339 errors stay with the class.
+  it('attributes two TS2339 errors of a root class Main to the class and makes it a Loose_Class', () => {
+    const source = readFileSync(join(repoRoot, 'test/fixtures/mask_reapply/scripts/Main.as'), 'utf8').replaceAll('.mask =', '.notAShimMember =');
+    expect(source.match(/\.notAShimMember =/g)).toHaveLength(2);
     const { plan, gate, report } = build(source, sceneOf('Main'));
     const classes = plan.files.find((f) => f.path === 'src/classes.ts')?.content ?? '';
     expect(classes).toContain("import { Main } from './Main.class';");

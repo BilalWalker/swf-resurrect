@@ -63,8 +63,9 @@ describe.skipIf(skipReason !== null)('web jobs per Outcome', () => {
     expect((await get(`/api/jobs/${j.id}/swf`)).status).toBe(200);
   });
 
+  // mask_reapply was the sample here until the Shim had DisplayObject.mask; it converts with no gap now.
   it('converted-with-gaps: a sample with type errors', { timeout: 240_000 }, async () => {
-    const j = await sample('mask_reapply');
+    const j = await sample('slider_component');
     expect(j.status, JSON.stringify(j.error)).toBe('succeeded');
     expect(j.outcome?.outcome).toBe('converted-with-gaps');
     expect(j.outcome?.gaps.some((g) => g.kind === 'type-error' && g.count > 0)).toBe(true);

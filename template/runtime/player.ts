@@ -461,7 +461,9 @@ export class Player {
     const tops = this.tops();
     const under: DisplayObject[] = [];
     for (let i = tops.length - 1; i >= 0 && (picked === this.stage || this.avm1Hooks !== null); i--) {
-      const raw = hitTestAll(buildHitView(tops[i]!, (o) => this.maskObjects.has(o)), x, y);
+      // A Stage child that is the mask of another object takes no hit, like a mask inside a clip.
+      if (tops[i]!._maskOwner !== null) continue;
+      const raw = hitTestAll(buildHitView(tops[i]!, (o) => this.maskObjects.has(o) || o._maskOwner !== null), x, y);
       const hits = raw.map((h) => (h.gfxOf !== undefined ? gfxLeafView(h.gfxOf, cache) : targetViewOf(h.source, cache)));
       const rootClip = this.root === tops[i] ? targetViewOf(this.root, cache) : null;
       // Only an ActionScript 1/2 movie reads the list; every top is walked for it, also below the picked one. Each

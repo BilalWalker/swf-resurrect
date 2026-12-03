@@ -68,6 +68,8 @@ interface NodeRecord {
   visible: boolean;
   /** The blendMode of the object last pushed; 'normal' before the first. */
   blendMode: string;
+  /** The node of the mask last given to setMask for `mask` of the object; null for none. */
+  maskNode: NodeHandle | null;
   /** The Graphics and its version last pushed; version -1 when nothing was pushed. */
   gfxVersion: number;
   /** The TextField state last pushed, as one key; null when none was pushed. */
@@ -111,6 +113,7 @@ export class NodeRegistry {
       alpha: 1,
       visible: true,
       blendMode: 'normal',
+      maskNode: null,
       gfxVersion: -1,
       textKey: null,
       imagePushed: false,
@@ -180,6 +183,18 @@ export class NodeRegistry {
     if (r.alpha !== obj.alpha) {
       r.alpha = obj.alpha;
       backend.setAlpha(r.node, r.alpha);
+    }
+    // DisplayObject.mask: the node of the mask clips this node. A mask that is not on the display list has no node
+    // to clip with; it is looked at again at each push.
+    const mask = obj.mask;
+    // Off the display list the record may still hold a node the backend has destroyed, so it is not used.
+    const maskNode = mask === null || !mask._onStage() ? null : (this.records.get(mask)?.node ?? null);
+    if (maskNode !== r.maskNode) {
+      r.maskNode = maskNode;
+      backend.setMask(r.node, maskNode);
+    }
+    if (mask !== null && maskNode === null) {
+      namedLimit('mask-not-on-display-list', 'a mask that is not on the display list does not clip: the masked object is drawn whole');
     }
     if (r.blendMode !== obj.blendMode) {
       r.blendMode = obj.blendMode;

@@ -195,6 +195,31 @@ export class DisplayObject extends EventDispatcher {
   }
   #blendMode: string = 'normal';
 
+  /**
+   * The object whose filled area clips this one; null for none. The mask itself is not drawn and takes no pointer
+   * hit. An object masks one object at a time: given to a second, it leaves the first. The pointer still hits the
+   * masked object outside the mask (Flash clips the hit region too).
+   */
+  get mask(): DisplayObject | null {
+    return this.#mask;
+  }
+  set mask(v: DisplayObject | null) {
+    const next = v ?? null;
+    if (next === this.#mask) return;
+    if (this.#mask !== null) this.#mask.#maskOwner = null;
+    if (next !== null) {
+      if (next.#maskOwner !== null) next.#maskOwner.#mask = null;
+      next.#maskOwner = this;
+    }
+    this.#mask = next;
+  }
+  #mask: DisplayObject | null = null;
+  /** The object this one masks, or null. Read by the Player: a mask is left out of the hit view. */
+  get _maskOwner(): DisplayObject | null {
+    return this.#maskOwner;
+  }
+  #maskOwner: DisplayObject | null = null;
+
   get alpha(): number {
     return this._alpha;
   }
