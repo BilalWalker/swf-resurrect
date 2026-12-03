@@ -453,7 +453,7 @@ Where a commit body says what it did not verify, the task repeats it. Those item
   - Tests: `test/web/outcomeText.test.ts` (`fitStage`, `stageSize`), `test/web/resultStates.chromium.test.ts` (the frame covers the pane as the Ruffle frame does, in Chromium)
   - _Requirements: 22.8_
 
-- [x] 72. Translate: a String parameter given an XML value holds its text
+- [x] 74. Translate: a String parameter given an XML value holds its text
   - mario_crossover_3 `LevelData` calls `LevelID.getWorldNumber(_loc2_.@ID)`, and `getWorldNumber(param1:String)` calls `param1.indexOf`. AVM2 converts an argument to the declared type of its parameter, so `param1` is the attribute's text. The translated method got the XMLList, and round 11 stopped on "t.indexOf is not a function". The gap was not the `var s:String = x.@a` initialiser named in Task 63.
   - Every method, accessor, constructor and package-level function now starts, for each parameter declared `String`, with `if (isXMLValue(p)) p = String(p);`, beside the existing int and uint coercion. A value that is not XML passes as it is. `isXMLValue` is imported from the Shim when it is used.
   - Only a program that can make an XML value gets the check: some class names `XML`, `XMLList` or `describeType`, or uses an XML literal, `@` or `..` (`programUsesXml`, computed once in `planTranslate`). Other programs, and their imports, are unchanged. Inside such a program every String parameter is checked, because callers are not traced; the check is two `instanceof` tests.
