@@ -190,6 +190,15 @@ Where a commit body says what it did not verify, the task repeats it. Those item
   - Tests: `test/unit/arraySort.test.ts` (new), `test/unit/arraySortOn.test.ts` (unchanged, still passes)
   - _Requirements: 18.11_
 
+- [x] 78. Shim: `flash.geom.Rectangle` has all its members
+  - mario_crossover_3 stopped on `copyPixels(src, rect, r.topLeft)`: `topLeft` was undefined. The Shim's Rectangle had the four edges, `intersection`, `intersects` and `offset` only. The converted game also uses `contains`, `union`, `clone` and `bottomRight`.
+  - `template/shim/Rectangle.ts` adds `topLeft`, `bottomRight` and `size` (a new Point on each read, with setters: `topLeft` moves the corner and keeps the opposite one, `bottomRight` and `size` change the size), `contains`, `containsPoint`, `containsRect`, `union`, `clone`, `equals`, `isEmpty`, `setEmpty`, `setTo`, `copyFrom`, `inflate`, `inflatePoint`, `offsetPoint` and `toString` ("(x=1, y=2, w=3, h=4)").
+  - Edge rules, from the AS3 documentation, not read in Ruffle and not measured: `contains` takes the left and top edges and leaves out the right and bottom ones; a rectangle is empty when its width or height is 0 or less; `union` with an empty rectangle gives a copy of the other; `containsRect` allows the inner rectangle's right and bottom edges on the outer ones. The lines are under "Not yet verified" in `flash-behaviour.md`.
+  - mario_crossover_3 converted with this Shim, Play_Check v4: the picture is no longer blank (11 colours, idle change 3.33; it was 2 colours and 0). It stops next in `LevelGraphicLayerContainer.setBackgrounds`: `Array.from(BackgroundInfo.getBgSetItem(...))` gets null ("object null is not iterable"), a Translate or game-data matter, not a Rectangle one.
+  - Commits: this commit
+  - Tests: `test/unit/rectangleMembers.test.ts` (new), `test/unit/rectangle.test.ts` (unchanged)
+  - _Requirements: 9.8_
+
 ### Block D: Translate fixes
 
 - [x] 21. Translate: casts, type tests and primitive constructors
