@@ -41,6 +41,32 @@ describe('labels', () => {
     expect(tsSyntaxCheck(text)).toEqual([]);
   });
 
+  it('leaves a break to a label that is nowhere around it untranslated, so the file still parses (papasfreezeria)', () => {
+    const { text, kinds } = one(`package {
+ public class K {
+  public var n:int;
+  public function f(a:Boolean):void {
+   if (a) {
+     loop0: while (true) {
+       if (n > 3) break loop0;
+       n++;
+     }
+     n = 9;
+     break loop1;
+   }
+   var g:Function = function():void { while (true) { break loop0; } };
+  }
+ }
+}
+`);
+    expect(kinds).toEqual(['unsupported-construct', 'unsupported-construct']);
+    expect(text).toContain('break loop0;');
+    expect(text).toContain('// AS3: break loop1;');
+    expect(text).toContain('this.n = 9;');
+    expect(text).toContain('// AS3: break loop0;');
+    expect(tsSyntaxCheck(text)).toEqual([]);
+  });
+
   it('still refuses a label in front of another statement', () => {
     const { kinds } = one('package {\n public class K {\n  public function f():void {\n   lbl: trace(1);\n  }\n }\n}\n');
     expect(kinds).toEqual(['unsupported-construct']);

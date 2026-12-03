@@ -283,6 +283,7 @@ These are decisions of the project owner (the user). They are recorded, not open
 2. Code that FFDec could not decompile (`§§push`, `§§pop`, `§§goto`, jump labels) SHALL be a statement gap, not a parse failure of the file.
 3. A local register that is read and never written (an obfuscator guard) SHALL be declared, and a `super()` inside such a guard SHALL be moved out.
 4. `_temp_1.super.x` SHALL be written as `super.x`.
+5. A `break` or `continue` that names a label no statement around it carries (FFDec output for obfuscated code) SHALL be a statement gap, not a parse failure of the file.
 
 ### Requirement 20: Drawing
 

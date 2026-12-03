@@ -191,6 +191,13 @@ Where a commit body says what it did not verify, the task repeats it. Those item
   - Tests: `test/unit/preSuperStatements.test.ts` (new)
   - _Requirements: 18.6_
 
+- [x] 51. Translate: `break` to a label that is nowhere around it is a statement gap
+  - FFDec writes `break loop1;` with no `loop1` label for some obfuscated methods (papasfreezeria `iceGame.data.UserData.addToDailyScore`). The emitted TypeScript failed to parse ("Jump target cannot cross function boundary"). UserData was then left out, and with it the document class that imports it, so the game stayed blank (round 10).
+  - The emitter keeps the labels around each statement; a function starts its own list. A `break` or `continue` to another label is left untranslated, so the class is kept. papasfreezeria now translates 1320 of 1320 classes. It then hangs in a `while (true)` that FFDec built from the obfuscator's control flow (`$final_x20_catch`): not fixed here.
+  - Commits: this commit
+  - Tests: `test/unit/labelsIntConstants.test.ts`
+  - _Requirements: 19.5_
+
 ### Block E: Runtime and Convert, drawing and input
 
 - [x] 27. Runtime and Convert: shapes

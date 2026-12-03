@@ -1040,6 +1040,8 @@ class Emitter {
     const locals = collectFunctionLocals(n.params, n.body.nodes);
     const saved = this.fn;
     const savedMember = this.member;
+    const savedLabels = this.labels;
+    this.labels = [];
     this.fn = { locals, localTypes: collectFunctionLocalTypes(n.params, n.body.nodes), hasValueReturn: this.hasValueReturn(n.body.nodes) };
     const savedDropped = this.dropped;
     const savedDeclared = this.declaredOk;
@@ -1079,6 +1081,7 @@ class Emitter {
       }
     } finally {
       this.fn = saved;
+      this.labels = savedLabels;
       this.dropped = savedDropped;
       this.declaredOk = savedDeclared;
       this.member = savedMember;
@@ -1160,9 +1163,11 @@ class Emitter {
     const savedSpans = this.spans;
     const savedFn = this.fn;
     const savedDepth = this.depth;
+    const savedLabels = this.labels;
     const d = this.depth;
     this.lines = [];
     this.spans = [];
+    this.labels = [];
     try {
       const own = collectFunctionLocals(node.params, node.body.nodes);
       const ownTypes = collectFunctionLocalTypes(node.params, node.body.nodes);
@@ -1191,10 +1196,24 @@ class Emitter {
       this.spans = savedSpans;
       this.fn = savedFn;
       this.depth = savedDepth;
+      this.labels = savedLabels;
     }
   }
 
+  /** Labels of the statements around the one being emitted, innermost last; a function starts its own list. */
+  private labels: string[] = [];
+
   private statement(n: StatementNode, d: number, prefix: string): void {
+    if (n.label === undefined || n.stmt === 'break' || n.stmt === 'continue') return this.statementInner(n, d, prefix);
+    this.labels.push(n.label);
+    try {
+      this.statementInner(n, d, prefix);
+    } finally {
+      this.labels.pop();
+    }
+  }
+
+  private statementInner(n: StatementNode, d: number, prefix: string): void {
     this.depth = d;
     const p = n.label !== undefined && n.stmt !== 'break' && n.stmt !== 'continue' ? `${prefix}${n.label}: ` : prefix;
     const whole = (): void => this.span(n.startLine, n.endLine, 'translated');
@@ -1218,6 +1237,11 @@ class Emitter {
       }
       case 'break':
       case 'continue':
+        // FFDec writes `break loop1` with no `loop1` around it for some obfuscated code; as TypeScript that breaks
+        // the parse of the whole file, so this statement alone is left untranslated.
+        if (n.label !== undefined && !this.labels.includes(n.label)) {
+          return this.unsupported(n, `"${n.stmt} ${n.label}" names no label around it (FFDec could not decompile this code)`, d, prefix);
+        }
         this.push(d, `${p}${n.stmt}${n.label === undefined ? '' : ' ' + n.label};`);
         return whole();
       case 'block': {
