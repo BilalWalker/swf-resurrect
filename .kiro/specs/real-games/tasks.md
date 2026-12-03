@@ -199,6 +199,14 @@ Where a commit body says what it did not verify, the task repeats it. Those item
   - Tests: `test/unit/rectangleMembers.test.ts` (new), `test/unit/rectangle.test.ts` (unchanged)
   - _Requirements: 9.8_
 
+- [x] 79. Translate: a class prints as `[class Name]`
+  - mario_crossover_3 stopped in `LevelGraphicLayerContainer.setBackgrounds`: `Vector.<Background>(BackgroundInfo.getBgSetItem(...)).concat()` got null ("object null is not iterable"). `BackgroundInfo.BG_SET_ARR` was empty. `addBg` files each background class under the skin, theme and set numbers that `StringUtils.readClassData` reads from `Class(c).toString()`: it cuts `STR_TRIM_LENGTH` = 22 characters (`[class BackgroundInfo_`) and parses `bg_016_08_01_00`. A JavaScript class prints its source, so every number was 0, everything went under theme 0, `getBg(0, THEME_MIN = 1, SET_MIN = 1)` found nothing and `addFirstBgSets` added no set. Not a for-each over null and not a data matter: the theme (1) and `THEME_RECT_VEC` were right.
+  - Every translated class now ends with `static { Object.defineProperty(this, "toString", { value: () => "[class Name]", writable: true, configurable: true }); }`, with the unqualified AS3 name written as text (minification safe, as D34). `C.toString()`, `String(C)` and concatenation give the Flash text. A class that declares its own static `toString` keeps it and gets nothing. The string of an instance is unchanged.
+  - The committed `clickgoto` and `tweendemo` translated fixtures gain the line in each class; `test/unit/fieldInitOrder.test.ts` now checks that a class extending nothing has no prototype defaults rather than no `static` block.
+  - Commits: this commit
+  - Tests: `test/unit/classToString.test.ts` (new): the emitted name, `toString`/`String()`/concatenation parsed as `readClassData` does, a declared static `toString` kept, an instance string unchanged
+  - _Requirements: 13 (no criterion names the class string yet)_
+
 ### Block D: Translate fixes
 
 - [x] 21. Translate: casts, type tests and primitive constructors

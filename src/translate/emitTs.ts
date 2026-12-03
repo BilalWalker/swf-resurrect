@@ -763,6 +763,13 @@ class Emitter {
     }
     this.protoDefaults = savedProto;
     this.protoLazy = savedLazy2;
+    if (!members.some((m) => (m.kind === 'method' || m.kind === 'accessor') && m.name === 'toString' && m.modifiers.includes('static'))) {
+      // AS3 prints a class as `[class Name]` (`String(C)`, `C.toString()`, concatenation); a JavaScript class prints its
+      // source. The name is written as text, so minification cannot change it (D34). mario_crossover_3
+      // `StringUtils.readClassData` parses skin, theme and set numbers out of `Class(c).toString()`.
+      this.blankBefore();
+      this.push(d + 1, `static { Object.defineProperty(this, "toString", { value: () => ${JSON.stringify(`[class ${n.name}]`)}, writable: true, configurable: true }); }`);
+    }
     this.push(d, '}');
     this.span(n.body.closeLine, n.body.closeLine, 'structural');
   }

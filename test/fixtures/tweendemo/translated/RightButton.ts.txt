@@ -27,4 +27,6 @@ export class RightButton extends EventWatcher {
   frame2(): void {
     trace("///RightButton Frame 2");
   }
+
+  static { Object.defineProperty(this, "toString", { value: () => "[class RightButton]", writable: true, configurable: true }); }
 }

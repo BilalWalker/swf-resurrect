@@ -90,6 +90,6 @@ describe("constant field initialisers before super() (D42)", () => {
     const plan = planTranslate([{ className: "Base", source: base }, { className: "Kid", source: KID }], scene, tsSyntaxCheck);
     const text = plan.classes.find((c) => c.className === "Base")!.text;
     expect(text).toContain('public seen: string | null = "x";');
-    expect(text).not.toContain("static {");
+    expect(text).not.toContain("Object.defineProperty(this.prototype");
   });
 });

@@ -26,6 +26,10 @@ say which you did. The spec that holds the evidence is named with each item.
   placement takes no number (breadth, Requirement 28).
 - **Printing.** A display object prints as `[object ClassName]` from the registered class name,
   never `constructor.name` (a minified build would print mangled names).
+- **A class prints as `[class Name]`.** `C.toString()`, `String(C)` and `"" + C` give `[class Name]` with the
+  unqualified name. Games parse it: mario_crossover_3 `StringUtils.readClassData` cuts `[class BackgroundInfo_`
+  (22 characters) and reads numbers from the rest. The translator writes the name as text in each class
+  (real-games Task 79). Not read in Ruffle; shown by the game's own constant.
 
 ## Pointer events
 

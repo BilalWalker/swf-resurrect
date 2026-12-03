@@ -32,4 +32,6 @@ export class EventWatcher extends MovieClip {
     this.removeEventListener(Event.REMOVED_FROM_STAGE,this.trace_event);
     this.removeEventListener(Event.RENDER,this.trace_event);
   }
+
+  static { Object.defineProperty(this, "toString", { value: () => "[class EventWatcher]", writable: true, configurable: true }); }
 }

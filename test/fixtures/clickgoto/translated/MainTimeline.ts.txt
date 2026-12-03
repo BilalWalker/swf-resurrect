@@ -80,4 +80,6 @@ export class MainTimeline extends EventWatcher {
     Object.defineProperty(this.prototype, "invocation", { value: 0, writable: true, configurable: true });
     Object.defineProperty(this.prototype, "destroy_me", { value: false, writable: true, configurable: true });
   }
+
+  static { Object.defineProperty(this, "toString", { value: () => "[class MainTimeline]", writable: true, configurable: true }); }
 }
