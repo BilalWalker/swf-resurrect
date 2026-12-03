@@ -28,7 +28,8 @@ describe("private members are per class (colliding names along an extends chain)
     const { texts } = translateAndRun(sources);
     expect(texts.get("C0")).toContain("private lv: number = 10;");
     expect(texts.get("C0")).toContain("private pm(): number");
-    expect(texts.get("C1")).toContain("private lv$C1: number = 20;");
+    expect(texts.get("C1")).toContain("private declare lv$C1: number;");
+    expect(texts.get("C1")).toContain('Object.defineProperty(this.prototype, "lv$C1", { value: 20, writable: true, configurable: true });');
     expect(texts.get("C1")).toContain("private pm$C1(): number");
     expect(texts.get("C1")).toContain("return this.pm$C1();");
     expect(texts.get("C2")).toContain("this.lv$C2 + this.w$C2");

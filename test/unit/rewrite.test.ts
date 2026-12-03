@@ -194,7 +194,7 @@ describe('rewrite: clickgoto fixtures', () => {
       "import { DisplayObject, DisplayObjectContainer, Event, Shape, trace } from '../shim';\nimport { EventWatcher } from './EventWatcher';\nimport { LeftButton } from './LeftButton';\nimport { RightButton } from './RightButton';\n",
     );
     expect(out.text).toContain('public declare l_button: LeftButton | null;');
-    expect(out.text).toContain('invocation: any = 0;');
+    expect(out.text).toContain('declare invocation: any;');
     expect(out.text).toContain('from instanceof DisplayObjectContainer');
     expect(out.text).toContain('inspect(from: DisplayObject | null): void {');
   });

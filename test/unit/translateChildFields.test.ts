@@ -50,10 +50,11 @@ describe("fields named like a timeline child (Requirement 24.10, D38)", () => {
     expect(r.value).toBe("bound");
   });
 
-  it("control: without the map entry the initialiser stays and overwrites the child", () => {
+  it("control: without the map entry the constant initialiser is a prototype default and the child still wins", () => {
     const r = run("public var joystick:Object = null;", false);
-    expect(r.text).toContain("joystick: any = null;");
-    expect(r.value).toBeNull();
+    expect(r.text).toContain("public declare joystick: any;");
+    expect(r.text).toContain('Object.defineProperty(this.prototype, "joystick", { value: null, writable: true, configurable: true });');
+    expect(r.value).toBe("bound");
   });
 
   it("keeps a non-null initialiser and reports child-field-initialiser", () => {
@@ -65,7 +66,8 @@ describe("fields named like a timeline child (Requirement 24.10, D38)", () => {
 
   it("leaves a field with another name and a static field of the same name alone", () => {
     const r = run("public var other:int = 3;\n    public static var joystick:int = 1;", true);
-    expect(r.text).toContain("other: number = 3;");
+    expect(r.text).toContain("public declare other: number;");
+    expect(r.text).toContain('Object.defineProperty(this.prototype, "other", { value: 3, writable: true, configurable: true });');
     expect(r.text).toContain("static joystick: number = 1;");
     expect(r.diagnostics).toEqual([]);
   });

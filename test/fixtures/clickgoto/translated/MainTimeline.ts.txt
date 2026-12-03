@@ -6,8 +6,8 @@ import { RightButton } from './RightButton';
 export class MainTimeline extends EventWatcher {
   public declare l_button: LeftButton | null;
   public declare r_button: RightButton | null;
-  invocation: any = 0;
-  destroy_me: any = false;
+  declare invocation: any;
+  declare destroy_me: any;
 
   public constructor() {
     super();
@@ -74,5 +74,10 @@ export class MainTimeline extends EventWatcher {
 
   frame3(): void {
     trace("//MainTimeline frame 3");
+  }
+
+  static {
+    Object.defineProperty(this.prototype, "invocation", { value: 0, writable: true, configurable: true });
+    Object.defineProperty(this.prototype, "destroy_me", { value: false, writable: true, configurable: true });
   }
 }

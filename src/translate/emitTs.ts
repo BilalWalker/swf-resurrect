@@ -293,6 +293,8 @@ class Emitter {
   private readonly movedSupers = new Set<Node>();
   /** Lazy static initialisers of the class being emitted: `Cls.__s_name = <init>;`, in declaration order. */
   private lazyStatics: string[] = [];
+  /** Instance fields of the class being emitted whose constant value lives on the prototype: [emitted name, value]. */
+  private protoDefaults: Array<[string, string]> = [];
   /** Nested `super(...)` statements of a class without a base (no TypeScript there); emitted as `;`. */
   private readonly droppedSupers = new Set<Node>();
 
@@ -661,6 +663,8 @@ class Emitter {
     const savedHoisted = this.hoisted;
     const savedLazy = this.lazyStatics;
     this.lazyStatics = [];
+    const savedProto = this.protoDefaults;
+    this.protoDefaults = [];
     this.hoisted = new Set((plan ?? []).flatMap((it) => (it.kind === 'super' ? it.hoists.map((h) => h.decl.name) : [])));
     const first = this.hooks.firstInstanceMember?.(n) ?? null;
     if (first !== null) this.push(d + 1, first);
@@ -685,6 +689,18 @@ class Emitter {
       this.push(d + 1, '}');
     }
     this.lazyStatics = savedLazy;
+    if (this.protoDefaults.length > 0) {
+      // AS3 sets every field initialiser before the constructor runs, so a base constructor that calls an override
+      // already sees them. A derived TypeScript field is defined only after super() returns, too late, and would also
+      // overwrite what the base constructor wrote. A constant value is therefore put on the prototype instead.
+      this.blankBefore();
+      this.push(d + 1, 'static {');
+      for (const [name, value] of this.protoDefaults) {
+        this.push(d + 2, `Object.defineProperty(this.prototype, ${JSON.stringify(name)}, { value: ${value}, writable: true, configurable: true });`);
+      }
+      this.push(d + 1, '}');
+    }
+    this.protoDefaults = savedProto;
     this.push(d, '}');
     this.span(n.body.closeLine, n.body.closeLine, 'structural');
   }
@@ -815,6 +831,16 @@ class Emitter {
         this.push(d, `${mods}${this.declaratorText(dc, 'field', null, true, this.emitName(isStatic, dc.name))};`);
         continue;
       }
+      const constant = dc.init !== null ? (this.isScalarLiteralInit(dc.init) ? dc.init : null) : dflt;
+      if (constant !== null && this.usesProtoDefaults(isStatic) && !(childNames !== null && childNames.has(dc.name))) {
+        const name = this.emitName(isStatic, dc.name);
+        const value = typeof constant === 'string' ? constant : coerceToDeclared(dc.typeText, this.expr(constant), null);
+        const readonly = mods.indexOf('readonly ') >= 0;
+        const access = readonly ? mods.replace('readonly ', '') : mods;
+        this.push(d, `${access}declare ${readonly ? 'readonly ' : ''}${this.declaratorText(dc, 'field', null, true, name)};`);
+        this.protoDefaults.push([name, value]);
+        continue;
+      }
       let text = this.declaratorText(dc, 'field', dflt, false, this.emitName(isStatic, dc.name));
       if (declare) text = 'declare ' + text;
       this.push(d, `${mods}${text};`);
@@ -864,6 +890,22 @@ class Emitter {
       }
       this.lazyStatics.push(`${cls}.__s_${dc.name} = ${init};`);
     }
+  }
+
+  /** A literal initialiser that is not an array: one value every instance can share. */
+  private isScalarLiteralInit(r: TokRange): boolean {
+    if (!this.isLiteralInit(r)) return false;
+    for (let i = r.from; i < r.to; i++) if (this.tokens[i].kind === 'punct' && this.tokens[i].text === '[') return false;
+    return true;
+  }
+
+  /**
+   * True for an instance field of a class that extends another (not the Proxy Shim, whose fixed names are own
+   * fields): only there does a TypeScript field initialiser run after the base constructor (design 21.1).
+   */
+  private usesProtoDefaults(isStatic: boolean): boolean {
+    const cls = this.curClass;
+    return !isStatic && cls !== null && cls.extendsName !== null && cls.extendsName !== PROXY_SHIM_NAME;
   }
 
   /** True when the range is the single token `null` or `undefined`. */
