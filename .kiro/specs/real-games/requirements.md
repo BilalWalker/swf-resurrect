@@ -33,6 +33,7 @@ These are decisions of the project owner (the user). They are recorded, not open
 10. Networking stays out of scope (user decision of 2026-12-03, owner's words: "keep the network out of the scope"). `flash.net.Socket` stays a gap with no stub (Requirement 24.5).
 11. `describeType` moves from gap to partial (user decision of 2026-12-03). Asked "Build describeType constant names for Mario Crossover 3's enums?", the owner said: "Yes, build it". The `constant` entries are built; the other parts stay a named gap (Requirement 18.8).
 12. `describeType` of a class also lists its public static accessors (user decision of 2026-12-03). Asked "Add public static accessor names to describeType for Mario Crossover 3?", the owner said: "Yes, add them". mario_crossover_3 reads `describeType(GameSettingsValues)..accessor` and `describeType(Cheats)..accessor` and uses each `@name`. Instance accessors and the inherited `prototype` accessor stay a named gap (Requirement 18.8).
+13. Embedded binary data and directly placed bitmaps are built (user decision of 2026-12-03). Asked "Build embedded binary data and directly placed bitmaps?", the owner said: "Yes, build both". mario_crossover_3 reads its levels from three `ByteArrayAsset` classes and draws its font from a sprite that places a bitmap character directly (Requirements 9.6 and 9.7).
 
 ## Glossary
 
@@ -168,6 +169,8 @@ These are decisions of the project owner (the user). They are recorded, not open
 3. `BitmapData` and `Bitmap` SHALL be real (owner decision 3). `BitmapData.draw` of a display object SHALL render it through the backend. A Bitmap or BitmapData subclass linked to a bitmap character SHALL take its image.
 4. `Graphics.beginBitmapFill` SHALL fill with the average colour of the bitmap (Named_Limit `bitmap-fill-solid`).
 5. `ApplicationDomain` SHALL read the class registry. `Capabilities` SHALL answer with player values chosen by us and named as chosen.
+6. A ByteArray subclass (such as `mx.core.ByteArrayAsset`) linked by the SymbolClass tag to a `DefineBinaryData` character SHALL hold that character's bytes when it is constructed, with `position` 0 (owner decision 13). Only a `DefineBinaryData` character that a class is linked to SHALL be carried, and only for a class that is emitted. The bytes SHALL NOT be carried for data of a class the owner cut (a data package of its row in the cut table, Requirement 24.4: the music of GameMusicEmu). For a wrapper SWF, the converted SWF is the one the unwrap rule picks (Block A), and only its tags count. A file that cannot be loaded SHALL record the Named_Limit `embedded-binary-not-loaded:<path>` and leave the ByteArray empty.
+7. A `DefineBits*` character that a placement refers to SHALL be kept as a bitmap symbol of Scene_JSON, not dropped (owner decision 13). The placement keeps its depth, matrix, colour transform, name and the other placement fields. The Player SHALL build a `flash.display.Bitmap` for it whose `bitmapData` holds the image, with its top-left corner at the placement's origin. A placed character with no exported image SHALL be dropped as before and SHALL record a Named_Limit (breadth Requirement 9.6). This rule replaces breadth Requirement 9.6 for placed characters; the real-games spec owns it.
 
 ### Requirement 10: flash.utils.Proxy
 

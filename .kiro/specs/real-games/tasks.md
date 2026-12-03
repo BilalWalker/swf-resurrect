@@ -287,7 +287,7 @@ Where a commit body says what it did not verify, the task repeats it. Those item
   - Tests: `test/unit/describeTypeConstants.test.ts` (a CharacterInfo-shaped class with `..constant`)
   - _Requirements: 18.8_
 
-- [x] 59. Translate and Emit: `describeType(cls)` lists the public static accessors
+- [x] 63. Translate and Emit: `describeType(cls)` lists the public static accessors
   - Owner decision 12 ("Yes, add them"). mario_crossover_3 `GameSettingsValues.initiate` threw "cannot initiate" because `describeType(GameSettingsValues)..accessor` was empty. `Cheats.setUpCheats` read the same empty list and registered no cheat.
   - Design D39. The Translator records each public static accessor after the constants: its name, `access` (`readonly`, `writeonly` or `readwrite`, from which of get and set exist), and its type (the getter's return type, else the setter's parameter type). A get/set pair is one entry. Emit writes an `<accessor name access type declaredBy/>` child for each one into the `<type>` of a class; `declaredBy` is the class's own `pkg::Name`. Instance accessors and the inherited `prototype` accessor stay out, under the Named_Limit `describeType-constants-only`, whose text now says so.
   - `x.@a` stored with `=` into a String slot is now also written `String(...)` when the receiver has index steps (`list[i].@name`). `GameSettingsValues` does `_loc4_ = _loc1_[_loc3_].@name` and then calls `_loc4_.indexOf`. Note: `var s:String = x.@a` (an initialiser, not `=`) is still not converted.

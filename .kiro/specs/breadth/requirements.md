@@ -288,7 +288,7 @@ Facts checked in the repository when this spec was written:
 3. IF a particular Bitmap_Fill is not drawn, THEN THE Pipeline SHALL record a Known_Visual_Limit of kind `bitmap-fill` that names the shape id.
 4. WHEN a Bitmap_Fill uses a smoothed or a non-smoothed image as FFDec marks with the `image-rendering` style, THE Pipeline SHALL either draw that mode or record a Known_Visual_Limit of kind `bitmap-smoothing` that names the shape id.
 5. WHEN the Verify_Stage runs on the approved `avm2/click_block`, THE Pipeline SHALL record no `bitmap-fill` Known_Visual_Limit for its two Bitmap_Fills, and THE Overall_Match SHALL be reported and recorded as the Score_Floor of the sample.
-6. THE Pipeline SHALL record a Named_Limit for any `DefineBits*` character that no shape fill uses and that a placement refers to.
+6. THE Pipeline SHALL record a Named_Limit for any `DefineBits*` character that no shape fill uses, that a placement refers to and that FFDec exported no image for. A placed `DefineBits*` character with an exported image is kept as a bitmap symbol (real-games Requirement 9.7, owner decision 13 of the real-games spec, which owns that rule).
 
 ### Requirement 10: Static text
 
