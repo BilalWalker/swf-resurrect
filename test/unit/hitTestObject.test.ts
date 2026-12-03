@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Shape, Sprite } from '../../template/shim';
+import { takeNamedLimits } from '../../template/shim/errorSink';
 
 /** A shape whose content box is (0, 0, w, h) in its own space. */
 function box(w: number, h: number, x = 0, y = 0): Shape {
@@ -59,6 +60,34 @@ describe('DisplayObject.hitTestObject', () => {
     expect(a.hitTestObject(new Sprite())).toBe(false);
     expect(new Sprite().hitTestObject(a)).toBe(false);
     expect(() => a.hitTestObject(null as never)).toThrow(/#2007/);
+  });
+});
+
+describe('DisplayObject.hitTestPoint', () => {
+  it('tests a stage point against the box, through the parent chain', () => {
+    const holder = new Sprite();
+    holder.x = 100;
+    holder.y = 50;
+    const a = box(10, 20, 5, 5);
+    holder.addChild(a);
+    expect(a.hitTestPoint(105, 55)).toBe(true);
+    expect(a.hitTestPoint(114.9, 74.9)).toBe(true);
+    expect(a.hitTestPoint(115, 60)).toBe(false);
+    expect(a.hitTestPoint(104.9, 60)).toBe(false);
+    expect(a.hitTestPoint(5, 5)).toBe(false);
+    expect(holder.hitTestPoint(110, 60)).toBe(true);
+    holder.scaleX = 2;
+    expect(a.hitTestPoint(125, 60)).toBe(true);
+    expect(new Sprite().hitTestPoint(0, 0)).toBe(false);
+  });
+
+  it('tests the box with shapeFlag true too, and names that limit', () => {
+    const a = box(10, 10);
+    takeNamedLimits();
+    expect(a.hitTestPoint(5, 5)).toBe(true);
+    expect(takeNamedLimits().map((l) => l.id)).not.toContain('hitTestPoint-shapeFlag-box');
+    expect(a.hitTestPoint(5, 5, true)).toBe(true);
+    expect(takeNamedLimits().map((l) => l.id)).toContain('hitTestPoint-shapeFlag-box');
   });
 });
 

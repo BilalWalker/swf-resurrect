@@ -162,6 +162,14 @@ Where a commit body says what it did not verify, the task repeats it. Those item
   - Tests: `test/unit/hitTestObject.test.ts` (new)
   - _Requirements: 12.9_
 
+- [x] 61. Shim: `DisplayObject.hitTestPoint`
+  - Found while checking task 60 on bloonstd4: with `hitTestObject` there, the game runs (Play_Check v4: idle change 50.83, input change 52.61) and records 620 errors, the first "hitTestPoint is not a function" in a click listener. `hitTestPoint(x, y, shapeFlag = false)` tests the stage point against the box of task 60 (left and top edges inside, right and bottom outside).
+  - `shapeFlag` true is not a shape test: the box is tested and Named_Limit `hitTestPoint-shapeFlag-box` is recorded. bloonstd4 calls it with two arguments only.
+  - bloonstd4 rebuilt with this Shim, Play_Check v4: 0 errors, idle change 50.86, input change 52.61, 2140 colours.
+  - Commits: this commit
+  - Tests: `test/unit/hitTestObject.test.ts`
+  - _Requirements: 12.10_
+
 ### Block D: Translate fixes
 
 - [x] 21. Translate: casts, type tests and primitive constructors

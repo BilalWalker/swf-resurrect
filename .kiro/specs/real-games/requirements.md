@@ -206,6 +206,7 @@ These are decisions of the project owner (the user). They are recorded, not open
 7. `Graphics` SHALL have `drawRect`, `drawRoundRect`, `drawEllipse`, `curveTo` and `cubicCurveTo`. `drawRoundRect` has square corners (Named_Limit `drawRoundRect-corners`).
 8. `EventDispatcher` SHALL have `willTrigger(type)`: true when the object or one of its ancestors on the display list has a listener for the type.
 9. `DisplayObject` SHALL have `hitTestObject(obj)`: true when the bounding boxes of the two objects overlap in stage coordinates. An object without content hits nothing. `DisplayObject.cacheAsBitmap` SHALL be stored and read back and SHALL NOT change drawing.
+10. `DisplayObject` SHALL have `hitTestPoint(x, y, shapeFlag)`: true when the stage point is inside the object's bounding box. With `shapeFlag` true the box SHALL still be tested and the Named_Limit `hitTestPoint-shapeFlag-box` SHALL be recorded.
 
 ### Requirement 13: Class names for reflection
 

@@ -303,6 +303,19 @@ export class DisplayObject extends EventDispatcher {
     if (a === null || b === null) return false;
     return a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
   }
+  /**
+   * True when the point, in stage coordinates, is inside the bounding box of the object (the box of hitTestObject).
+   * With `shapeFlag` true Flash tests the drawn shape; here the box is still what is tested, and the Named_Limit
+   * `hitTestPoint-shapeFlag-box` records it.
+   */
+  hitTestPoint(x: number, y: number, shapeFlag = false): boolean {
+    if (shapeFlag) namedLimit('hitTestPoint-shapeFlag-box', 'hitTestPoint with shapeFlag true tests the bounding box, not the drawn shape');
+    const box = this._stageBox();
+    if (box === null) return false;
+    const px = Number(x);
+    const py = Number(y);
+    return px >= box[0] && px < box[2] && py >= box[1] && py < box[3];
+  }
   /** Internal: the content box in stage coordinates as [left, top, right, bottom]; null without content. */
   _stageBox(): [number, number, number, number] | null {
     const own = contentBounds(this, null);
