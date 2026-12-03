@@ -338,6 +338,9 @@ export class Player {
       this.avm1Hooks?.textEdited?.(f);
       this.syncAll();
     };
+    // stage.focus = field from a script: an input field takes the typing, anything else takes it away. The caret is
+    // drawn at the next synchronisation of the display list.
+    this.stage._onFocus = (v) => t.focus(isInputField(v) ? v : null);
     return t;
   })();
   private avm1Hooks: Avm1PlayerHooks | null = null;

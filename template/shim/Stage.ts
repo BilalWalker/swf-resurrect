@@ -35,7 +35,10 @@ export class Stage extends EventDispatcher {
   }
   set focus(v: InteractiveObject | Stage | null) {
     this._focus = v;
+    this._onFocus?.(v);
   }
+  /** Set by the Player: told each time a script sets `focus`, so an input field given the focus takes the typing. */
+  _onFocus: ((v: InteractiveObject | Stage | null) => void) | null = null;
   /** `stage.loaderInfo`: the one of the movie, as for every display object (movieInfo.ts). */
   get loaderInfo(): MovieLoaderInfo {
     return movieLoaderInfo;
