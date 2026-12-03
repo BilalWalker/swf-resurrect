@@ -82,6 +82,9 @@ const OPERAND_STOPS: ReadonlySet<string> = new Set([
   '&&', '||', '?', ':', ',', '=', '+=', '-=', '*=', '/=', '%=', '&=', '|=', '^=', '<<=', '>>=', '>>>=', '&&=', '||=',
   '==', '!=', '===', '!==', '&', '|', '^', '<', '>', '<=', '>=', ';',
 ]);
+/** Namespaces that name the default one in `x.public::name` (translate D11). */
+const ACCESS_NAMESPACES: ReadonlySet<string> = new Set(['public', 'internal', 'protected', 'private']);
+
 /** XML and XMLList public method names (translate D11): a child of such a name is read through `$child`. */
 const XML_METHOD_NAMES: ReadonlySet<string> = new Set([
   'addNamespace', 'appendChild', 'attribute', 'attributes', 'child', 'childIndex', 'children', 'comments', 'contains',
@@ -758,6 +761,16 @@ class ExprRewriter {
     if (this.inE4xFilter) {
       const item = this.e4xFilterName(i);
       if (item !== null) return item;
+    }
+    // `x.public::name` (also internal, protected, private): the namespace is the default one, so this is `x.name`.
+    // Other namespaces (`x.ns::name`) stay refused by the scanner (a named gap of D11).
+    if (ACCESS_NAMESPACES.has(t.text) && this.isP(i - 1, '.') && this.isP(i + 1, '::') && this.toks[i + 2]?.kind === 'id') {
+      const name = this.toks[i + 2].text;
+      const m = this.member;
+      if (m !== null && !m.isStatic && this.isId(i - 2, 'this') && !(i >= 3 && this.isP(i - 3, '.'))) {
+        return { text: emittedMemberName(this.opts.tables, selfKey(this.opts.self, m.className), name), next: i + 3 };
+      }
+      return { text: name, next: i + 3 };
     }
     if (i > 0 && (this.isP(i - 1, '.') || this.isP(i - 1, '::'))) {
       // `this.name` where name is a renamed private of the class (per-class AS3 privates, see memberTables).

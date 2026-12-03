@@ -9,6 +9,9 @@
 
 import type { Token } from './tokenizer';
 
+/** Namespaces that name the default one in `x.public::name` (translate D11). */
+const ACCESS_NAMESPACES: ReadonlySet<string> = new Set(['public', 'internal', 'protected', 'private']);
+
 /** Half-open range `[from, to)` of indices into the full token array. */
 /** `addr` and hexadecimal digits: the name FFDec gives a jump target. */
 function isJumpLabel(name: string): boolean {
@@ -484,7 +487,10 @@ class Scanner {
         if (t.text === '@' && !this.isP(this.tk(q - 1), '.') && !this.isP(this.tk(q - 1), '..') && !parens.includes(true)) {
           return 'E4X or namespace syntax';
         }
-        if (t.text === '::') return 'E4X or namespace syntax';
+        // `x.public::name` (and internal, protected, private) is translated as `x.name` (D11); other namespaces are not.
+        if (t.text === '::' && !(this.isP(this.tk(q - 2), '.') && ACCESS_NAMESPACES.has(this.tk(q - 1)?.text ?? ''))) {
+          return 'E4X or namespace syntax';
+        }
       } else if (t.kind === 'id') {
         // describeType gives XML that describes a class; the Shim has no such reflection (translate D11, a named gap).
         if (t.text === 'describeType' && this.isP(this.tk(q + 1), '(')) return 'describeType (reflection as XML) is not supported';
