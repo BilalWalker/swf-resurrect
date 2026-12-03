@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { ManualClock } from '../../template/runtime/clock';
 import { StageScaleMode } from '../../template/shim';
 import { takeNamedLimits } from '../../template/shim/internal';
+import { Point } from '../../template/shim/Point';
 import { Sprite } from '../../template/shim/Sprite';
 import { playerOn } from '../support/playerOn';
 
@@ -17,6 +18,15 @@ describe('Stage members', () => {
   it('stage of the Stage is the Stage itself', () => {
     const { stage } = playerOn(new ManualClock());
     expect(stage.stage).toBe(stage);
+  });
+  it('localToGlobal and globalToLocal give a new Point with the same coordinates', () => {
+    const { stage } = playerOn(new ManualClock());
+    const p = new Point(12.5, -3);
+    const g = stage.localToGlobal(p);
+    const l = stage.globalToLocal(p);
+    expect([g.x, g.y, l.x, l.y]).toEqual([12.5, -3, 12.5, -3]);
+    expect(g).not.toBe(p);
+    expect(l).not.toBe(p);
   });
   it('focus accepts an InteractiveObject, null or the Stage itself', () => {
     const { stage } = playerOn(new ManualClock());

@@ -6,6 +6,7 @@ import { EventDispatcher } from './events';
 import { classNameOf, registerClassName } from './classNames';
 import { namedLimit } from './errorSink';
 import { movieLoaderInfo, type MovieLoaderInfo } from './movieInfo';
+import { Point } from './Point';
 import { getPointerPosition } from './pointerState';
 import type { SimpleButton } from './SimpleButton';
 import type { DisplayObjectContainer } from './Sprite';
@@ -70,6 +71,14 @@ export class Stage extends EventDispatcher {
   /** The stage itself, as DisplayObject.stage of the Stage is in Flash. */
   get stage(): Stage {
     return this;
+  }
+  /** The Stage is the global coordinate space: a new Point with the same x and y. */
+  localToGlobal(point: Point): Point {
+    return new Point(Number(point.x), Number(point.y));
+  }
+  /** The Stage is the global coordinate space: a new Point with the same x and y. */
+  globalToLocal(point: Point): Point {
+    return new Point(Number(point.x), Number(point.y));
   }
   /** Pointer x in stage coordinates: the last position the Player received. */
   get mouseX(): number {
