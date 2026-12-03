@@ -9,6 +9,7 @@ import {
   exitFrame,
   frameConstructed,
   registerClassName,
+  renderPass,
   reportCaughtError,
   setCaughtErrorSink,
   setContextForConstructor,
@@ -941,6 +942,8 @@ export class Player {
 
   /** Reconciles node lists for the whole tree, then pushes script-changed properties. */
   private syncAll(): void {
+    // stage.invalidate(): the render listeners run first, so what they change is in this draw.
+    renderPass();
     const walk = (o: DisplayObject | Stage): void => {
       const kids = (o as Partial<DisplayObjectContainer>)._children;
       if (kids === undefined) return;

@@ -1,5 +1,5 @@
 // Internal API used by the runtime. Not re-exported from index.ts; translated code never sees it.
-import { broadcast } from '../runtime/broadcast';
+import { broadcast, clearRenderRequest, renderIsRequested } from '../runtime/broadcast';
 import type { DisplayListEntry, SpriteSymbol } from '../runtime/scene';
 import type { DisplayObject } from './DisplayObject';
 import { Event } from './events';
@@ -296,6 +296,20 @@ export function isAttachedTo(o: DisplayObject, root: DisplayObject): boolean {
  */
 export function exitFrame(_root?: Sprite): void {
   broadcast(Event.EXIT_FRAME, () => new Event(Event.EXIT_FRAME));
+}
+
+/**
+ * RENDER pass: when `stage.invalidate()` was called since the last one, one `render` event per registered listener,
+ * before the display list is drawn. A call to `invalidate()` from a `render` listener is dropped, as in Flash. The
+ * Player calls this before it synchronises the display list.
+ */
+export function renderPass(): void {
+  if (!renderIsRequested()) return;
+  try {
+    broadcast(Event.RENDER, () => new Event(Event.RENDER));
+  } finally {
+    clearRenderRequest();
+  }
 }
 
 /** FRAME_CONSTRUCTED pass (Goto_Extra_Cycle, design G7): one `frameConstructed` per registered listener. */

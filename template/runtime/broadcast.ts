@@ -1,7 +1,7 @@
 import type { Event, EventDispatcher } from '../shim/events';
 
 /**
- * Broadcast_Events: `enterFrame`, `frameConstructed` and `exitFrame` go to every display object and to the Stage_Object
+ * Broadcast_Events: `enterFrame`, `frameConstructed`, `exitFrame` and `render` (after `stage.invalidate()`) go to every display object and to the Stage_Object
  * that has a listener, in the order in which the objects first registered one for that type, whether or not the object
  * is on the display list. Read in the Ruffle_Source (`core/src/avm2.rs` `register_broadcast_listener` and
  * `broadcast_event`; as3-coverage Requirement 7.9, design finding F4).
@@ -9,13 +9,32 @@ import type { Event, EventDispatcher } from '../shim/events';
  * The lists are module state, like the pointer position: one movie per page. The Player resets them when it is built.
  * This file imports types only, so `shim/events.ts` can register without a module cycle.
  */
-export const BROADCAST_TYPES: readonly string[] = ['enterFrame', 'frameConstructed', 'exitFrame'];
+export const BROADCAST_TYPES: readonly string[] = ['enterFrame', 'frameConstructed', 'exitFrame', 'render'];
+
+/** True after `stage.invalidate()` until the Player has sent the `render` events for it. */
+let renderRequested = false;
+
+/** Called by `Stage.invalidate()`: the next draw is preceded by one `render` event per registered listener. */
+export function requestRender(): void {
+  renderRequested = true;
+}
+
+/** True when a `render` pass is owed. */
+export function renderIsRequested(): boolean {
+  return renderRequested;
+}
+
+/** Ends the request. The Player calls it after the `render` pass, so an `invalidate()` inside a listener is dropped. */
+export function clearRenderRequest(): void {
+  renderRequested = false;
+}
 
 const lists = new Map<string, EventDispatcher[]>();
 
 /** Empties the lists. Called by the Player constructor. */
 export function resetBroadcast(): void {
   lists.clear();
+  renderRequested = false;
 }
 
 /** Only display objects (they have `_onStage`) and the Stage_Object take part (Ruffle `on_type`). */

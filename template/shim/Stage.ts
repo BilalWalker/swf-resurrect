@@ -6,6 +6,7 @@ import { EventDispatcher } from './events';
 import { classNameOf, registerClassName } from './classNames';
 import { namedLimit } from './errorSink';
 import { movieLoaderInfo, type MovieLoaderInfo } from './movieInfo';
+import { requestRender } from '../runtime/broadcast';
 import { Point } from './Point';
 import { getPointerPosition } from './pointerState';
 import type { SimpleButton } from './SimpleButton';
@@ -71,6 +72,13 @@ export class Stage extends EventDispatcher {
   /** The stage itself, as DisplayObject.stage of the Stage is in Flash. */
   get stage(): Stage {
     return this;
+  }
+  /**
+   * Asks for a `render` event: before the display list is next drawn, each object with a `render` listener gets one
+   * (on the display list or not, as the other broadcast events here). Several calls before a draw give one pass.
+   */
+  invalidate(): void {
+    requestRender();
   }
   /** The Stage is the global coordinate space: a new Point with the same x and y. */
   localToGlobal(point: Point): Point {
