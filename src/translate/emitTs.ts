@@ -692,6 +692,7 @@ class Emitter {
       if (m === ctor && plan !== null) this.node2(m, d + 1, n, plan);
       else if (m.kind === 'statement') this.classStatement(m, d + 1, n);
       else this.node(m, d + 1, n, '');
+      if (m.kind === 'accessor') this.inheritedAccessorHalf(m, members, d + 1);
     }
     this.hoisted = savedHoisted;
 
@@ -1128,6 +1129,29 @@ class Emitter {
       this.declaredOk = savedDeclared;
       this.member = savedMember;
     }
+  }
+
+  /**
+   * An `override` getter without a setter in its class (or a setter without a getter): AS3 keeps the inherited other
+   * half, but a JavaScript accessor with one half hides the parent's other half (`o.width = 5` then throws "has only a
+   * getter"; mario_crossover_3 `CustomMovieClip`). The missing half is written to delegate to `super`. When the parent
+   * has no such half either, the delegation fails as the access did before.
+   */
+  private inheritedAccessorHalf(n: AccessorNode, members: readonly Node[], d: number): void {
+    if (n.modifiers.indexOf('override') < 0 || n.modifiers.indexOf('static') >= 0) return;
+    const other = n.accessor === 'get' ? 'set' : 'get';
+    if (members.some((m) => m.kind === 'accessor' && m.name === n.name && m.accessor === other && m.modifiers.indexOf('static') < 0)) return;
+    const name = this.emitName(false, n.name);
+    const mods = this.modifiers(n.modifiers, false);
+    this.blankBefore();
+    if (other === 'set') {
+      this.push(d, `${mods}set ${name}(value: any) {`);
+      this.push(d + 1, `super.${name} = value;`);
+    } else {
+      this.push(d, `${mods}get ${name}(): any {`);
+      this.push(d + 1, `return super.${name};`);
+    }
+    this.push(d, '}');
   }
 
   /**

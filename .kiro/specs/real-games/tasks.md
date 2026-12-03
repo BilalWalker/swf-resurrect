@@ -462,6 +462,13 @@ Where a commit body says what it did not verify, the task repeats it. Those item
   - Tests: `test/unit/stringParamXml.test.ts` (new); `test/support/evalTranslated.ts` gives a stand-in Shim the Shim's `isXMLValue`
   - _Requirements: 18.4_
 
+- [x] 73. Translate: an override of one half of an accessor keeps the inherited other half
+  - mario_crossover_3 `CustomMovieClip` declares `override public function get width()` and `get height()` with no setters. AS3 keeps the inherited setters; a JavaScript accessor with only a getter hides the parent's setter, so `new MessageBoxBackground(...).width = this.bg.width` (`NotConnectedMessageBox.createGraphics`) threw "Cannot set property width of [object Object] which has only a getter".
+  - For an `override` instance getter with no setter in its class, the translator writes `override set name(value: any) { super.name = value; }` after it; for an `override` setter with no getter, `override get name(): any { return super.name; }`. An accessor without `override` gets nothing. When the parent has no such half either, the delegation fails as the access did before.
+  - Commits: this commit
+  - Tests: `test/unit/accessorHalf.test.ts` (new)
+  - _Requirements: 18.4_
+
 ### Block G: the test rounds (harness in `../swf-test-games`, no commits here)
 
 - [x] 38. Harness: batches, conversion, build and Verdicts
