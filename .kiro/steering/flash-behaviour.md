@@ -518,3 +518,4 @@ measurement, or says the value is ours. Read in Ruffle or measure before relying
 - Translation: a static initialiser runs when the class is first used (8a0ab80).
 - Translation: local function declarations are hoisted (9f25ee9); in static code a function expression's `this` is the receiver of the call (82c6189).
 - Translation: every `[Embed]` asset class is compiled into the movie whether or not code names it (f30339d).
+- Translation: `for each (v in o)` and `for (k in o)` over null or undefined walk nothing and throw nothing; the emitted `for…of` walks `o ?? []` (bloonstd4 reads a null Array this way in enterFrame; real-games Task 49). Read the hasnext2 opcode in Ruffle to confirm.

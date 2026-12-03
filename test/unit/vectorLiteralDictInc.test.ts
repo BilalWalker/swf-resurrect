@@ -80,8 +80,8 @@ describe('loops over a Dictionary', () => {
 }
 `;
     const ts = translate([{ className: 'K', source: src }], 'K').get('K') ?? '';
-    expect(ts).toContain('for (k of loc.keys()) {');
-    expect(ts).toContain('for (const v of this.d.values()) {');
+    expect(ts).toContain('for (k of (loc?.keys() ?? [])) {');
+    expect(ts).toContain('for (const v of (this.d?.values() ?? [])) {');
     expect(ts).toContain('for (var key in o) {');
   });
 });

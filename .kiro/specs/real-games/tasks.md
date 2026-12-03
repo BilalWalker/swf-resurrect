@@ -178,6 +178,12 @@ Where a commit body says what it did not verify, the task repeats it. Those item
   - Tests: `test/unit/ffdecNames.test.ts`, `test/unit/obfuscatorGuards.test.ts`, `test/unit/tempSuperAssign.test.ts`
   - _Requirements: 19.1, 19.2, 19.3, 19.4_
 
+- [x] 49. Translate: `for each` over null walks nothing
+  - AS3 ends a `for each` or `for in` over null or undefined without an error; the emitted `for…of` threw ("this.towerlist is not iterable" in bloonstd4, round 10). A typed `for each` now walks `(o ?? [])`, and a Dictionary loop `(d?.values() ?? [])` or `(d?.keys() ?? [])`. `for each` over `this` is unchanged.
+  - Commits: this commit
+  - Tests: `test/unit/forEachNull.test.ts` (new), `test/unit/rewrite.test.ts`, `test/unit/forEachUntyped.test.ts`, `test/unit/labelsIntConstants.test.ts`, `test/unit/dictionarySubclass.test.ts`, `test/unit/vectorLiteralDictInc.test.ts`, `test/support/e4xHarness.ts`
+  - _Requirements: 18.5_
+
 ### Block E: Runtime and Convert, drawing and input
 
 - [x] 27. Runtime and Convert: shapes

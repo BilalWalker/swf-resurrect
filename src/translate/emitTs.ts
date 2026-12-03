@@ -1209,7 +1209,8 @@ class Emitter {
         // `for each` over an untyped value walks the values of whatever it holds: a plain object is no JS iterable.
         if (n.forEach && this.rw.isUntyped?.(this.slice(ir), irCtx) === true) it = `${FOR_EACH_VALUES}(${it})`;
         else if (this.rw.isDictionary?.(this.slice(ir), irCtx) === true) {
-          it = `${it}.${n.forEach ? 'values' : 'keys'}()`;
+          // A null Dictionary walks nothing, as in AS3 (Flash behaviour: for-in over null).
+          it = it === 'this' ? `this.${n.forEach ? 'values' : 'keys'}()` : `(${it}?.${n.forEach ? 'values' : 'keys'}() ?? [])`;
           const name = n.decl !== null ? n.decl.declarators[0].name : this.expr(n.lhs as TokRange);
           this.push(d, `${p}for (${n.decl !== null ? (n.forEach ? 'const ' : 'var ') : ''}${name} of ${it}) {`);
           this.span(n.startLine, n.headEndLine, 'translated');
@@ -1218,6 +1219,8 @@ class Emitter {
           this.closer(b);
           return;
         }
+        // AS3 walks nothing for `for each (v in null)`; `for…of` over null throws, so a null value walks no items.
+        if (n.forEach && !it.startsWith(FOR_EACH_VALUES) && it !== 'this') it = `(${it} ?? [])`;
         let head: string;
         if (n.decl !== null) {
           const name = n.decl.declarators[0].name;

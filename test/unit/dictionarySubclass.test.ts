@@ -39,7 +39,7 @@ describe('a subclass of Dictionary', () => {
   it('is a Dictionary to its users, through any depth of translated classes', () => {
     const text = run()('Main');
     expect(text).toContain('d.set(1, 2)');
-    expect(text).toContain('of d.values()');
+    expect(text).toContain('of (d?.values() ?? [])');
     expect(text).toContain('this.n.set(d, d)');
     expect(text).not.toContain('d[');
   });

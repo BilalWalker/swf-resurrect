@@ -5,7 +5,10 @@ import { tsSyntaxCheck } from '../../src/translate/tsSyntaxCheck';
 import { evalTranslated } from './evalTranslated';
 import { XML, XMLList, isXMLValue, toXML, toXMLList, xmlLiteral } from '../../template/shim/XML';
 
-const xmlShim = { XML, XMLList, toXML, toXMLList, xmlLiteral, isXMLValue, trace: () => undefined };
+import { isFlashProxy, proxyValues } from '../../template/shim/FlashProxy';
+import { Dictionary } from '../../template/shim/Dictionary';
+
+const xmlShim = { XML, XMLList, toXML, toXMLList, xmlLiteral, isXMLValue, isFlashProxy, proxyValues, Dictionary, trace: () => undefined };
 
 const sc = { formatVersion: 1, rootSymbolId: 0, symbols: { '0': { type: 'sprite', frames: [], labels: {}, className: 'Main' } } } as unknown as SceneJson;
 

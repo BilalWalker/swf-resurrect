@@ -13,7 +13,7 @@ describe('for each over an untyped value', () => {
     const c = planTranslate([{ className: 'K', source: src }], sc, tsSyntaxCheck).classes[0];
     expect(c.text).toContain(`for (v of ${FOR_EACH_VALUES}(this._labels)) {`);
     expect(c.text).toContain(`for (const w of ${FOR_EACH_VALUES}(o)) {`);
-    expect(c.text).toContain('for (const x of this._list) {');
+    expect(c.text).toContain('for (const x of (this._list ?? [])) {');
     expect(c.text).toMatch(/import \{[^}]*\bisFlashProxy\b[^}]*\bproxyValues\b[^}]*\} from '\.\.\/shim';/);
   });
   it('walks the values of an object, an array, a Map and nothing for null', () => {

@@ -32,7 +32,7 @@ describe('labels', () => {
 }
 `);
     expect(kinds).toEqual([]);
-    expect(text).toContain('outer: for (const r of a) {');
+    expect(text).toContain('outer: for (const r of (a ?? [])) {');
     expect(text).toContain('inner: while (true) {');
     expect(text).toContain('break outer;');
     expect(text).toContain('continue outer;');

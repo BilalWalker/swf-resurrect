@@ -126,7 +126,7 @@ describe('rewrite: expressions', () => {
 
   it('turns for each into for-of', () => {
     const { out } = run(fn('      for each (var x:int in list)\n      {\n        trace(x);\n      }'));
-    expect(out.text).toContain('for (const x of list) {');
+    expect(out.text).toContain('for (const x of (list ?? [])) {');
   });
 });
 
