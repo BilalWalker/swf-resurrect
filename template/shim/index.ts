@@ -75,7 +75,7 @@ export { Loader, LoaderInfo } from './Loader';
 export { URLLoader, URLLoaderDataFormat } from './URLLoader';
 export { URLRequest, URLRequestMethod } from './URLRequest';
 export { URLVariables } from './URLVariables';
-export { IOErrorEvent, ProgressEvent, SecurityErrorEvent } from './netEvents';
+export { ErrorEvent, IOErrorEvent, ProgressEvent, SecurityErrorEvent, UncaughtErrorEvent, UncaughtErrorEvents } from './netEvents';
 export { ActivityEvent, SampleDataEvent, StatusEvent } from './mediaEvents';
 export { ContextMenuEvent } from './ContextMenuEvent';
 export { Font, FontStyle, FontType } from './Font';

@@ -2,7 +2,7 @@ import { ApplicationDomain } from './ApplicationDomain';
 import { registerClassName } from './classNames';
 import { namedLimit } from './errorSink';
 import { Event, EventDispatcher } from './events';
-import { ProgressEvent } from './netEvents';
+import { ProgressEvent, UncaughtErrorEvents } from './netEvents';
 
 /**
  * What `loaderInfo` of a display object of the movie itself gives (`flash.display.LoaderInfo` of the main SWF). A
@@ -30,6 +30,8 @@ export class MovieLoaderInfo extends EventDispatcher {
     return this.url;
   }
   readonly parameters: Record<string, string> = {};
+  /** Where a script listens for errors nothing caught; no event is dispatched (netEvents.ts). */
+  readonly uncaughtErrorEvents = new UncaughtErrorEvents();
   readonly contentType = 'application/x-shockwave-flash';
   /** The one domain of the project: the classes that `getDefinitionByName` finds. */
   get applicationDomain(): ApplicationDomain {

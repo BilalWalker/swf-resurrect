@@ -6,7 +6,7 @@ import { Event, EventDispatcher } from './events';
 import { defaultInstanceName, defaultNamesAreSuppressed, takeInstanceNumber } from './internal';
 import { netEnv, runRequest } from './netEnv';
 import type { DecodedImage } from './netEnv';
-import { IOErrorEvent, ProgressEvent, SecurityErrorEvent } from './netEvents';
+import { IOErrorEvent, ProgressEvent, SecurityErrorEvent, UncaughtErrorEvents } from './netEvents';
 import { DisplayObjectContainer } from './Sprite';
 import type { URLRequest } from './URLRequest';
 
@@ -52,6 +52,8 @@ export class LoaderInfo extends EventDispatcher {
   contentType: string | null = null;
   width = 0;
   height = 0;
+  /** Where a script listens for errors nothing caught; no event is dispatched (netEvents.ts). */
+  readonly uncaughtErrorEvents = new UncaughtErrorEvents();
   /** The Loader this object belongs to. */
   readonly loader: Loader;
   constructor(loader: Loader) {
