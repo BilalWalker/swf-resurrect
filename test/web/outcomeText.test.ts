@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { OutcomeNumbers } from '../../web/shared/api';
-import { graveTileText, zipSourceText, classLine, consideredLine, fewTranslated, isAvm1Run, wrapperLine, gapLines, originalPlayable, refusalHint, resultHeadline, stageAspect } from '../../web/client/src/outcomeText';
+import { fitStage, graveTileText, stageSize, zipSourceText, classLine, consideredLine, fewTranslated, isAvm1Run, wrapperLine, gapLines, originalPlayable, refusalHint, resultHeadline, stageAspect } from '../../web/client/src/outcomeText';
 
 const numbers = (translated: number, candidates: number): OutcomeNumbers => ({
   candidateClasses: candidates,
@@ -161,5 +161,39 @@ describe('graveTileText', () => {
   it('gives the count of entries as well when the list merged entries that say the same thing', () => {
     expect(graveTileText(9, 132)).toBe('different limits in the list of what was left out, found in 132 places. ');
     expect(graveTileText(1, 64)).toBe('different limit in the list of what was left out, found in 64 places. ');
+  });
+});
+
+describe('stageSize', () => {
+  it('takes the size of the run first, then the header facts, and is null without a usable one', () => {
+    expect(stageSize({ width: 360, height: 420 }, null)).toEqual({ width: 360, height: 420 });
+    expect(stageSize(null, { facts: { stage: { width: 550, height: 400 } } } as never)).toEqual({ width: 550, height: 400 });
+    expect(stageSize(null, null)).toBeNull();
+    expect(stageSize({ width: 0, height: 400 }, null)).toBeNull();
+  });
+});
+
+describe('fitStage', () => {
+  it('scales a small stage up to fill a pane of the same aspect', () => {
+    expect(fitStage({ width: 720, height: 840 }, { width: 360, height: 420 })).toEqual({ scale: 2, left: 0, top: 0 });
+  });
+
+  it('scales a large stage down', () => {
+    expect(fitStage({ width: 400, height: 300 }, { width: 800, height: 600 })).toEqual({ scale: 0.5, left: 0, top: 0 });
+  });
+
+  it('keeps the aspect and centres the stage when the pane has another shape: nothing is cut', () => {
+    // A wide pane: the height decides, and the spare width is split left and right.
+    expect(fitStage({ width: 1000, height: 400 }, { width: 400, height: 400 })).toEqual({ scale: 1, left: 300, top: 0 });
+    // A tall pane: the width decides.
+    const tall = fitStage({ width: 300, height: 900 }, { width: 600, height: 400 });
+    expect(tall).toEqual({ scale: 0.5, left: 0, top: 350 });
+    expect(600 * tall.scale).toBeLessThanOrEqual(300);
+    expect(400 * tall.scale).toBeLessThanOrEqual(900);
+  });
+
+  it('gives scale 0 for a pane or stage without area', () => {
+    expect(fitStage({ width: 0, height: 300 }, { width: 100, height: 100 }).scale).toBe(0);
+    expect(fitStage({ width: 300, height: 300 }, { width: 0, height: 100 }).scale).toBe(0);
   });
 });

@@ -21,7 +21,7 @@ function tileIcon(name: 'moon' | 'eye' | 'books' | 'tombstone', dim = false): HT
 import { renderGrimoire } from './grimoire';
 import { reasonText } from './labels';
 import { groupUnsupported, type GraveGroup } from './graveGroups';
-import { graveTileText, isAvm1Run, resultHeadline, stageAspect, stageNotRun, unwrapLine, wasMeasured } from './outcomeText';
+import { graveTileText, isAvm1Run, resultHeadline, stageAspect, stageNotRun, stageSize, unwrapLine, wasMeasured } from './outcomeText';
 import { decorate } from './decor';
 import { gapPanel } from './outcomeView';
 import { playerPair } from './players';
@@ -348,7 +348,7 @@ export function renderResult(container: HTMLElement, job: JobSummary, deps: { re
         classesTile(r, job.outcome),
         graveTile(r, () => t.select('grave')),
       ),
-      playerPair(job, stageAspect(r.stage, job.outcome)),
+      playerPair(job, stageAspect(r.stage, job.outcome), stageSize(r.stage, job.outcome)),
       t.el,
     ),
   );

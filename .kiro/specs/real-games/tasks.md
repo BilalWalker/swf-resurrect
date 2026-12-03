@@ -434,6 +434,15 @@ Where a commit body says what it did not verify, the task repeats it. Those item
   - Tests: `test/web/graveGroups.test.ts` (new), `test/web/outcomeText.test.ts`, `test/web/resultStates.chromium.test.ts` (one case added, in Chromium)
   - _Requirements: 22.7_
 
+- [x] 71. Web: the converted preview fills its pane
+  - Seen while recording the demo: a game with a 360 by 420 stage sat small in the middle of the converted pane while the Ruffle pane was filled. The emitted page draws its canvas at the stage's size and only ever shrinks it (`max-width: 100%`).
+  - `web/client/src/players.ts`: when the stage size is known, the preview frame gets the stage's own size and is scaled as a whole (`transform: scale`) to the pane inside its bezel, centred; a ResizeObserver keeps it fitted. `fitStage` and `stageSize` in `outcomeText.ts` hold the arithmetic: the largest scale that keeps the whole stage inside, so the aspect is kept and nothing is cut. The frame is sandboxed, so its page cannot be styled from the result page; the emitted project and Verify are not touched.
+  - Without a stage size (no result and no header facts) the frame is laid out as before.
+  - Not changed: "Open the converted game in a new tab" still shows the project's own page at its own size. A scaled-up frame is the same pixels enlarged, so it is softer than Ruffle's redraw at the larger size.
+  - Commits: this commit
+  - Tests: `test/web/outcomeText.test.ts` (`fitStage`, `stageSize`), `test/web/resultStates.chromium.test.ts` (the frame covers the pane as the Ruffle frame does, in Chromium)
+  - _Requirements: 22.8_
+
 ### Block G: the test rounds (harness in `../swf-test-games`, no commits here)
 
 - [x] 38. Harness: batches, conversion, build and Verdicts

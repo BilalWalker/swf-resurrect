@@ -234,7 +234,7 @@ describe('result page per Outcome (Chromium)', () => {
     await page.close();
   });
 
-  it('groups repeated left-out entries into one row with its places', { timeout: 120_000 }, async () => {
+  it('scales the converted preview to its pane and groups repeated left-out entries', { timeout: 120_000 }, async () => {
     const version = 'swf-version at line 1: SWF version 6: names are case-insensitive';
     const j = job(id(11), {
       outcome: outcome({ outcome: 'converted', reason: '3 of 3 classes translated', numbers: numbers(3, 3, 0), facts: { scriptVersion: 'as1-2' } as JobOutcome['facts'] }),
@@ -252,7 +252,22 @@ describe('result page per Outcome (Chromium)', () => {
         ],
       },
     });
-    const page = await open(j, 'converted-grouped');
+    const page = await open(j, 'converted-scaled-grouped');
+    // The preview frame has the stage's own size and is scaled as a whole: it covers the pane inside the bezel,
+    // as the Ruffle frame does, with the aspect kept.
+    const sizes = await page.evaluate(() => {
+      const box = (sel: string) => document.querySelector(sel)!.getBoundingClientRect();
+      const f = document.querySelector<HTMLIFrameElement>('.is-converted .screen iframe')!;
+      return { own: [f.style.width, f.style.height], converted: box('.is-converted .screen iframe'), pane: box('.is-converted .screen'), original: box('.is-original .screen iframe') };
+    });
+    expect(sizes.own).toEqual(['180px', '210px']);
+    expect(sizes.converted.width).toBeGreaterThan(300);
+    expect(Math.abs(sizes.converted.width - sizes.original.width)).toBeLessThan(2);
+    // The pane inside the bezel is a little off the stage's aspect, so the height is letterboxed by a few pixels.
+    expect(Math.abs(sizes.converted.height - sizes.original.height)).toBeLessThan(4);
+    expect(sizes.converted.width).toBeLessThanOrEqual(sizes.pane.width);
+    expect(sizes.converted.height).toBeLessThanOrEqual(sizes.pane.height);
+    expect(Math.abs(sizes.converted.width / sizes.converted.height - 180 / 210)).toBeLessThan(0.01);
     // Four entries, two rows: the tile gives both numbers and the row opens to every place.
     const tile = page.locator('.tile:has-text("Stayed in the grave")');
     expect(await tile.locator('.tile-value').textContent()).toBe('2');
@@ -269,7 +284,7 @@ describe('result page per Outcome (Chromium)', () => {
       'frame_root_f3 · scripts/frame_3/DoAction.as',
     ]);
     expect(await rows.nth(1).locator('td').nth(1).textContent()).toBe('id 7');
-    await page.screenshot({ path: join(SHOTS, 'converted-grouped-list.png') });
+    await page.screenshot({ path: join(SHOTS, 'converted-scaled-grouped-list.png') });
     await page.close();
   });
 

@@ -209,3 +209,19 @@ export function graveTileText(groups: number | null, entries: number = groups ??
   if (entries === groups) return `${groups === 1 ? 'entry' : 'entries'} in the list of what was left out. `;
   return `${groups === 1 ? 'different limit' : 'different limits'} in the list of what was left out, found in ${entries} places. `;
 }
+
+/** The stage size in pixels when the run or the file header gave one; null when neither did. */
+export function stageSize(fromResult: { width: number; height: number } | null, o: JobOutcome | null): { width: number; height: number } | null {
+  const s = fromResult ?? o?.facts?.stage ?? null;
+  return s === null || !(s.width > 0) || !(s.height > 0) ? null : { width: s.width, height: s.height };
+}
+
+/**
+ * Where a frame of the stage's own size goes so that it fills a box: the largest scale that keeps the whole stage
+ * inside (aspect kept, nothing cut), and the offsets that centre it. A box without area gives scale 0.
+ */
+export function fitStage(box: { width: number; height: number }, stage: { width: number; height: number }): { scale: number; left: number; top: number } {
+  if (!(box.width > 0) || !(box.height > 0) || !(stage.width > 0) || !(stage.height > 0)) return { scale: 0, left: 0, top: 0 };
+  const scale = Math.min(box.width / stage.width, box.height / stage.height);
+  return { scale, left: (box.width - stage.width * scale) / 2, top: (box.height - stage.height * scale) / 2 };
+}

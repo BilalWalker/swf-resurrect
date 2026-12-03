@@ -339,6 +339,7 @@ These are decisions of the project owner (the user). They are recorded, not open
 5. Bitmap images SHALL be requested with CORS, so that the sandboxed preview frame draws them. The Ruffle frame SHALL show the whole stage of the original.
 6. A timed-out child process SHALL be killed with its descendants on POSIX, and file URL importers SHALL resolve on POSIX.
 7. The list of what was left out SHALL show entries of the same kind that say the same thing as one row, with the count and every place it applies to. No entry SHALL be dropped. The tile SHALL give the count of rows and, when rows were merged, the count of entries as well.
+8. The converted preview SHALL fill its pane as the original does: the whole stage, aspect kept, nothing cut, whatever the stage's own size.
 
 ### Requirement 23: Test rounds on real games
 
