@@ -58,6 +58,7 @@ export { ContextMenuBuiltInItems } from './stubs/ContextMenuBuiltInItems';
 export { ContextMenuItem } from './stubs/ContextMenuItem';
 export { navigateToURL } from './stubs/navigateToURL';
 export { Security } from './stubs/Security';
+export { System } from './stubs/System';
 export { SharedObject } from './stubs/SharedObject';
 export { Sound } from './stubs/Sound';
 export { SoundChannel } from './stubs/SoundChannel';

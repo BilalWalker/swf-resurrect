@@ -4,7 +4,7 @@ import { FLASH_API_TABLE, entryOf, policyOf } from '../../src/translate/flashApi
 const STUB = [
   'flash.media.Sound', 'flash.media.SoundChannel', 'flash.media.SoundTransform', 'flash.media.SoundLoaderContext', 'flash.media.SoundMixer',
   'flash.net.navigateToURL',
-  'flash.net.LocalConnection', 'flash.system.Security', 'flash.external.ExternalInterface',
+  'flash.net.LocalConnection', 'flash.system.Security', 'flash.system.System', 'flash.external.ExternalInterface',
   'flash.net.SharedObject',
   // The right-click menu is the browser's: the three classes are silent stubs.
   'flash.ui.ContextMenu', 'flash.ui.ContextMenuBuiltInItems', 'flash.ui.ContextMenuItem',

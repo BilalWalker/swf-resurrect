@@ -202,6 +202,24 @@ export const FLASH_API_TABLE: readonly FlashApiEntry[] = [
     ],
   },
   {
+    qualified: 'flash.system.System', policy: 'stub',
+    reason: 'no player process to ask or control: the memory values are 0, vmVersion is empty, and gc, pause, resume, exit, setClipboard and disposeXML do nothing',
+    members: [
+      getter('totalMemory', 'uint', 0, { static: true }),
+      getter('totalMemoryNumber', 'Number', 0, { static: true }),
+      getter('freeMemory', 'Number', 0, { static: true }),
+      getter('privateMemory', 'Number', 0, { static: true }),
+      getter('vmVersion', 'String', '', { static: true }),
+      field('useCodePage', 'Boolean', false, { static: true }),
+      method('gc', 'void', null, { static: true }),
+      method('pause', 'void', null, { static: true }),
+      method('resume', 'void', null, { static: true }),
+      method('exit', 'void', null, { static: true, params: [['code', 'uint']] }),
+      method('setClipboard', 'void', null, { static: true, params: [['string', 'String']] }),
+      method('disposeXML', 'void', null, { static: true, params: [['node', '*']] }),
+    ],
+  },
+  {
     qualified: 'flash.external.ExternalInterface', policy: 'stub',
     reason: 'no host page calls: available is false and call returns null',
     members: [
