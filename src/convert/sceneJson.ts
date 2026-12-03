@@ -3,13 +3,17 @@
 
 import { canonicalJson } from '../pipeline/canonicalJson';
 import { DEFAULT_SCENE_NAME, parseScene, validateScene } from '../../template/runtime/scene';
-import type { SceneJson, SpriteSymbol } from '../../template/runtime/scene';
+import type { SceneJson, SceneSymbolWithBitmap, SpriteSymbol } from '../../template/runtime/scene';
 
 export { parseScene };
 
-/** Writes formatVersion 4 when the scene holds a button or text symbol and 3 otherwise, with the root's scenes (one scene at frame 1 when it has none). */
+/**
+ * Writes formatVersion 5 when the scene holds a bitmap symbol (real-games D41), else 4 when it holds a button or text
+ * symbol, else 3, with the root's scenes (one scene at frame 1 when it has none).
+ */
 export function serialiseScene(input: SceneJson): string {
-  const formatVersion = Object.values(input.symbols).some((s) => s.type === 'button' || s.type === 'text') ? 4 : 3;
+  const types = Object.values(input.symbols as Record<string, SceneSymbolWithBitmap>).map((s) => s.type);
+  const formatVersion = types.includes('bitmap') ? 5 : types.includes('button') || types.includes('text') ? 4 : 3;
   const root = input.symbols[String(input.rootSymbolId)] as SpriteSymbol | undefined;
   const scene: SceneJson =
     root !== undefined && root.type === 'sprite'

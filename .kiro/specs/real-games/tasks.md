@@ -305,6 +305,23 @@ Where a commit body says what it did not verify, the task repeats it. Those item
   - Tests: `test/unit/xmlStringStore.test.ts` (new)
   - _Requirements: 18.4_
 
+- [x] 64. Convert and Emit: embedded binary data
+  - Owner decision 13 ("Yes, build both"), Requirement 9.6, design D40. mario_crossover_3 builds its levels with `XML(new LevelData_SmbXmlData())`, a `ByteArrayAsset` linked to `DefineBinaryData` 963; nothing carried the bytes, so `LevelData.getCurrentLevel` found no level ("MAP is null", Task 62).
+  - `parseStructure` reads each `DefineBinaryDataTag` (id in `tag`, bytes in `binaryData` as hex). Convert stages the bytes of each linked character as `binary/<id>.bin` in the work directory. Emit keeps an entry when its class is emitted and is not data of a cut class (`dataPackages`, new in the GameMusicEmu row of `CLASS_CUTS`), copies it to `assets/binary/<id>.bin` and lists `embeddedBinaries` in `src/classes.ts`. The template part (D40: `loadEmbeddedBinaries`, `setEmbeddedBytesLookup`, the ByteArray constructor) is not done here.
+  - mario_crossover_3: 499 DefineBinaryData tags, 34.7 MB, all linked. 3 are carried (the level XMLs, 7.4 MB; `963.bin` starts `<LEVELDATA>`); 496 are music and libgme data of the cut GameMusicEmu and are not. The game cannot read them until the template part lands.
+  - Commits: this commit
+  - Tests: `test/unit/embeddedBinaries.test.ts` (new)
+  - _Requirements: 9.6_
+
+- [x] 65. Convert and Scene_JSON: a directly placed bitmap is a bitmap symbol
+  - Owner decision 13, Requirement 9.7, design D41. mario_crossover_3 sprite 128 places bitmap character 127 directly; the placement was dropped, so the font had no glyphs ("getChildAt(0) out of range" and "Error #2015", Task 62).
+  - `readUnpacked` finds the exported image of each placed `DefineBits*` character and reads its size from the PNG, GIF or JPEG header (`src/convert/imageSize.ts`). Convert keeps the placement, writes `{ type: 'bitmap', image: 'images/<id>.<ext>', width, height }`, copies the image, and writes Scene_JSON version 5. A placed character without an exported image is dropped as before. An ActionScript 1/2 conversion exports no images, so it is unchanged.
+  - `template/runtime/scene.ts` (the contract only, with the coordinator's leave): `BitmapSymbol`, `formatVersion` 5, and `validateScene` checks the symbol; text and button symbols need version 4 or later. `BitmapSymbol` is not in the `SceneJson.symbols` union yet, so the Player's code is unchanged; `SceneSymbolWithBitmap` is the writer's union.
+  - mario_crossover_3: 45 bitmap symbols, version 5; sprite 128 holds symbol 127 (452 by 133) at matrix `[2, 0, 0, 2, 0, 0]`. With today's Player the game does not start: the Player constructor throws "Cannot read properties of undefined (reading 'map')" in `withoutUnrenderableEntries`. So this goes to `main` with the Player part of D41.
+  - Commits: this commit
+  - Tests: `test/unit/placedBitmaps.test.ts` (new), `test/unit/buttons.test.ts`
+  - _Requirements: 9.7_
+
 ### Block E: Runtime and Convert, drawing and input
 
 - [x] 27. Runtime and Convert: shapes

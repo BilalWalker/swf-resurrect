@@ -8,6 +8,7 @@ import { MalformedSvgError } from './errors';
 import { parseStructure, readDumpHeader } from './ffdecXml';
 import type { ClassSourceModel, ShapeAssetModel, TagsModel, UnsupportedObservation } from './model';
 import { extractSvgOrigin } from './svgOrigin';
+import { imageSize } from './imageSize';
 import { InvalidClassNameError, parseQualifiedName, scriptRelPath } from './qualifiedName';
 import { symbolClassPairs } from './classLinks';
 
@@ -55,6 +56,49 @@ function scriptFilePath(scriptsDir: string, className: string): string {
     throw new InvalidClassNameError(className, 'resolves outside the scripts directory', 'convert');
   }
   return file;
+}
+
+/** The character ids that a placement of the root, a sprite or a button record refers to. */
+function placedIds(structure: ReturnType<typeof parseStructure>): Set<number> {
+  const out = new Set<number>();
+  for (const t of [structure.root, ...structure.sprites]) {
+    for (const op of t.ops) if (op.kind === 'place' && op.characterId !== undefined) out.add(op.characterId);
+  }
+  for (const b of structure.buttons) for (const r of b.records) out.add(r.characterId);
+  return out;
+}
+
+/**
+ * The exported image of each placed DefineBits* character (real-games Requirement 9.7): FFDec names it `<id>.<ext>` or
+ * `<id>_<qualified.Class>.<ext>`; the first in name order is taken. An image whose size cannot be read is left out.
+ */
+async function readBitmapImages(
+  imagesDir: string | undefined,
+  bitmapIds: readonly number[],
+  placed: ReadonlySet<number>,
+): Promise<NonNullable<TagsModel['bitmapImages']>> {
+  const wanted = new Set(bitmapIds.filter((id) => placed.has(id)));
+  if (imagesDir === undefined || wanted.size === 0) return [];
+  let names: string[];
+  try {
+    names = (await readdir(imagesDir)).sort();
+  } catch {
+    return [];
+  }
+  const out: NonNullable<TagsModel['bitmapImages']> = [];
+  const done = new Set<number>();
+  for (const file of names) {
+    const m = /^(\d+)(?:_.+)?\.(png|jpg|jpeg|gif)$/i.exec(file);
+    if (m === null) continue;
+    const id = Number(m[1]);
+    if (!wanted.has(id) || done.has(id)) continue;
+    const size = imageSize(new Uint8Array(await readFile(join(imagesDir, file))));
+    if (size === null) continue;
+    const raw = m[2].toLowerCase();
+    out.push({ id, file, ext: raw === 'jpeg' ? 'jpg' : (raw as 'png' | 'jpg' | 'gif'), ...size });
+    done.add(id);
+  }
+  return out.sort((a, b) => a.id - b.id);
 }
 
 /** Reads the FFDec output directory into a plain-data TagsModel. */
@@ -122,6 +166,8 @@ export async function readUnpacked(unpacked: UnpackResult): Promise<TagsModel> {
     classSources.push({ className, properties: src === null ? null : extractClassProperties(src) });
   }
 
+  const bitmapImages = await readBitmapImages(unpacked.imagesDir, structure.bitmapIds, placedIds(structure));
+
   return {
     xmlVersion: { major: xmlVersion.major, minor: xmlVersion.minor },
     header,
@@ -132,6 +178,8 @@ export async function readUnpacked(unpacked: UnpackResult): Promise<TagsModel> {
     morphShapeIds: structure.morphShapeIds,
     staticTextIds: structure.staticTextIds,
     bitmapIds: structure.bitmapIds,
+    ...(structure.binaryData.length > 0 ? { binaryData: structure.binaryData } : {}),
+    ...(bitmapImages.length > 0 ? { bitmapImages } : {}),
     buttons: structure.buttons,
     editTexts: structure.editTexts,
     scenes: structure.scenes,

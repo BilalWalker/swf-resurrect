@@ -94,13 +94,36 @@ export interface TextSymbol {
 const TEXT_ALIGNS: readonly string[] = ['left', 'right', 'center', 'justify'];
 const TEXT_FLAGS = ['input', 'html', 'multiline', 'wordWrap', 'password', 'selectable', 'border'] as const;
 
+/**
+ * A bitmap character placed directly in a timeline (formatVersion 5; real-games Requirement 9.7, design D41). `image`
+ * is `images/<id>.<ext>` under assets/; `width` and `height` are the image's size in px. The Player builds a Bitmap.
+ */
+export interface BitmapSymbol {
+  type: 'bitmap';
+  image: string;
+  width: number;
+  height: number;
+}
+
 export interface SceneJson {
-  /** 4 is written when the scene holds a button symbol, else 3. 2 is read: it has no scenes, so the root reads as one scene at frame 1. */
-  formatVersion: 2 | 3 | 4;
+  /**
+   * 5 is written when the scene holds a bitmap symbol, else 4 when it holds a button or text symbol, else 3. 2 is read:
+   * it has no scenes, so the root reads as one scene at frame 1.
+   */
+  formatVersion: 2 | 3 | 4 | 5;
   stage: { width: number; height: number; backgroundColor: string; frameRate: number };
   rootSymbolId: number;
+  /**
+   * validateScene also accepts a BitmapSymbol (formatVersion 5). It is not in this union yet: the Player does not build
+   * one (design D41, template part), so its code reads only these four. A writer uses SceneSymbolWithBitmap.
+   */
   symbols: Record<string, ShapeSymbol | SpriteSymbol | ButtonSymbol | TextSymbol>;
 }
+
+/** Every symbol validateScene accepts, a BitmapSymbol included; the type the converter writes. */
+export type SceneSymbolWithBitmap = ShapeSymbol | SpriteSymbol | ButtonSymbol | TextSymbol | BitmapSymbol;
+
+const BITMAP_IMAGE = /^images\/(0|[1-9][0-9]*)\.(png|jpg|gif)$/;
 
 export class SceneParseError extends Error {
   constructor(message: string) {
@@ -163,8 +186,8 @@ function checkEntries(list: unknown[], path: string, symbols: Record<string, unk
 
 export function validateScene(scene: unknown): asserts scene is SceneJson {
   if (!isRecord(scene)) fail('scene', 'must be an object');
-  if (scene.formatVersion !== 2 && scene.formatVersion !== 3 && scene.formatVersion !== 4) {
-    fail('formatVersion', 'must be 2, 3 or 4');
+  if (scene.formatVersion !== 2 && scene.formatVersion !== 3 && scene.formatVersion !== 4 && scene.formatVersion !== 5) {
+    fail('formatVersion', 'must be 2, 3, 4 or 5');
   }
 
   const stage = scene.stage;
@@ -227,7 +250,7 @@ export function validateScene(scene: unknown): asserts scene is SceneJson {
       });
       if (sym.scenes !== undefined) {
         if (Number(key) !== rootId) fail(`${sp}.scenes`, 'is allowed on the root symbol only');
-        if (scene.formatVersion < 3) fail(`${sp}.scenes`, 'needs formatVersion 3 or 4');
+        if (scene.formatVersion < 3) fail(`${sp}.scenes`, 'needs formatVersion 3 or later');
         const scenes = sym.scenes;
         if (!Array.isArray(scenes) || scenes.length === 0) fail(`${sp}.scenes`, 'must be a non-empty array');
         let prev = 0;
@@ -241,7 +264,7 @@ export function validateScene(scene: unknown): asserts scene is SceneJson {
         });
       }
     } else if (sym.type === 'text') {
-      if (scene.formatVersion !== 4) fail(`${sp}.type`, 'a text symbol needs formatVersion 4');
+      if (scene.formatVersion < 4) fail(`${sp}.type`, 'a text symbol needs formatVersion 4 or later');
       const box = sym.box;
       if (!isRecord(box)) fail(`${sp}.box`, 'must be an object');
       checkNumber(box.x, `${sp}.box.x`);
@@ -259,7 +282,7 @@ export function validateScene(scene: unknown): asserts scene is SceneJson {
       for (const k of TEXT_FLAGS) if (sym[k] !== undefined && sym[k] !== true) fail(`${sp}.${k}`, 'must be true when present');
       if (sym.maxChars !== undefined) checkInt(sym.maxChars, `${sp}.maxChars`, 0);
     } else if (sym.type === 'button') {
-      if (scene.formatVersion !== 4) fail(`${sp}.type`, 'a button symbol needs formatVersion 4');
+      if (scene.formatVersion < 4) fail(`${sp}.type`, 'a button symbol needs formatVersion 4 or later');
       if (sym.className !== undefined && typeof sym.className !== 'string') {
         fail(`${sp}.className`, 'must be a string when present');
       }
@@ -274,8 +297,15 @@ export function validateScene(scene: unknown): asserts scene is SceneJson {
         if (!Array.isArray(list)) fail(`${sp}.states.${name}`, 'must be an array');
         checkEntries(list, `${sp}.states.${name}`, symbols);
       }
+    } else if (sym.type === 'bitmap') {
+      if (scene.formatVersion < 5) fail(`${sp}.type`, 'a bitmap symbol needs formatVersion 5');
+      if (typeof sym.image !== 'string' || !BITMAP_IMAGE.test(sym.image)) fail(`${sp}.image`, 'must be "images/<id>.png", ".jpg" or ".gif"');
+      for (const dim of ['width', 'height'] as const) {
+        const v = sym[dim];
+        if (typeof v !== 'number' || !Number.isInteger(v) || v < 1) fail(`${sp}.${dim}`, 'must be a positive integer');
+      }
     } else {
-      fail(`${sp}.type`, 'must be "shape", "sprite" or "button"');
+      fail(`${sp}.type`, 'must be "shape", "sprite", "button", "text" or "bitmap"');
     }
   }
 

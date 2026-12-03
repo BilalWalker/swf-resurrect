@@ -16,6 +16,11 @@ export interface ClassCutRule {
   markerPackages: readonly string[];
   limitId: string;
   detail: string;
+  /**
+   * Packages whose classes hold data only the cut class reads. When the class is cut, the bytes of a DefineBinaryData
+   * linked to a class of one of these packages are not carried into the project (real-games Requirement 9.6).
+   */
+  dataPackages?: readonly string[];
 }
 
 /** The table of cut classes. One row per owner decision; nothing else is cut. */
@@ -27,8 +32,20 @@ export const CLASS_CUTS: readonly ClassCutRule[] = [
     markerPackages: ['sample.libgme', 'cmodule.libgme'],
     limitId: 'class-cut:com.gme.GameMusicEmu',
     detail: 'GameMusicEmu is cut: it plays music through libgme (Alchemy), so music does not play',
+    // The music GameMusicEmu plays (mario_crossover_3: 437 song classes in com.explodingRabbit.cross.games, 4 NSF
+    // classes in com.smbc.sound, 27 MB) and the libgme part (60 small files, packages starting sample.libgme).
+    dataPackages: ['com.explodingRabbit.cross.games', 'com.smbc.sound', 'sample.libgme', 'cmodule.libgme'],
   },
 ];
+
+/**
+ * True when the class is in a data package of a rule whose class is cut in this project (`cutLimitIds`, the limit ids
+ * of the cut classes). A package matches the class's package or a package it starts (`sample.libgme_2F_...`).
+ */
+export function isCutData(className: string, cutLimitIds: ReadonlySet<string>): boolean {
+  const pkg = className.includes('.') ? className.slice(0, className.lastIndexOf('.')) : '';
+  return CLASS_CUTS.some((r) => cutLimitIds.has(r.limitId) && (r.dataPackages ?? []).some((d) => pkg === d || pkg.startsWith(d)));
+}
 
 export interface ClassCut {
   limitId: string;

@@ -188,6 +188,9 @@ export async function emit(artifact: ConvertedArtifact, options: EmitOptions): P
     handwritten: await loadHandwritten(options.handwrittenDir),
     ...(options.avm1 === undefined ? {} : { avm1: options.avm1 }),
     ...(artifact.embeddedBitmaps === undefined || artifact.embeddedBitmaps.length === 0 ? {} : { embeddedBitmaps: artifact.embeddedBitmaps }),
+    ...(artifact.embeddedBinaries === undefined || artifact.embeddedBinaries.length === 0
+      ? {}
+      : { embeddedBinaries: artifact.embeddedBinaries.map((e) => ({ className: e.className, file: e.file })) }),
   };
   const runGate = (files: readonly EmittedFile[]): GateResult | null =>
     options.gate === undefined ? null : options.gate(new Map(files.map((f) => [f.path, f.content])));
@@ -256,6 +259,22 @@ export async function emit(artifact: ConvertedArtifact, options: EmitOptions): P
     // Bitmap bytes are copied as they are (never through a string): assets/images/<bitmapId>.<ext>.
     for (const path of artifact.imagePaths) {
       const rel = `assets/images/${basename(path)}`;
+      const target = join(outputDir, ...rel.split('/'));
+      failing = target;
+      const top = await topMissingDir(dirname(target));
+      if (top !== null) createdTops.push(top);
+      await mkdir(dirname(target), { recursive: true });
+      writtenFiles.push(target);
+      options.onWrite?.(rel);
+      await writeFile(target, await readFile(path));
+      imageFiles.push(rel);
+    }
+    // Binary data bytes (real-games Requirement 9.6): the files classes.ts lists, copied as they are: assets/binary/<id>.bin.
+    const stagedBinary = new Map((artifact.embeddedBinaries ?? []).map((e) => [e.file, e.path] as const));
+    for (const file of planned.binaryFiles) {
+      const path = stagedBinary.get(file);
+      if (path === undefined) continue;
+      const rel = `assets/${file}`;
       const target = join(outputDir, ...rel.split('/'));
       failing = target;
       const top = await topMissingDir(dirname(target));

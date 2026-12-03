@@ -20,6 +20,38 @@ export interface ConvertedArtifact {
   stats: ConvertResult['stats'];
   /** Bitmap characters linked to a class (a Bitmap or BitmapData subclass), with their image under assets/. */
   embeddedBitmaps?: EmbeddedBitmap[];
+  /**
+   * DefineBinaryData characters linked to a class (a ByteArray subclass, such as mx.core.ByteArrayAsset), staged under
+   * the staging assets/ as binary/<id>.bin (real-games Requirement 9.6). Emit copies and lists the ones it keeps.
+   */
+  embeddedBinaries?: EmbeddedBinary[];
+}
+
+export interface EmbeddedBinary {
+  className: string;
+  /** `binary/<id>.bin`, relative to assets/. */
+  file: string;
+  /** The staged file, absolute. */
+  path: string;
+}
+
+/**
+ * The DefineBinaryData characters linked to a class, one entry per (class, character), sorted by class name. A
+ * character no class is linked to is left out (nothing could construct it).
+ */
+export function embeddedBinaryFiles(
+  binaryIds: readonly number[],
+  symbolClasses: ReadonlyArray<{ id: number; className: string }>,
+): Array<{ id: number; className: string }> {
+  const ids = new Set(binaryIds);
+  const out: Array<{ id: number; className: string }> = [];
+  const seen = new Set<string>();
+  for (const p of symbolClasses) {
+    if (!ids.has(p.id) || seen.has(p.className)) continue;
+    seen.add(p.className);
+    out.push({ id: p.id, className: p.className });
+  }
+  return out.sort((a, b) => (a.className < b.className ? -1 : a.className > b.className ? 1 : 0));
 }
 
 export interface EmbeddedBitmap {
@@ -83,6 +115,17 @@ export async function convertStage(unpacked: UnpackResult): Promise<ConvertedArt
     imagePaths.push(path);
   }
 
+  // Images of the bitmap symbols (real-games Requirement 9.7): copied as images/<id>.<ext>.
+  if (unpacked.imagesDir !== undefined) {
+    for (const b of result.bitmapSymbolImages ?? []) {
+      const path = join(assetsDir, 'images', `${b.id}.${b.ext}`);
+      if (imagePaths.includes(path)) continue;
+      await mkdir(dirname(path), { recursive: true });
+      await writeFile(path, await readFile(join(unpacked.imagesDir, b.file)));
+      imagePaths.push(path);
+    }
+  }
+
   // Bitmaps linked to a class: copied next to the shape images as images/<id>.<ext> (the same bytes when a shape
   // already uses that character), and listed for the generated classes.ts.
   const embeddedBitmaps: EmbeddedBitmap[] = [];
@@ -105,6 +148,21 @@ export async function convertStage(unpacked: UnpackResult): Promise<ConvertedArt
     }
   }
 
+  // Binary data linked to a class: staged as binary/<id>.bin, once per character; Emit decides what goes to the project.
+  const embeddedBinaries: EmbeddedBinary[] = [];
+  const hexOf = new Map((model.binaryData ?? []).map((b) => [b.id, b.hex] as const));
+  const staged = new Set<number>();
+  for (const e of embeddedBinaryFiles([...hexOf.keys()], model.symbolClasses)) {
+    const file = `binary/${e.id}.bin`;
+    const path = join(assetsDir, 'binary', `${e.id}.bin`);
+    if (!staged.has(e.id)) {
+      await mkdir(dirname(path), { recursive: true });
+      await writeFile(path, Buffer.from(hexOf.get(e.id) as string, 'hex'));
+      staged.add(e.id);
+    }
+    embeddedBinaries.push({ className: e.className, file, path });
+  }
+
   // scene.json last, through a temp file, so a partial scene file never exists.
   const scenePath = join(assetsDir, 'scene.json');
   const tmpPath = `${scenePath}.tmp`;
@@ -120,5 +178,6 @@ export async function convertStage(unpacked: UnpackResult): Promise<ConvertedArt
     unsupported: result.unsupported,
     stats: result.stats,
     embeddedBitmaps,
+    ...(embeddedBinaries.length > 0 ? { embeddedBinaries } : {}),
   };
 }

@@ -130,6 +130,18 @@ export const FFDEC_XML = {
     idAttr: 'characterID',
   },
 
+  /**
+   * DefineBinaryData (real-games Requirement 9.6): the bytes of an embedded file, carried when a class is linked to it.
+   * Verified on FFDec 26.4.0 (mario_crossover_3, the SWF inside the wrapper: 499 tags; tag 963, linked to
+   * `com.smbc.level.LevelData_SmbXmlData`, has `binaryData` starting `3c4c4556454c44415441`, the text `<LEVELDATA`):
+   * the id is the attribute `tag`, the bytes are the attribute `binaryData` as lower-case hex.
+   */
+  binaryData: {
+    tag: 'DefineBinaryDataTag',
+    idAttr: 'tag',
+    dataAttr: 'binaryData',
+  },
+
   /** Font definition tags (`DefineFont*Tag`): only their names are read (for text fields). Matched by prefix. */
   fontTagPrefix: 'DefineFont',
 
@@ -598,6 +610,8 @@ export function parseStructure(xmlText: string): {
   morphShapeIds: number[];
   staticTextIds: number[];
   bitmapIds: number[];
+  /** DefineBinaryData tags: id and the bytes as hex, in tag order. */
+  binaryData: Array<{ id: number; hex: string }>;
   /** DefineButton and DefineButton2 tags with a characters list. */
   buttons: ButtonModel[];
   /** DefineEditText tags that are not static (dynamic and input text fields). */
@@ -626,6 +640,7 @@ export function parseStructure(xmlText: string): {
     morphShapeIds: [] as number[],
     staticTextIds: [] as number[],
     bitmapIds: [] as number[],
+    binaryData: [] as Array<{ id: number; hex: string }>,
     buttons: [] as ButtonModel[],
     editTexts: [] as EditTextModel[],
     scenes: [] as Array<{ name: string; firstFrame: number }>,
@@ -708,6 +723,11 @@ export function parseStructure(xmlText: string): {
     } else if (STATIC_TEXT_TAGS.has(kind)) {
       const id = attrNum(attrs, FFDEC_XML.staticText.idAttr);
       if (id !== undefined) out.staticTextIds.push(id);
+      else ctx.unsupported.push({ kind: 'other-tag', tagName: kind });
+    } else if (kind === FFDEC_XML.binaryData.tag) {
+      const id = attrNum(attrs, FFDEC_XML.binaryData.idAttr);
+      const hex = attrs[`${PREFIX}${FFDEC_XML.binaryData.dataAttr}`];
+      if (id !== undefined && typeof hex === 'string' && /^(?:[0-9a-fA-F]{2})*$/.test(hex)) out.binaryData.push({ id, hex: hex.toLowerCase() });
       else ctx.unsupported.push({ kind: 'other-tag', tagName: kind });
     } else if (BITMAP_TAGS.has(kind)) {
       const id = attrNum(attrs, FFDEC_XML.bitmap.idAttr);

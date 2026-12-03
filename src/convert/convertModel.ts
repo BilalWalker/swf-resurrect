@@ -1,7 +1,7 @@
 // PURE: TagsModel -> ConvertResult (design, "Converter pure part").
 // No fs, child_process, clock, randomness or locale-dependent calls.
 import { DEFAULT_SCENE_NAME, validateScene } from '../../template/runtime/scene';
-import type { ButtonSymbol, DisplayListEntry, SceneJson, ShapeSymbol, SpriteSymbol, TextSymbol } from '../../template/runtime/scene';
+import type { BitmapSymbol, ButtonSymbol, DisplayListEntry, SceneJson, ShapeSymbol, SpriteSymbol, TextSymbol } from '../../template/runtime/scene';
 import { printShapeJson } from '../../template/runtime/shapeJson';
 import { sortUnsupported } from '../pipeline/unsupported';
 import type { UnsupportedFeatureEntry } from '../pipeline/unsupported';
@@ -28,6 +28,8 @@ export interface ConvertResult {
   scene: SceneJson;
   shapeFiles: ShapeFile[]; // sorted by numeric id
   imageFiles: ImageFile[]; // sorted by bitmap id
+  /** Images of the bitmap symbols (real-games Requirement 9.7): `images/<file>` of the FFDec export, copied to assets/images/<id>.<ext>. */
+  bitmapSymbolImages?: Array<{ id: number; file: string; ext: string }>;
   unsupported: UnsupportedFeatureEntry[]; // sorted, total order
   warnings: string[]; // sorted
   stats: { svgWritten: number; morphSkipped: number; declaredShapes: number; placementsDropped?: number };
@@ -331,8 +333,19 @@ export function convertModel(model: TagsModel): ConvertResult {
     if (!textDrawn.has(id) && !unsupportedChars.has(id)) unsupportedChars.set(id, 'text');
   }
   const bitmapSet = new Set<number>();
+  // A placed DefineBits character with an exported image is a bitmap symbol (real-games Requirement 9.7, D41); without
+  // an image its placements are dropped with kind bitmap-fill (breadth Requirement 9.6).
+  const imageOf = new Map((model.bitmapImages ?? []).map((b) => [b.id, b] as const));
+  const bitmapSymbolImages: Array<{ id: number; file: string; ext: string }> = [];
   for (const id of model.bitmapIds ?? []) {
     if (unsupportedChars.has(id)) continue;
+    const image = imageOf.get(id);
+    if (image !== undefined && symbols[String(id)] === undefined && !spriteById.has(id) && id !== 0) {
+      const symbol: BitmapSymbol = { type: 'bitmap', image: `images/${id}.${image.ext}`, width: image.width, height: image.height };
+      (symbols as Record<string, unknown>)[String(id)] = symbol;
+      bitmapSymbolImages.push({ id, file: image.file, ext: image.ext });
+      continue;
+    }
     unsupportedChars.set(id, 'bitmap-fill');
     bitmapSet.add(id);
   }
@@ -516,7 +529,7 @@ export function convertModel(model: TagsModel): ConvertResult {
   }
 
   const scene: SceneJson = {
-    formatVersion: buttonIds.size > 0 || textIds.size > 0 ? 4 : 3,
+    formatVersion: bitmapSymbolImages.length > 0 ? 5 : buttonIds.size > 0 || textIds.size > 0 ? 4 : 3,
     stage: {
       width: model.header.widthPx,
       height: model.header.heightPx,
@@ -534,6 +547,7 @@ export function convertModel(model: TagsModel): ConvertResult {
     scene,
     shapeFiles,
     imageFiles,
+    ...(bitmapSymbolImages.length > 0 ? { bitmapSymbolImages } : {}),
     unsupported: sortUnsupported(unsupported),
     warnings: [...warnings].sort(cmpStr),
     stats: { svgWritten: shapeFiles.length, morphSkipped: morphIds.length, declaredShapes: shapeIds.length + morphIds.length, placementsDropped },

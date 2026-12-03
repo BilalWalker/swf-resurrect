@@ -158,14 +158,15 @@ describe('Scene_JSON version with buttons', () => {
     expect(r.unsupported.some((u) => u.kind === 'text' && u.message.includes('button 5'))).toBe(true);
   });
 
-  it('the reader accepts versions 2, 3 and 4 and refuses a button below 4', () => {
+  it('the reader accepts versions 2 to 5 and refuses a button below 4', () => {
     const base = {
       stage: { width: 1, height: 1, backgroundColor: '#ffffff', frameRate: 1 },
       rootSymbolId: 0,
       symbols: { '0': { type: 'sprite', frameCount: 1, frames: [[]], labels: [] } },
     };
-    for (const v of [2, 3, 4]) expect(() => validateScene({ formatVersion: v, ...base })).not.toThrow();
-    expect(() => validateScene({ formatVersion: 5, ...base })).toThrow(SceneParseError);
+    // 5 is the bitmap symbol version (real-games D41); 6 is unknown.
+    for (const v of [2, 3, 4, 5]) expect(() => validateScene({ formatVersion: v, ...base })).not.toThrow();
+    expect(() => validateScene({ formatVersion: 6, ...base })).toThrow(SceneParseError);
     const withButton = (v: number): SceneJson =>
       ({
         formatVersion: v,

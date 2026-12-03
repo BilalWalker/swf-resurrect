@@ -13,6 +13,13 @@ export interface TagsModel {
   morphShapeIds: number[]; // character ids of morph shape definition tags
   staticTextIds: number[]; // character ids of DefineText / DefineText2 tags
   bitmapIds: number[]; // character ids of DefineBits* tags
+  /**
+   * The image FFDec exported for a DefineBits* character (`images/<file>`), with its size in px read from the file
+   * (real-games Requirement 9.7). Absent: no image exported.
+   */
+  bitmapImages?: Array<{ id: number; file: string; ext: 'png' | 'jpg' | 'gif'; width: number; height: number }>;
+  /** DefineBinaryData tags, bytes as lower-case hex (real-games Requirement 9.6). Absent: none. */
+  binaryData?: Array<{ id: number; hex: string }>;
   /** DefineButton / DefineButton2 symbols the converter delivers as button symbols (Scene_JSON 4). Absent: none. */
   buttons?: ButtonModel[];
   /** Dynamic and input text fields (DefineEditText that is not static). Absent: none. */
