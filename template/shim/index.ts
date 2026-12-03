@@ -73,4 +73,5 @@ export { URLVariables } from './URLVariables';
 export { IOErrorEvent, ProgressEvent, SecurityErrorEvent } from './netEvents';
 export { ContextMenuEvent } from './ContextMenuEvent';
 export { Font, FontStyle, FontType } from './Font';
+export { flash_utils_Proxy, isFlashProxy, proxyValues } from './FlashProxy';
 export { StyleSheet } from './StyleSheet';
