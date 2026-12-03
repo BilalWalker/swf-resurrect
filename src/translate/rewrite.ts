@@ -15,7 +15,7 @@ import type { ClassNode, InterfaceNode, Node, TokRange } from './scanner';
 import type { Token } from './tokenizer';
 import type { MemberContext, RewriteContext, RewriteResult, Rewriter, TokenSlice } from './emitTs';
 import { isReference, resolveIdentifier } from './implicitThis';
-import { emittedMemberName, instanceFieldType, lookupInstance, staticFieldType } from './memberTables';
+import { chainEnd, emittedMemberName, instanceFieldType, lookupInstance, staticFieldType } from './memberTables';
 import { coerceToDeclared } from './intCoerce';
 import type { MemberKindFound, MemberTables } from './memberTables';
 import type { Diagnostic, ImportRecord } from './types';
@@ -965,10 +965,15 @@ class ExprRewriter {
     if (t === undefined || t.kind !== 'id') return null;
     const classify = (declared: string | null): 'dict' | 'unknown' | 'other' | null => {
       if (declared === null) return null;
-      if (declared === 'Dictionary' || declared.endsWith('.Dictionary')) return 'dict';
+      if (this.isDictionaryType(declared)) return 'dict';
       return declared === '' || declared === '*' || declared === 'Object' ? 'unknown' : 'other';
     };
     const member = this.member;
+    if (t.text === 'this' && !this.isP(i + 1, '.')) {
+      // Bare `this` inside an instance member of a class that extends Dictionary: `this[k]`, `for each (v in this)`.
+      if (member === null || member.isStatic || !this.extendsDictionary(selfKey(this.opts.self, member.className))) return null;
+      return { kind: 'dict', name: 'this', next: i + 1, text: () => 'this' };
+    }
     if (t.text === 'this') {
       const nameTok = this.toks[i + 2];
       if (member === null || member.isStatic || !this.isP(i + 1, '.') || nameTok === undefined || nameTok.kind !== 'id') return null;
@@ -987,6 +992,26 @@ class ExprRewriter {
       : (instanceFieldType(this.opts.tables, self, t.text) ?? staticFieldType(this.opts.tables, self, t.text));
     const kind = classify(declared);
     return kind === null ? null : { kind, name: t.text, next: i + 1, text: () => this.resolveHead(i) };
+  }
+
+  /** True when a declared type is Dictionary or a translated class whose `extends` chain ends at the Shim Dictionary. */
+  private isDictionaryType(declared: string): boolean {
+    if (declared === 'Dictionary' || declared.endsWith('.Dictionary')) return true;
+    if (declared === '' || declared === '*' || declared === 'Object') return false;
+    const tables = this.opts.tables;
+    const local = selfKey(this.opts.self, declared);
+    const target =
+      this.env.targetOfBinding.get(declared) ??
+      this.opts.plan.bindingOfBare.get(declared) ??
+      (tables.classes.has(declared) ? declared : tables.classes.has(local) ? local : null);
+    return target !== null && this.extendsDictionary(target);
+  }
+
+  /** True when the translated class `cls` extends the Shim Dictionary, directly or through translated classes. */
+  private extendsDictionary(cls: QualifiedName): boolean {
+    if (!this.opts.tables.classes.has(cls)) return false;
+    const end = chainEnd(this.opts.tables, cls);
+    return end.kind === 'shim' && end.name === 'Dictionary';
   }
 
   private undecided(name: string, line: number, form: string): void {
