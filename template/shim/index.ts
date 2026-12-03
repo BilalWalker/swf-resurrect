@@ -29,6 +29,7 @@ export {
 export { FrameLabel, MovieClip, Scene } from './MovieClip';
 export { Dictionary } from './Dictionary';
 export { Namespace } from './Namespace';
+export { XML, XMLList, isXMLValue, toXML, toXMLList, xmlLiteral } from './XML';
 export { Shape } from './Shape';
 export { Rectangle } from './Rectangle';
 export { Point } from './Point';
