@@ -25,6 +25,13 @@ import { decodeLzma, decodeLzmaAlone } from "./lzma";
 import { decodeMochiCrypt } from "./mochiCrypt";
 import { readFacts, type FactsLimits, type FactsResult, type InflateFn } from "./readFacts";
 
+/**
+ * Largest SWF the rule takes out of a wrapper (its file length; the declared length for a CWS or ZWS one), whatever the
+ * upload limit: a loader may hold a movie far larger than itself (mario_crossover_3: 7.6 MB of LZMA, 42.7 MB of SWF),
+ * and the upload limit is for the uploaded file. Chosen, not measured.
+ */
+export const MAX_DECODED_BYTES = 64 * 1024 * 1024;
+
 /** Most wrapper levels that are opened (a wrapper inside a wrapper inside a wrapper). */
 export const MAX_UNWRAP_DEPTH = 3;
 
@@ -40,6 +47,8 @@ export interface UnwrapResult {
   bytes: Uint8Array;
   /** The Facts of `bytes`. */
   read: FactsOk;
+  /** Set when the rule found the movie of a wrapper but it is larger than MAX_DECODED_BYTES; the run is then refused. */
+  tooLarge?: { characterId: number; sizeBytes: number };
 }
 
 /** The one embedded SWF the rule picks inside a file whose Facts were read, or null when rules 1 and 2 do not hold. */
@@ -98,7 +107,10 @@ function swfStart(b: Uint8Array): boolean {
  * and within the limit, and decodes to a SWF, with that SWF's bytes. Null otherwise. The first 8 bytes are decoded
  * alone first, so data that only looks like an LZMA header costs a few bytes of decoding, not the whole stream.
  */
-export function lzmaAloneCandidate(read: FactsOk, limits: FactsLimits): { characterId: number; swf: Uint8Array } | null {
+export function lzmaAloneCandidate(
+  read: FactsOk,
+  limits: FactsLimits,
+): { characterId: number; swf: Uint8Array } | { characterId: number; tooLarge: number } | null {
   if (read.embeddedSwfs.length !== 0) return null;
   const wholeLength = read.body.length + 8;
   for (const r of read.binaryRanges) {
@@ -109,16 +121,21 @@ export function lzmaAloneCandidate(read: FactsOk, limits: FactsLimits): { charac
     // A known size below 2^32 (the high four size bytes zero); an unknown size (all 0xFF) is not a Matryoshka payload.
     if (data[9] !== 0 || data[10] !== 0 || data[11] !== 0 || data[12] !== 0) continue;
     const size = (data[5] | (data[6] << 8) | (data[7] << 16) | (data[8] << 24)) >>> 0;
-    if (size < 8 || size > limits.maxSizeBytes) continue;
+    if (size < 8) continue;
     const head = decodeLzma(data.subarray(0, 5), data.subarray(LZMA_ALONE_HEADER), 8, 8);
     if (head === null || !swfStart(head)) continue;
+    const characterId = read.body[r.start] | (read.body[r.start + 1] << 8);
+    if (size > limits.maxSizeBytes) return { characterId, tooLarge: size };
     const swf = decodeLzmaAlone(data, limits.maxSizeBytes);
-    if (swf !== null) return { characterId: read.body[r.start] | (read.body[r.start + 1] << 8), swf };
+    if (swf !== null) return { characterId, swf };
   }
   return null;
 }
 
-/** Applies the unwrap rule to a file whose Facts were read without refusal. */
+/**
+ * Applies the unwrap rule to a file whose Facts were read without refusal. `limits` bound each SWF taken out of a
+ * wrapper (the pipeline passes MAX_DECODED_BYTES, not the upload limit). A movie found above them sets `tooLarge`.
+ */
 export function unwrapEmbedded(bytes: Uint8Array, read: FactsOk, limits: FactsLimits, inflate: InflateFn): UnwrapResult {
   const steps: UnwrapStep[] = [];
   let current = { bytes, read };
@@ -135,9 +152,14 @@ export function unwrapEmbedded(bytes: Uint8Array, read: FactsOk, limits: FactsLi
     } else {
       const m = mochiCryptCandidate(current.read, limits, inflate) ?? lzmaAloneCandidate(current.read, limits);
       if (m === null) break;
+      if ("tooLarge" in m) return { steps, bytes: current.bytes, read: current.read, tooLarge: { characterId: m.characterId, sizeBytes: m.tooLarge } };
       inner = m.swf;
       characterId = m.characterId;
     }
+    // The file length, or for CWS and ZWS the declared (decoded) length, whichever is larger.
+    const declared = inner.length >= 8 ? (inner[4] | (inner[5] << 8) | (inner[6] << 16) | (inner[7] << 24)) >>> 0 : 0;
+    const sizeBytes = inner[0] === 0x46 ? inner.length : Math.max(inner.length, declared);
+    if (sizeBytes > limits.maxSizeBytes) return { steps, bytes: current.bytes, read: current.read, tooLarge: { characterId, sizeBytes } };
     const r = readFacts(inner, limits, inflate);
     if (!r.ok) break;
     steps.push({ characterId, signature: r.facts.signature, version: r.facts.version, sizeBytes: inner.length });

@@ -14,7 +14,7 @@ import type { ClassPathEntry } from '../emit/classPaths';
 import type { EmitOptions, EmitResult } from '../emit/emit';
 import type { UnpackInput, UnpackResult } from '../unpack/unpack';
 import { readFacts } from '../facts/readFacts';
-import { unwrapEmbedded } from '../facts/unwrap';
+import { MAX_DECODED_BYTES, unwrapEmbedded } from '../facts/unwrap';
 import { embeddedSwfExample, summariseEmbeddedSwfs } from '../facts/embeddedSwf';
 import type { EmbeddedSwf } from '../facts/embeddedSwf';
 import { scanAbcNames } from '../facts/abcNames';
@@ -94,7 +94,10 @@ export function numbersOf(report: TranslationReport, droppedPlacements: number, 
 }
 /** A refusal found by the Facts stage; no FFDec process has started. */
 class FactsRefusedError extends Error {
-  constructor(readonly reasonCode: ReasonCode) {
+  constructor(
+    readonly reasonCode: ReasonCode,
+    readonly reason?: string,
+  ) {
     super(`input refused: ${reasonCode}`);
   }
 }
@@ -108,6 +111,8 @@ function nodeInflate(data: Uint8Array, maxOutputLength: number): Uint8Array {
 export interface FactsRead {
   facts: Facts | null;
   refusal: ReasonCode | null;
+  /** The sentence of a refusal when the reason code's own sentence would mislead (a wrapper's movie above its limit). */
+  reason?: string;
   /** The decompressed body and the ABC tag ranges, only when the Facts were read without refusal. */
   body?: Uint8Array;
   abcRanges?: TagRange[];
@@ -141,7 +146,15 @@ export async function factsStage(swfPath: string, maxInputBytes: number): Promis
   const r = readFacts(bytes, { maxSizeBytes: maxInputBytes }, nodeInflate);
   if (!r.ok) return { facts: r.facts, refusal: r.reasonCode };
   // Unwrap rule (src/facts/unwrap.ts): the Facts, body and embedded list below are those of the file that is converted.
-  const u = unwrapEmbedded(bytes, r, { maxSizeBytes: maxInputBytes }, nodeInflate);
+  // The upload limit is for the uploaded file; a SWF taken out of a wrapper has its own limit (MAX_DECODED_BYTES).
+  const u = unwrapEmbedded(bytes, r, { maxSizeBytes: MAX_DECODED_BYTES }, nodeInflate);
+  if (u.tooLarge !== undefined) {
+    const mib = (n: number) => (n / (1024 * 1024)).toFixed(1);
+    const reason =
+      `the SWF inside the wrapper (id ${u.tooLarge.characterId}) is ${mib(u.tooLarge.sizeBytes)} MiB, ` +
+      `larger than the ${mib(MAX_DECODED_BYTES)} MiB limit for a SWF taken out of a wrapper`;
+    return { facts: u.read.facts, refusal: 'too-large', reason };
+  }
   const unwrapped = u.steps.length === 0 ? undefined : {
     record: { wrapper: { signature: r.facts.signature, version: r.facts.version, sizeBytes: r.facts.sizeBytes }, steps: u.steps },
     bytes: u.bytes,
@@ -527,7 +540,7 @@ export async function runPipeline(args: PipelineArgs, stages: PipelineStages, io
     const read = await factsStage(resolve(args.swfPath), runLimits.maxSizeMiB * 1024 * 1024);
     facts = read.facts;
     embeddedList = read.embeddedSwfs ?? [];
-    if (read.refusal !== null) throw new FactsRefusedError(read.refusal);
+    if (read.refusal !== null) throw new FactsRefusedError(read.refusal, read.reason);
     // The file every FFDec stage reads: the input, or the SWF taken out of a wrapper (the input is never changed).
     let convertPath = resolve(args.swfPath);
     if (read.unwrapped !== undefined) {
@@ -837,7 +850,7 @@ export async function runPipeline(args: PipelineArgs, stages: PipelineStages, io
 
   // One decision per run (D-A1).
   if (failure instanceof FactsRefusedError) {
-    classified = { kind: 'refused', reasonCode: failure.reasonCode };
+    classified = { kind: 'refused', reasonCode: failure.reasonCode, ...(failure.reason !== undefined ? { reason: failure.reason } : {}) };
   } else if (failure === null && writeFailed) {
     classified = { kind: 'internal', reasonCode: 'internal-error', stage: 'pipeline' };
     referenceId = await writeFailureLogs(new Error('cannot write output files'), 'pipeline', false, resolve(args.swfPath), outputDir);

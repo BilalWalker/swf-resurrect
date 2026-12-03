@@ -8,10 +8,11 @@ import { decideOutcome } from '../../src/outcome/outcome';
 import type { OutcomeNumbers } from '../../src/outcome/outcome';
 import { parseOutcome } from '../../src/outcome/outcomeFile';
 import { unwrapStatement } from '../../src/outcome/reasons';
-import { runPipeline } from '../../src/pipeline/pipeline';
+import { factsStage, runPipeline } from '../../src/pipeline/pipeline';
 import type { PipelineArgs, PipelineStages } from '../../src/pipeline/pipeline';
 import type { VerifyRequest } from '../../src/verify/edge/verifyStage';
 import { TAG, binaryDataTag, buildSwf, tag } from '../support/hostileSwf';
+import { LITERAL_PROPS, lzmaLiterals } from '../support/lzmaLiterals';
 
 const METADATA = 77;
 const inner = (pad = 300, tags: number[][] = []): Uint8Array =>
@@ -106,6 +107,28 @@ describe('unwrap in the pipeline', () => {
     expect(o.outcome).toBe('converted-with-gaps');
     expect(o.gaps[0]).toMatchObject({ kind: 'embedded-swf', count: 2 });
     expect(o.reason).toMatch(/^the file is a wrapper around another SWF that was not converted \(2 embedded/);
+  });
+
+  it('the upload limit is for the uploaded file: a SWF inside that is larger is still taken out', async () => {
+    const big = buildSwf({ tags: [tag(TAG.DoABC, [1, 2, 3]), tag(METADATA, new Array(200_000).fill(0x20))] });
+    const file = buildSwf({ signature: 'CWS', tags: [tag(TAG.DoABC, [1, 2, 3]), binaryDataTag(46, big)] });
+    await writeFile(join(tmp, 'a.swf'), file);
+    const read = await factsStage(join(tmp, 'a.swf'), 50_000);
+    expect(file.length).toBeLessThan(50_000);
+    expect(read.refusal).toBeNull();
+    expect(read.unwrapped?.record.steps).toEqual([{ characterId: 46, signature: 'FWS', version: 10, sizeBytes: big.length }]);
+  });
+
+  it('a SWF inside a wrapper above 64 MiB refuses the run with its own sentence (apparat LZMA-alone)', async () => {
+    const plain = inner();
+    const size = 65 * 1024 * 1024;
+    const payload = Uint8Array.from([LITERAL_PROPS, 0, 0, 0x80, 0, size & 255, (size >> 8) & 255, (size >> 16) & 255, size >>> 24, 0, 0, 0, 0, ...lzmaLiterals(plain)]);
+    const { o, code } = await run(wrapper(payload, 1));
+    expect(code).toBe(3);
+    expect(o.outcome).toBe('refused');
+    expect(o.reasonCode).toBe('too-large');
+    expect(o.reason).toBe('the SWF inside the wrapper (id 1) is 65.0 MiB, larger than the 64.0 MiB limit for a SWF taken out of a wrapper');
+    expect(seen.unpackPath).toBeNull();
   });
 
   it('a refusal of the wrapper itself comes first and nothing is unwrapped', async () => {

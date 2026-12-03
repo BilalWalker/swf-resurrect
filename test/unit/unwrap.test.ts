@@ -74,8 +74,11 @@ describe("unwrap rule", () => {
     expect(unwrap(wrap(as2)).steps).toHaveLength(1);
     // Larger than the size limit of an upload.
     const inner = innerSwf("FWS", 600);
-    expect(unwrap(wrap(inner), { maxSizeBytes: inner.length - 1 }).steps).toEqual([]);
+    const over = unwrap(wrap(inner), { maxSizeBytes: inner.length - 1 });
+    expect(over.steps).toEqual([]);
+    expect(over.tooLarge).toEqual({ characterId: 46, sizeBytes: inner.length });
     expect(unwrap(wrap(inner), { maxSizeBytes: inner.length }).steps).toHaveLength(1);
+    expect(unwrap(wrap(inner), { maxSizeBytes: inner.length }).tooLarge).toBeUndefined();
   });
 
   it("does not unwrap a ZWS payload whose compressed length runs past its end", () => {
@@ -140,9 +143,15 @@ describe("unwrap rule: apparat Matryoshka (LZMA-alone payload)", () => {
     expect(unwrap(wrap(lzmaAlone(new Uint8Array(400).fill(0x41)), 1)).steps).toEqual([]);
   });
 
-  it("does not take a payload whose size is above the limit, or whose stream is cut", () => {
+  it("reports a payload whose size is above the limit without decoding it; does not take a cut stream", () => {
     const inner = innerSwf("FWS", 400);
-    expect(unwrap(wrap(lzmaAlone(inner), 1), { maxSizeBytes: inner.length - 1 }).steps).toEqual([]);
+    const over = unwrap(wrap(lzmaAlone(inner), 1), { maxSizeBytes: inner.length - 1 });
+    expect(over.steps).toEqual([]);
+    expect(over.tooLarge).toEqual({ characterId: 1, sizeBytes: inner.length });
+    // A declared size of 65 MiB on a small stream: refused from the header and the first 8 bytes alone.
+    const claimed = lzmaAlone(inner);
+    claimed.set([0, 0, 0x10, 0x04], 5);
+    expect(unwrap(wrap(claimed, 1), { maxSizeBytes: 64 * 1024 * 1024 }).tooLarge).toEqual({ characterId: 1, sizeBytes: 65 * 1024 * 1024 });
     const data = lzmaAlone(inner);
     expect(unwrap(wrap(data.subarray(0, data.length - 40), 1)).steps).toEqual([]);
   });
