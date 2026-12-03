@@ -301,6 +301,12 @@ export function buildHitView(obj: DisplayObject, isMask: (o: DisplayObject) => b
     visible: obj.visible,
     children: kids.map((k) => buildHitView(k, isMask)),
   };
+  // Sprite.hitArea: the shape of the hit area stands for this sprite; its own content and children take no hit.
+  const area = (obj as { _hitArea?: DisplayObject | null })._hitArea;
+  if (area !== null && area !== undefined) {
+    const stand = hitAreaView(obj, area, isMask);
+    return { ...view, children: stand === null ? [] : [stand] };
+  }
   const areas = graphicsAreas(obj);
   // Graphics draw below the children, so the leaf goes first (topmost-last order).
   if (areas.length > 0) view.children.unshift({ source: obj, gfxOf: obj, x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 0, visible: true, children: [], areas });
@@ -315,6 +321,46 @@ export function buildHitView(obj: DisplayObject, isMask: (o: DisplayObject) => b
   // A Bitmap is hit over its box; it is no InteractiveObject, so the container above it is the target.
   if (obj instanceof Bitmap && obj._shapeBounds !== null) return { ...view, bounds: { ...obj._shapeBounds } };
   return view;
+}
+
+/** A node with one transform part and one child: the steps between two coordinate spaces in the hit view. */
+function step(owner: DisplayObject, part: Partial<Pick<HitView, 'x' | 'y' | 'scaleX' | 'scaleY' | 'rotation'>>, child: HitView): HitView {
+  return { source: owner, x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 0, visible: true, ...part, children: [child] };
+}
+
+/**
+ * The hit view of `area` as a child of `owner` in the owner's hit view: every shape of the area is a leaf of the
+ * owner (`gfxOf`), so a hit on it picks the owner. The area is taken as visible. It may be anywhere in the display
+ * list: the view goes from the owner's space up to the top (each ancestor's inverse: scale, rotation, position, each
+ * as its own node, since a hit node applies them in one fixed order) and down again to the area. Null when a scale on
+ * the owner's chain is 0.
+ */
+function hitAreaView(owner: DisplayObject, area: DisplayObject, isMask: (o: DisplayObject) => boolean): HitView | null {
+  const mark = (v: HitView): HitView => ({ ...v, gfxOf: owner, children: v.children.map(mark) });
+  let inner: HitView = { ...mark(buildHitView(area, isMask)), visible: true };
+  // Down from the top to the area: the area's ancestors, nearest last. A direct child of the owner needs none.
+  const chainOf = (o: DisplayObject): DisplayObject[] => {
+    const out: DisplayObject[] = [];
+    for (let p = o._parent; p !== null && !isStage(p); p = (p as DisplayObject)._parent) out.push(p as DisplayObject);
+    return out;
+  };
+  const areaChain = chainOf(area);
+  const at = areaChain.indexOf(owner);
+  if (at >= 0) {
+    // The owner is an ancestor of the area: only the nodes between the two.
+    for (const p of areaChain.slice(0, at)) inner = step(owner, { x: p.x, y: p.y, scaleX: p._scaleX, scaleY: p._scaleY, rotation: p.rotation }, inner);
+    return inner;
+  }
+  for (const p of areaChain) inner = step(owner, { x: p.x, y: p.y, scaleX: p._scaleX, scaleY: p._scaleY, rotation: p.rotation }, inner);
+  // Up from the owner to the top: the innermost wrapper undoes the topmost ancestor, the outermost the owner itself.
+  const up = [owner, ...chainOf(owner)].reverse();
+  for (const p of up) {
+    if (p._scaleX === 0 || p._scaleY === 0) return null;
+    inner = step(owner, { x: -p.x, y: -p.y }, inner);
+    inner = step(owner, { rotation: -p.rotation }, inner);
+    inner = step(owner, { scaleX: 1 / p._scaleX, scaleY: 1 / p._scaleY }, inner);
+  }
+  return inner;
 }
 
 /**

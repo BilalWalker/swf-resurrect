@@ -162,6 +162,22 @@ export class Sprite extends DisplayObjectContainer {
     return (this._gfx ??= new Graphics());
   }
   /**
+   * Another sprite whose shape is the hit region of this one. While it is set, the pointer hits this sprite where the
+   * hit area has a shape, and nowhere else: this sprite's own content and children take no hit. The hit area need not
+   * be visible or a child of this sprite; its own mouseEnabled is not looked at.
+   */
+  get hitArea(): Sprite | null {
+    return this.#hitArea;
+  }
+  set hitArea(v: Sprite | null) {
+    this.#hitArea = v ?? null;
+  }
+  /** Read by the hit view (runtime/stageTree.ts), which must not meet a hitArea a class of the game overrides. */
+  get _hitArea(): Sprite | null {
+    return this.#hitArea;
+  }
+  #hitArea: Sprite | null = null;
+  /**
    * The sprite follows the pointer until stopDrag or until another sprite starts a drag. `bounds` (a Rectangle in the
    * parent's coordinates) limits where the registration point may go. The position changes on pointer moves.
    */
