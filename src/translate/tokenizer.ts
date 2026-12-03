@@ -1,7 +1,7 @@
 // AS3 lexer. Pure: no node:* imports, no regular expressions on source text.
 // Token offsets refer to the normalised source (see normalizeNewlines).
 
-export type TokenKind = 'id' | 'num' | 'str' | 'regex' | 'punct' | 'comment' | 'bad';
+export type TokenKind = 'id' | 'num' | 'str' | 'regex' | 'xml' | 'punct' | 'comment' | 'bad';
 
 export interface Token {
   kind: TokenKind;
@@ -93,7 +93,7 @@ export function tokenize(source: string): Token[] {
   const regexAllowed = (): boolean => {
     const p = prev;
     if (p === null) return true;
-    if (p.kind === 'num' || p.kind === 'str' || p.kind === 'regex') return false;
+    if (p.kind === 'num' || p.kind === 'str' || p.kind === 'regex' || p.kind === 'xml') return false;
     if (p.kind === 'id') return REGEX_AFTER_KEYWORDS.has(p.text);
     if (p.kind === 'punct') return !(p.text === ')' || p.text === ']');
     return true;
@@ -220,6 +220,17 @@ export function tokenize(source: string): Token[] {
       continue;
     }
 
+    // E4X XML literal (`<a>…</a>`, `<a/>`, `<>…</>`) where an operand starts: one token, so a `/` or a quote inside it
+    // is not read as code. Not after `.` or `new`: `Vector.<int>` and `new <int>[…]` are type arguments.
+    const before = prev as Token | null;
+    if (c === 60 && regexAllowed() && !(before !== null && (before.text === '.' || before.text === 'new'))) {
+      const e = xmlLiteralEnd(src, pos);
+      if (e > 0) {
+        push('xml', start, e, startLine);
+        continue;
+      }
+    }
+
     // Punctuation, longest match
     let matched = 0;
     for (const p of PUNCT4) if (src.startsWith(p, pos)) matched = 4;
@@ -236,4 +247,84 @@ export function tokenize(source: string): Token[] {
   }
 
   return tokens;
+}
+
+function isXmlNameStart(c: number): boolean {
+  return (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c === 95 || c === 58;
+}
+
+/** Offset after `close`, from `from`, or -1. */
+function after(src: string, from: number, close: string): number {
+  const k = src.indexOf(close, from);
+  return k < 0 ? -1 : k + close.length;
+}
+
+/** Offset after the `{…}` expression that starts at `from` (a `{`), or -1. Strings inside are skipped. */
+function braceEnd(src: string, from: number): number {
+  let depth = 0;
+  for (let i = from; i < src.length; i++) {
+    const c = src.charCodeAt(i);
+    if (c === 34 || c === 39) {
+      const k = src.indexOf(src[i], i + 1);
+      if (k < 0) return -1;
+      i = k;
+    } else if (c === 123) depth++;
+    else if (c === 125 && --depth === 0) return i + 1;
+  }
+  return -1;
+}
+
+/**
+ * Offset one past the E4X literal that starts at `start` (a `<`), or -1 when no well-formed element or list starts
+ * there. Comments, CDATA sections, processing instructions and `{…}` expressions are skipped whole.
+ */
+function xmlLiteralEnd(src: string, start: number): number {
+  const first = src.charCodeAt(start + 1);
+  if (!isXmlNameStart(first) && first !== 62) return -1;
+  let depth = 0;
+  let i = start;
+  while (i < src.length) {
+    const c = src.charCodeAt(i);
+    if (c === 123) {
+      i = braceEnd(src, i);
+      if (i < 0) return -1;
+      continue;
+    }
+    if (c !== 60) {
+      i++;
+      continue;
+    }
+    if (src.startsWith('<!--', i)) i = after(src, i + 4, '-->');
+    else if (src.startsWith('<![CDATA[', i)) i = after(src, i + 9, ']]>');
+    else if (src.startsWith('<?', i)) i = after(src, i + 2, '?>');
+    else if (src.charCodeAt(i + 1) === 47) {
+      i = after(src, i + 2, '>');
+      if (i < 0) return -1;
+      if (--depth === 0) return i;
+      continue;
+    } else {
+      // An opening tag (or `<>`): attributes may hold quotes and `{…}`.
+      let j = i + 1;
+      while (j < src.length && src.charCodeAt(j) !== 62) {
+        const d = src.charCodeAt(j);
+        if (d === 34 || d === 39) {
+          const k = src.indexOf(src[j], j + 1);
+          if (k < 0) return -1;
+          j = k + 1;
+        } else if (d === 123) {
+          j = braceEnd(src, j);
+          if (j < 0) return -1;
+        } else if (d === 60) return -1;
+        else j++;
+      }
+      if (j >= src.length) return -1;
+      const selfClosing = src.charCodeAt(j - 1) === 47;
+      i = j + 1;
+      if (!selfClosing) depth++;
+      else if (depth === 0) return i;
+      continue;
+    }
+    if (i < 0) return -1;
+  }
+  return -1;
 }

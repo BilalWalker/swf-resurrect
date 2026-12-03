@@ -475,6 +475,7 @@ class Scanner {
     for (let q = a; q < b; q++) {
       const t = this.tk(q) as Token;
       if (t.kind === 'bad') return 'unrecognised or unterminated token';
+      if (t.kind === 'xml') return 'E4X (XML) is not supported';
       if (t.kind === 'punct') {
         if (t.text === '..' || t.text === '@' || t.text === '::') return 'E4X or namespace syntax';
         if (t.text === '.' && this.isP(this.tk(q + 1), '(')) return 'E4X filter expression';
