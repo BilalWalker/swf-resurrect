@@ -40,7 +40,7 @@ export { Vector3D } from './Vector3D';
 export { Matrix3D } from './Matrix3D';
 export { PerspectiveProjection, Transform } from './Transform';
 export { trace, setTraceSink } from './trace';
-export { getDefinitionByName, getQualifiedClassName, getTimer, isInstanceOf, registerDefinitions } from './utils';
+export { getDefinitionByName, getQualifiedClassName, getQualifiedSuperclassName, getTimer, isInstanceOf, registerDefinitions } from './utils';
 export { ArgumentError, DefinitionError, EOFError, IOError, IllegalOperationError, SecurityError, UninitializedError, VerifyError } from './errors';
 export { ByteArray, Endian } from './ByteArray';
 export { BitmapData, BitmapDataChannel } from './BitmapData';
