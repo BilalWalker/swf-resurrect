@@ -33,7 +33,7 @@ export const SHIM_MEMBER_TABLE: ShimMemberTable = {
   "Endian": {"extends":null,"members":[]},
   "ErrorEvent": {"extends":"Event","members":[{"name":"clone","kind":"method"},{"name":"errorID","kind":"property"},{"name":"text","kind":"property"},{"name":"toString","kind":"method"}]},
   "Event": {"extends":null,"members":[{"name":"bubbles","kind":"property"},{"name":"cancelable","kind":"property"},{"name":"clone","kind":"method"},{"name":"currentTarget","kind":"property"},{"name":"eventPhase","kind":"property"},{"name":"formatToString","kind":"method"},{"name":"isDefaultPrevented","kind":"method"},{"name":"preventDefault","kind":"method"},{"name":"target","kind":"property"},{"name":"toString","kind":"method"},{"name":"type","kind":"property"}]},
-  "EventDispatcher": {"extends":null,"members":[{"name":"addEventListener","kind":"method"},{"name":"dispatchEvent","kind":"method"},{"name":"hasEventListener","kind":"method"},{"name":"removeEventListener","kind":"method"}]},
+  "EventDispatcher": {"extends":null,"members":[{"name":"addEventListener","kind":"method"},{"name":"dispatchEvent","kind":"method"},{"name":"hasEventListener","kind":"method"},{"name":"removeEventListener","kind":"method"},{"name":"willTrigger","kind":"method"}]},
   "ExternalInterface": {"extends":null,"members":[]},
   "Font": {"extends":null,"members":[{"name":"fontName","kind":"property"},{"name":"fontStyle","kind":"property"},{"name":"fontType","kind":"property"},{"name":"hasGlyphs","kind":"method"}]},
   "FontStyle": {"extends":null,"members":[]},

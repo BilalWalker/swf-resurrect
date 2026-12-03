@@ -186,6 +186,18 @@ export class EventDispatcher implements IEventDispatcher {
     return (this.listeners.get(type)?.length ?? 0) > 0;
   }
 
+  /**
+   * True when a listener for the type is on this object or on one of its ancestors on the display list (the objects
+   * an event of the type from here would reach). An object that is not a display object has no ancestors, so this
+   * is hasEventListener for it.
+   */
+  willTrigger(type: string): boolean {
+    for (let at: unknown = this; at instanceof EventDispatcher; at = (at as { parent?: unknown }).parent) {
+      if (at.hasEventListener(type)) return true;
+    }
+    return false;
+  }
+
   /** Calls every listener in the snapshot taken at the start, in priority order. */
   dispatchEvent(e: Event): void {
     e.target = this;
@@ -227,7 +239,7 @@ export interface IEventDispatcher {
   /** Flash returns a Boolean; the Shim's EventDispatcher returns nothing, so the type allows both. */
   dispatchEvent(event: Event): boolean | void;
   hasEventListener(type: string): boolean;
-  /** Not in the Shim's EventDispatcher; a class of the game may have it. */
+  /** Optional in the type: a class of the game that only names the interface may leave it out. */
   willTrigger?(type: string): boolean;
 }
 export const IEventDispatcher: AS3InterfaceToken<IEventDispatcher> = defineInterface<IEventDispatcher>('flash.events.IEventDispatcher');

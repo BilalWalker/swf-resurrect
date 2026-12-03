@@ -147,6 +147,13 @@ Where a commit body says what it did not verify, the task repeats it. Those item
   - Tests: `test/unit/arraySortOn.test.ts` (new)
   - _Requirements: 18.10_
 
+- [x] 59. Shim: `EventDispatcher.willTrigger`
+  - angry-birds-online stopped on "willTrigger is not defined": the Shim had no such member, so the bare call in a class that extends EventDispatcher was left without `this.`. `willTrigger(type)` walks the object and its `parent` chain and answers true at the first listener for the type.
+  - From the AS3 documentation, not read in Ruffle and not measured.
+  - Commits: this commit
+  - Tests: `test/unit/willTrigger.test.ts` (new)
+  - _Requirements: 12.8_
+
 ### Block D: Translate fixes
 
 - [x] 21. Translate: casts, type tests and primitive constructors

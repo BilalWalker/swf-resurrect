@@ -204,6 +204,7 @@ These are decisions of the project owner (the user). They are recorded, not open
 5. `Event.preventDefault` and `isDefaultPrevented` SHALL work for a cancelable event.
 6. `for (k in displayObject)` SHALL list only dynamic properties.
 7. `Graphics` SHALL have `drawRect`, `drawRoundRect`, `drawEllipse`, `curveTo` and `cubicCurveTo`. `drawRoundRect` has square corners (Named_Limit `drawRoundRect-corners`).
+8. `EventDispatcher` SHALL have `willTrigger(type)`: true when the object or one of its ancestors on the display list has a listener for the type.
 
 ### Requirement 13: Class names for reflection
 
