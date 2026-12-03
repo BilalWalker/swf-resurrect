@@ -1,5 +1,6 @@
 // Plain-data model produced by the converter IO reader and consumed by the pure converter.
 // Types only; JSON-serialisable; no classes, Map or Date.
+import type { BlendModeName } from '../../template/runtime/scene';
 import type { SwfHeader } from './ffdecXml';
 
 export interface TagsModel {
@@ -79,6 +80,8 @@ export type TimelineOp =
       hasFilters?: boolean;
       /** True only for a blend mode other than normal (0 and 1); normal is drawn exactly. */
       hasBlendMode?: boolean;
+      /** Set whenever the placement carries a blend mode, 'normal' included, so a move can reset it. */
+      blendMode?: BlendModeName | 'normal';
     }
   | { kind: 'remove'; depth: number; characterId?: number }
   | { kind: 'label'; name: string }

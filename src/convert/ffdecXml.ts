@@ -1,4 +1,5 @@
 import { XMLParser } from 'fast-xml-parser';
+import { BLEND_MODE_NAMES } from '../../template/runtime/scene';
 import { MissingHeaderValueError, XmlVersionError } from '../unpack/errors';
 import type {
   ColorTransformModel,
@@ -539,6 +540,8 @@ function parsePlace(item: PNode, kind: string, ctx: ParseCtx): TimelineOp | unde
   if (attrBool(attrs, p.flagHasBlendMode)) {
     const mode = attrNum(attrs, p.blendMode);
     if (mode !== undefined && mode !== 0 && mode !== 1) op.hasBlendMode = true;
+    // SWF blend modes 2 to 14 are Flash's named modes; 0, 1, an absent value and any other number are drawn as normal.
+    op.blendMode = mode !== undefined && Number.isInteger(mode) && mode >= 2 && mode <= 14 ? BLEND_MODE_NAMES[mode - 2] : 'normal';
   }
   return op;
 }

@@ -1,6 +1,6 @@
 // PURE: placement resolution for one timeline (design, "Placement resolution").
 // No fs, child_process, clock, randomness or locale-dependent calls.
-import type { ColorTransform8, DisplayListEntry, Matrix6 } from '../../template/runtime/scene';
+import type { BlendModeName, ColorTransform8, DisplayListEntry, Matrix6 } from '../../template/runtime/scene';
 import { MalformedFrameDataError } from './errors';
 import type { ColorTransformModel, MatrixModel, TimelineOp, UnsupportedKind } from './model';
 
@@ -52,6 +52,14 @@ interface Placed {
   name: string;
   /** Set on a mask placement; kept on the resolved entry (Requirement 12.1). */
   clipDepth?: number;
+  /** Omitted when normal. */
+  blendMode?: BlendModeName;
+}
+
+/** The blend mode a placement leaves: its own when it carries one ('normal' clears it), else `previous`. */
+function nextBlendMode(own: BlendModeName | 'normal' | undefined, previous: BlendModeName | undefined): BlendModeName | undefined {
+  if (own === undefined) return previous;
+  return own === 'normal' ? undefined : own;
 }
 
 const IDENTITY_MATRIX: MatrixModel = { a: 1, b: 0, c: 0, d: 1, txTwips: 0, tyTwips: 0 };
@@ -86,6 +94,7 @@ function toEntry(depth: number, p: Placed): DisplayListEntry {
   ];
   const entry: DisplayListEntry = { depth, symbolId: p.symbolId, matrix, colorTransform, name: p.name };
   if (p.clipDepth !== undefined) entry.clipDepth = p.clipDepth;
+  if (p.blendMode !== undefined) entry.blendMode = p.blendMode;
   return entry;
 }
 
@@ -182,6 +191,7 @@ export function resolveTimeline(input: ResolveTimelineInput): ResolvedTimeline {
           colorTransform: op.colorTransform ?? IDENTITY_CT,
           name: op.name ?? '',
           clipDepth,
+          blendMode: nextBlendMode(op.blendMode, undefined),
         });
       } else if (hasChar) {
         if (!old && !droppedDepths.has(depth)) bad(`move with character at empty depth ${depth}`);
@@ -192,6 +202,7 @@ export function resolveTimeline(input: ResolveTimelineInput): ResolvedTimeline {
           colorTransform: op.colorTransform ?? old?.colorTransform ?? IDENTITY_CT,
           name: op.name ?? old?.name ?? '',
           clipDepth: clipDepth ?? old?.clipDepth,
+          blendMode: nextBlendMode(op.blendMode, old?.blendMode),
         });
       } else {
         if (!old) bad(`move at empty depth ${depth}`);
@@ -202,6 +213,7 @@ export function resolveTimeline(input: ResolveTimelineInput): ResolvedTimeline {
           colorTransform: op.colorTransform ?? prev.colorTransform,
           name: op.name ?? prev.name,
           clipDepth: clipDepth ?? prev.clipDepth,
+          blendMode: nextBlendMode(op.blendMode, prev.blendMode),
         });
       }
 

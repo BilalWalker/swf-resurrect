@@ -18,7 +18,26 @@ export interface DisplayListEntry {
   colorTransform: ColorTransform8; // rMul gMul bMul aMul rAdd gAdd bAdd aAdd
   name: string; // "" = no instance name
   clipDepth?: number; // only on a mask placement; integer >= depth
+  blendMode?: BlendModeName; // omitted when normal
 }
+
+/** Flash's blend mode names other than normal, in SWF order (blend mode 2 is `layer`, 14 is `hardlight`). */
+export const BLEND_MODE_NAMES = [
+  'layer',
+  'multiply',
+  'screen',
+  'lighten',
+  'darken',
+  'difference',
+  'add',
+  'subtract',
+  'invert',
+  'alpha',
+  'erase',
+  'overlay',
+  'hardlight',
+] as const;
+export type BlendModeName = (typeof BLEND_MODE_NAMES)[number];
 
 export interface SpriteSymbol {
   type: 'sprite';
@@ -136,6 +155,9 @@ function checkEntries(list: unknown[], path: string, symbols: Record<string, unk
     checkNumberTuple(entry.colorTransform, 8, `${ep}.colorTransform`);
     if (typeof entry.name !== 'string') fail(`${ep}.name`, 'must be a string');
     if (entry.clipDepth !== undefined) checkInt(entry.clipDepth, `${ep}.clipDepth`, depth);
+    if (entry.blendMode !== undefined && !(BLEND_MODE_NAMES as readonly unknown[]).includes(entry.blendMode)) {
+      fail(`${ep}.blendMode`, `must be one of ${BLEND_MODE_NAMES.join(', ')} when present`);
+    }
   });
 }
 
