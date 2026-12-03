@@ -7,7 +7,8 @@ import { Bitmap } from '../shim/Bitmap';
 import type { DisplayObjectContainer } from '../shim/Sprite';
 import { isStage, type Stage } from '../shim/Stage';
 import type { NodeHandle, RenderBackend, ShapeBounds, TextDraw } from './backend';
-import type { HitArea, HitNode } from './hitTest';
+import type { HitArea, HitNode, OutlinePath, ShapeOutline } from './hitTest';
+import { flatten, type Ring } from './overlap';
 import { namedLimit } from '../shim/errorSink';
 import { planGraphics } from './graphicsPlan';
 import type { Matrix6 } from './scene';
@@ -230,6 +231,37 @@ export function describeTarget(obj: DisplayObject | Stage): string {
   return parts.reverse().join('.');
 }
 
+const IDENTITY: [number, number, number, number, number, number] = [1, 0, 0, 1, 0, 0];
+const outlines = new WeakMap<ShapeJson, ShapeOutline>();
+
+/**
+ * The outline of a shape for hit testing, made once per Shape_JSON: every path that has a fill or a stroke, its curves
+ * as straight segments (overlap.ts). A closed stroke ring gets its closing segment. A stroke is hit within half its
+ * width, at least half a pixel in the shape's own space (a hairline has width 0).
+ */
+export function outlineOf(shape: ShapeJson): ShapeOutline {
+  const have = outlines.get(shape);
+  if (have !== undefined) return have;
+  const close = (ring: Ring): Ring => (ring.length > 2 ? [...ring, ring[0]!] : ring);
+  const made: OutlinePath[] = [];
+  for (const p of shape.paths) {
+    if (p.fill === null && p.stroke === null) continue;
+    const stroked = p.stroke !== null;
+    made.push({
+      filled: p.fill !== null,
+      half: p.stroke === null ? 0 : Math.max(p.stroke.width / 2, 0.5),
+      contours: p.contours.map((c) => {
+        const outer = flatten(c.outer, IDENTITY);
+        const holes = c.holes.flatMap((h) => flatten(h, IDENTITY));
+        // A filled path is closed by its fill; its stroke runs round the whole ring.
+        return stroked && p.fill !== null ? { outer: outer.map(close), holes: holes.map(close) } : { outer, holes };
+      }),
+    });
+  }
+  outlines.set(shape, made);
+  return made;
+}
+
 /** Snapshot of a display subtree in the shape hitTest expects. */
 export interface HitView extends HitNode {
   source: DisplayObject;
@@ -260,7 +292,10 @@ export function buildHitView(obj: DisplayObject, isMask: (o: DisplayObject) => b
   const areas = graphicsAreas(obj);
   // Graphics draw below the children, so the leaf goes first (topmost-last order).
   if (areas.length > 0) view.children.unshift({ source: obj, gfxOf: obj, x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 0, visible: true, children: [], areas });
-  if (obj instanceof ShapeObject) return { ...view, bounds: obj.bounds };
+  if (obj instanceof ShapeObject) {
+    const outline = obj.shape === null ? undefined : outlineOf(obj.shape);
+    return outline === undefined ? { ...view, bounds: obj.bounds } : { ...view, bounds: obj.bounds, outline };
+  }
   // A TextField is hit over its whole box, empty or not (Ruffle: the box is the hit area).
   if (obj instanceof TextField) return { ...view, bounds: { x: obj._box.x, y: obj._box.y, width: obj.width, height: obj.height } };
   // A loaded image is hit over its whole box; it is no InteractiveObject, so the Loader above it is the target.

@@ -27,7 +27,7 @@ export interface OverlapNode {
 
 const CURVE_STEPS = 8;
 
-type Ring = readonly (readonly [number, number])[];
+export type Ring = readonly (readonly [number, number])[];
 
 /** One path of one shape, flattened into stage space: the rings of its contours and the box of the outer rings. */
 interface Region {
@@ -43,7 +43,7 @@ function isTransformNode(p: object | null): p is OverlapNode {
 }
 
 /** Flattens the commands into rings (one per M), curves into `CURVE_STEPS` segments, through `m`. */
-function flatten(cmds: readonly PathCmd[], m: Affine): Ring[] {
+export function flatten(cmds: readonly PathCmd[], m: Affine): Ring[] {
   const rings: [number, number][][] = [];
   let cur: [number, number][] | null = null;
   let px = 0;

@@ -15,14 +15,24 @@ export interface HitNode {
   readonly bounds?: ShapeBounds;
   /** Filled areas of code-drawn graphics, in local coordinates (circles and polygons). Hit like bounds. */
   readonly areas?: readonly HitArea[];
+  /**
+   * The outline of a timeline shape, in the coordinates of `bounds`. When present, a point inside `bounds` hits only
+   * where the shape has paint: inside a fill (and in none of its holes) or on a stroke. Absent: the whole of `bounds`.
+   */
+  readonly outline?: ShapeOutline;
 }
 
-export type HitArea = { kind: 'circle'; x: number; y: number; r: number } | { kind: 'polygon'; points: readonly (readonly [number, number])[] };
+type HitRing = readonly (readonly [number, number])[];
+/** One path of a shape, flattened to straight rings. `half` is half the stroke width, 0 for no stroke. */
+export interface OutlinePath {
+  readonly filled: boolean;
+  readonly contours: readonly { readonly outer: readonly HitRing[]; readonly holes: readonly HitRing[] }[];
+  readonly half: number;
+}
+export type ShapeOutline = readonly OutlinePath[];
 
-function inArea(a: HitArea, px: number, py: number): boolean {
-  if (a.kind === 'circle') return (px - a.x) ** 2 + (py - a.y) ** 2 <= a.r * a.r;
+function inRing(pts: HitRing, px: number, py: number): boolean {
   let inside = false;
-  const pts = a.points;
   for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
     const [xi, yi] = pts[i]!;
     const [xj, yj] = pts[j]!;
@@ -31,9 +41,49 @@ function inArea(a: HitArea, px: number, py: number): boolean {
   return inside;
 }
 
+function nearRing(pts: HitRing, px: number, py: number, d: number): boolean {
+  for (let i = 1; i < pts.length; i++) {
+    const [ax, ay] = pts[i - 1]!;
+    const [bx, by] = pts[i]!;
+    const vx = bx - ax;
+    const vy = by - ay;
+    const len = vx * vx + vy * vy;
+    const t = len === 0 ? 0 : Math.min(1, Math.max(0, ((px - ax) * vx + (py - ay) * vy) / len));
+    const qx = ax + t * vx - px;
+    const qy = ay + t * vy - py;
+    if (qx * qx + qy * qy <= d * d) return true;
+  }
+  return false;
+}
+
+/**
+ * True where the shape has paint. A fill is even-odd inside the outer rings of a contour and in none of its holes
+ * (the rule of overlap.ts); a stroke is hit within half its width of a segment.
+ */
+export function inOutline(outline: ShapeOutline, px: number, py: number): boolean {
+  for (const p of outline) {
+    for (const c of p.contours) {
+      if (p.filled) {
+        let inside = false;
+        for (const ring of c.outer) if (inRing(ring, px, py)) inside = !inside;
+        if (inside && !c.holes.some((h) => inRing(h, px, py))) return true;
+      }
+      if (p.half > 0 && (c.outer.some((r) => nearRing(r, px, py, p.half)) || c.holes.some((r) => nearRing(r, px, py, p.half)))) return true;
+    }
+  }
+  return false;
+}
+
+export type HitArea = { kind: 'circle'; x: number; y: number; r: number } | { kind: 'polygon'; points: readonly (readonly [number, number])[] };
+
+function inArea(a: HitArea, px: number, py: number): boolean {
+  if (a.kind === 'circle') return (px - a.x) ** 2 + (py - a.y) ** 2 <= a.r * a.r;
+  return inRing(a.points, px, py);
+}
+
 function inBody(node: HitNode, lx: number, ly: number): boolean {
   const b = node.bounds;
-  if (b && lx >= b.x && lx <= b.x + b.width && ly >= b.y && ly <= b.y + b.height) return true;
+  if (b && lx >= b.x && lx <= b.x + b.width && ly >= b.y && ly <= b.y + b.height && (node.outline === undefined || inOutline(node.outline, lx, ly))) return true;
   return node.areas !== undefined && node.areas.some((a) => inArea(a, lx, ly));
 }
 
