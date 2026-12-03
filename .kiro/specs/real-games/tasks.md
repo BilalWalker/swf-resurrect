@@ -249,6 +249,14 @@ Where a commit body says what it did not verify, the task repeats it. Those item
   - Tests: `test/unit/vectorConstructor.test.ts` (new), `test/unit/rewrite.test.ts`
   - _Requirements: 18.1_
 
+- [x] 58. Translate and Emit: `describeType(cls)..constant`, the descendant form, gives the constants
+  - Checked after a report that `describeType(CharacterInfo)..constant` came back empty in mario_crossover_3. It does not. `..constant` is written `.$descendants("constant")` and finds the `constant` children of the `<type>` that Emit builds, and `src/classes.ts` lists all 19 public constants of `CharacterInfo`. No code change.
+  - The game's "cannot initiate" comes from `GameSettingsValues.initiate`, which reads `describeType(GameSettingsValues)..accessor`. Accessors are outside the approved scope (Requirement 18.8), so that list is empty and the game throws. Nothing in the game's scripts calls `CharacterInfo.initiate`. `Cheats.setUpCheats` also reads `..accessor`. It does not throw, but it registers no cheat.
+  - Verified with the Shim's `Array.sortOn` applied to the converted copy only: the game now stops in `GameSettingsValues.initiate`.
+  - Commits: this commit
+  - Tests: `test/unit/describeTypeConstants.test.ts` (a CharacterInfo-shaped class with `..constant`)
+  - _Requirements: 18.8_
+
 ### Block E: Runtime and Convert, drawing and input
 
 - [x] 27. Runtime and Convert: shapes

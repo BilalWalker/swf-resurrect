@@ -90,6 +90,42 @@ describe('describeType, constants only', () => {
     expect(Color.listed({})).toEqual([]);
   });
 
+  it('gives the constants to the descendant form `describeType(cls)..constant` too (mario_crossover_3 CharacterInfo)', () => {
+    const INFO = `package game
+{
+   import flash.utils.describeType;
+   public class Info
+   {
+      private static var ctr:int = -1;
+      public static const IND_NUM:int = ctr = ctr + 1;
+      public static const Mario:Array = [1, "Mario"];
+      public static const Luigi:Array = [0, "Luigi"];
+      private static var _arr:Array = [];
+      public static function initiate():Array
+      {
+         var list:XMLList = describeType(Info)..constant;
+         var n:int = list.length();
+         if (!n) throw new Error("cannot initiate");
+         for (var i:int = 0; i < n; i++) if (list[i].@type == "Array") _arr.push(Info[list[i].@name]);
+         return _arr;
+      }
+   }
+}
+`;
+    const infoScene = { formatVersion: 1, rootSymbolId: 0, symbols: { '0': { type: 'sprite', frames: [], labels: {}, className: 'game.Info' } } } as unknown as SceneJson;
+    const info = planTranslate([{ className: 'game.Info', source: INFO }], infoScene, tsSyntaxCheck).classes.find((c) => c.className === 'game.Info')!;
+    expect(info.text).toContain(`${DESCRIBE_TYPE_READ}(Info).$descendants("constant")`);
+    const classesTs = buildClassesTs(infoScene, ['game.Info'], new Set(), new Map(), true, new Map(), [], new Map([['game.Info', info.constants ?? []]]));
+    const shim = {
+      XML, XMLList, toXML, toXMLList, xmlLiteral, isXMLValue, trace: () => undefined,
+      getDefinitionByName, getQualifiedClassName, getQualifiedSuperclassName, registerDefinitions,
+    };
+    const { Info } = evalTranslated(info.text, { '../../shim': shim });
+    evalTranslated(classesTs, { '../shim': shim, '../shim/errorSink': { namedLimit }, './game/Info': { Info } });
+    expect(Info.initiate()).toEqual([[1, 'Mario'], [0, 'Luigi']]);
+    takeNamedLimits();
+  });
+
   it('leaves classes.ts without describeType when no class calls it', () => {
     const t = buildClassesTs(scene, ['game.Color'], new Set(), new Map(), true, new Map(), []);
     expect(t).not.toContain('describeType');
