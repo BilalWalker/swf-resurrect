@@ -166,7 +166,8 @@ function installArrayExtras(): void {
   if (arraySortInstalled) return;
   arraySortInstalled = true;
   // eslint-disable-next-line @typescript-eslint/unbound-method
-  const original = Array.prototype.sort;
+  // Typed by hand: the Shim's arrayExt adds the AS3 overloads to the global Array type, and `typeof` would pick one.
+  const original = Array.prototype.sort as (this: unknown[], compareFn?: (a: any, b: any) => number) => unknown[];
   const sortWith = (arr: unknown[], cmp: ((a: unknown, b: unknown) => number) | null, flags: number): unknown => {
     const numeric = (flags & 16) !== 0;
     const fold = (flags & 1) !== 0;

@@ -180,6 +180,16 @@ Where a commit body says what it did not verify, the task repeats it. Those item
   - Tests: `test/unit/getBounds.test.ts` (three cases added)
   - _Requirements: 12.11_
 
+- [x] 72. Shim: `Array.sort` takes the AS3 options
+  - mario_crossover_3 `CustomMovieClip.removeObjsFromFrames` calls `param2.sort(Array.NUMERIC)`. JavaScript's sort takes a function only and threw "The comparison function must be either a function or undefined: 16".
+  - `template/shim/arrayExt.ts` replaces `Array.prototype.sort` (not enumerable, as `sortOn`). `sort(options)` compares the elements themselves under the options; `sort(compare, options)` uses the function, and DESCENDING, UNIQUESORT and RETURNINDEXEDARRAY still apply. Both share `sortWith` with `sortOn`, so the options mean the same in all three. `sort()` and `sort(compare)` go straight to the built-in sort and are unchanged; typed arrays are not touched.
+  - Type declarations: two overloads on the global `Array<T>`, so the call type-checks in an emitted project. Translate is not changed: the call is emitted as written.
+  - From the AS3 documentation, not read in Ruffle and not measured: the two call forms and what each option does. Ours: equal elements keep their order. The line is under "Not yet verified" in `flash-behaviour.md`.
+  - Not run: a conversion of mario_crossover_3 (the round was running on this Mac); the fix is shown by the unit tests.
+  - Commits: this commit
+  - Tests: `test/unit/arraySort.test.ts` (new), `test/unit/arraySortOn.test.ts` (unchanged, still passes)
+  - _Requirements: 18.11_
+
 ### Block D: Translate fixes
 
 - [x] 21. Translate: casts, type tests and primitive constructors
