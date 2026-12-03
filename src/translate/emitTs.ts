@@ -1099,9 +1099,12 @@ class Emitter {
       const head = pkgFn ? (safe === n.name ? `export function ${n.name}` : `function ${safe}`) : `${this.modifiers(n.modifiers, false)}${name}`;
       this.push(d, `${head}(${params})${ret === '' ? '' : ': ' + ret} {`);
       this.span(n.startLine, n.body.openLine, 'translated');
-      // An int or uint parameter holds the coerced argument (AVM2 coerces on the call).
+      // An int or uint parameter holds the coerced argument (AVM2 coerces on the call). A String parameter given an
+      // XML or XMLList holds its text (`f(x.@id)`, mario_crossover_3 `LevelID.getWorldNumber`); other values pass as
+      // they are.
       for (const p of n.params) {
         if (!p.rest && (p.typeText === 'int' || p.typeText === 'uint')) this.push(d + 1, `${p.name} = ${coerceToDeclared(p.typeText, p.name)};`);
+        else if (!p.rest && p.typeText === 'String') this.push(d + 1, `if (isXMLValue(${p.name})) ${p.name} = String(${p.name});`);
       }
       if (plan !== null) this.bodyItems(plan, d + 1);
       else this.nodeList(hoistFunctions(n.body.nodes), d + 1, cls);
