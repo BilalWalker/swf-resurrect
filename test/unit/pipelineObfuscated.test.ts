@@ -94,10 +94,10 @@ describe('obfuscated in the Outcome_File (task 17.2)', () => {
     expect((await outcome()).obfuscated).toEqual({ detected: false, namesScanned: 0, invalidNames: 0, sourceSignals: null });
   });
 
-  it('a ZWS file gives null (detection did not run)', async () => {
+  it('a ZWS file is decoded and scanned like the others', async () => {
     await writeFile(join(tmp, 'a.swf'), buildSwf({ signature: 'ZWS' }));
     await runPipeline(args(), stages(false), io);
-    expect((await outcome()).obfuscated).toBeNull();
+    expect((await outcome()).obfuscated).toEqual({ detected: false, namesScanned: 0, invalidNames: 0, sourceSignals: null });
   });
 
   it('a refused file gives null and starts no stage', async () => {

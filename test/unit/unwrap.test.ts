@@ -10,11 +10,6 @@ const METADATA = 77;
 
 /** A real small SWF with `pad` bytes of a Metadata tag, so it can outweigh the wrapper around it. */
 function innerSwf(sig: "FWS" | "CWS" | "ZWS", pad = 200, extra: number[][] = []): Uint8Array {
-  if (sig === "ZWS") {
-    // Header, compressed length, 5 property bytes, then that many data bytes (never decoded).
-    const data = Array.from({ length: pad }, (_, i) => i & 255);
-    return Uint8Array.from([0x5a, 0x57, 0x53, 10, 0, 0, 1, 0, pad & 255, (pad >> 8) & 255, 0, 0, 0x5d, 0, 0, 1, 0, ...data]);
-  }
   return buildSwf({ signature: sig, tags: [tag(TAG.DoABC, [1, 2, 3]), tag(METADATA, Array.from({ length: pad }, () => 0x20)), ...extra] });
 }
 
@@ -84,7 +79,8 @@ describe("unwrap rule", () => {
 
   it("does not unwrap a ZWS payload whose compressed length runs past its end", () => {
     const z = innerSwf("ZWS", 200);
-    z[8] = 201;
+    const past = z.length - 17 + 1;
+    z.set([past & 255, (past >> 8) & 255, 0, 0], 8);
     expect(unwrap(wrap(z)).steps).toEqual([]);
   });
 

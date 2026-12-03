@@ -4,6 +4,7 @@
  */
 import type { Facts, ReasonCode } from "../outcome/outcome";
 import { detectEmbeddedSwfs, type EmbeddedSwf } from "./embeddedSwf";
+import { decodeLzma } from "./lzma";
 import { parseBody, scriptVersionOf, type TagRange } from "./swfBody";
 
 /** Declared decompressed length above this is refused `too-large` (chosen, not measured). */
@@ -58,15 +59,16 @@ export function readFacts(bytes: Uint8Array, limits: FactsLimits, inflate: Infla
   if (bytes.length > limits.maxSizeBytes) return { ok: false, reasonCode: "too-large", facts };
   if (declaredLength > MAX_UNCOMPRESSED) return { ok: false, reasonCode: "too-large", facts };
 
-  // Step 3: ZWS is header facts only (no LZMA decoder).
-  if (sig === "ZWS") {
-    facts.source.header = ["signature", "version", "compression", "sizeBytes", "declaredLength"];
-    return { ok: true, facts, body: new Uint8Array(0), abcRanges: [], embeddedSwfs: [], binaryRanges: [] };
-  }
-
+  // Step 3: the body, decompressed. ZWS: bytes 8-12 the compressed length (not needed), 12-17 the LZMA properties,
+  // then the raw stream; its uncompressed size is the declared length minus the 8 header bytes.
   let body: Uint8Array;
   if (sig === "FWS") {
     body = bytes.subarray(8);
+  } else if (sig === "ZWS") {
+    if (declaredLength < 8 || bytes.length < 17) return { ok: false, reasonCode: "damaged", facts };
+    const decoded = decodeLzma(bytes.subarray(12, 17), bytes.subarray(17), declaredLength - 8, MAX_UNCOMPRESSED);
+    if (decoded === null) return { ok: false, reasonCode: "damaged", facts };
+    body = decoded;
   } else {
     if (declaredLength < 8) return { ok: false, reasonCode: "damaged", facts };
     try {

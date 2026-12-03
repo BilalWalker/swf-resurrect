@@ -8,8 +8,8 @@
  *  2. E is at least half of F (2 * E.sizeBytes >= F's uncompressed length). A loader is mostly its payload; a file
  *     with a large timeline or code of its own that carries a small SWF as an asset is not a wrapper of it.
  *  3. E's bytes are a file the Facts_Reader accepts with the same limits as an upload (signature, version, size limit,
- *     declared length, a readable body; an ActionScript 1/2 file passes, as an upload does since the AVM1 path). A ZWS payload is header facts
- *     only (there is no LZMA decoder), so for ZWS the header's compressed length must also fit inside the payload.
+ *     declared length, a readable body; an ActionScript 1/2 file passes, as an upload does since the AVM1 path). For a ZWS payload the
+ *     header's compressed length must also fit inside the payload.
  * A file with no embedded SWF can still be a MochiCrypt preloader (mochiCrypt.ts): when a DefineBinaryData that is at
  * least half of F decodes as a MochiCrypt payload to a SWF E that passes rule 3, E is converted the same way.
  * The rule is applied again to E, at most MAX_UNWRAP_DEPTH times in all. When it does not apply, the current file is

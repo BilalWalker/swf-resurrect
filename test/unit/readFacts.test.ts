@@ -49,13 +49,25 @@ describe("readFacts", () => {
     expect(r).toMatchObject({ ok: false, reasonCode: "damaged" });
   });
 
-  it("step 3: ZWS gives header-only facts", () => {
-    const r = read(buildSwf({ signature: "ZWS" }));
-    expect(r.ok).toBe(true);
-    if (!r.ok) return;
-    expect(r.facts).toMatchObject({
-      signature: "ZWS", compression: "lzma", stage: null, frameRate: null, declaredFrames: null, scriptVersion: "unknown",
-    });
+  it("step 3: ZWS is decoded with LZMA and gives the same facts as FWS", () => {
+    const spec = { width: 640, height: 480, frameRate: 30, frames: 3, tags: [tag(TAG.DoABC, [1, 2, 3])] };
+    const z = read(buildSwf({ ...spec, signature: "ZWS" }));
+    const f = read(buildSwf(spec));
+    expect(z.ok && f.ok).toBe(true);
+    if (!z.ok || !f.ok) return;
+    expect(z.facts).toMatchObject({ signature: "ZWS", compression: "lzma", stage: { width: 640, height: 480 }, frameRate: 30, declaredFrames: 3 });
+    expect(z.facts.scriptVersion).toBe(f.facts.scriptVersion);
+    expect(Buffer.from(z.body).equals(Buffer.from(f.body))).toBe(true);
+    expect(z.abcRanges).toEqual(f.abcRanges);
+  });
+
+  it("step 3: a ZWS stream cut short, or a declared length its stream does not reach, is damaged", () => {
+    const z = buildSwf({ signature: "ZWS", tags: [tag(TAG.DoABC, [1, 2, 3])] });
+    expect(read(cut(z, z.length - 4))).toMatchObject({ ok: false, reasonCode: "damaged" });
+    expect(read(cut(z, 16))).toMatchObject({ ok: false, reasonCode: "damaged" });
+    const longer = z.slice();
+    longer[4] += 1;
+    expect(read(longer)).toMatchObject({ ok: false, reasonCode: "damaged" });
   });
 
   it("step 3: the 128 MiB cap on the declared length is too-large", () => {

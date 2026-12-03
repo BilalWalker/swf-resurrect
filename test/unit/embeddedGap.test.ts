@@ -95,8 +95,9 @@ describe('embedded-swf in the pipeline', () => {
     expect(o.embeddedSwfs).toEqual({ count: 1, totalBytes: inner.length, largestBytes: inner.length });
     expect(o.reason).toMatch(/^the file is a wrapper around another SWF that was not converted \(1 embedded, 0\.0 MiB\); /);
   });
-  it('a ZWS wrapper is a gap too; a payload without a signature is not', async () => {
-    const z = await run(buildSwf({ tags: [binaryDataTag(7, embeddedSwfBytes('ZWS'))] }));
+  it('a ZWS payload that does not decode is a gap too; a payload without a signature is not', async () => {
+    const zws = embeddedSwfBytes('ZWS');
+    const z = await run(buildSwf({ tags: [binaryDataTag(7, zws.subarray(0, zws.length - 3))] }));
     expect(z.outcome).toBe('converted-with-gaps');
     expect(z.gaps[0].kind).toBe('embedded-swf');
     await rm(join(tmp, 'out'), { recursive: true, force: true });

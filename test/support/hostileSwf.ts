@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { deflateSync, inflateSync } from "node:zlib";
+import { zwsFile } from "./lzmaLiterals";
 
 /** Byte builder for SWF headers, tags and damaged variants. No FFDec involved (robustness Requirement 5.9, 8.1). */
 
@@ -68,7 +69,7 @@ export function buildBody(spec: SwfSpec = {}): number[] {
   return [...rect(0, w, 0, h), fixed & 255, (fixed >> 8) & 255, ...u16(spec.frames ?? 1), ...tags.flat()];
 }
 
-/** A whole file. `CWS` compresses the body with zlib; `ZWS` writes a fake LZMA envelope (never decoded). */
+/** A whole file. `CWS` compresses the body with zlib; `ZWS` with LZMA (every byte a literal, test/support/lzmaLiterals). */
 export function buildSwf(spec: SwfSpec = {}): Uint8Array {
   const sig = spec.signature ?? "FWS";
   const body = buildBody(spec);
@@ -76,7 +77,7 @@ export function buildSwf(spec: SwfSpec = {}): Uint8Array {
   const head = [...Buffer.from(sig, "latin1"), spec.version ?? 10, ...u32(declared)];
   if (sig === "FWS") return Uint8Array.from([...head, ...body]);
   if (sig === "CWS") return Uint8Array.from([...head, ...deflateSync(Uint8Array.from(body))]);
-  return Uint8Array.from([...head, ...u32(4), 0x5d, 0, 0, 1, 0, 0, 0, 0, 0]);
+  return zwsFile(spec.version ?? 10, declared, Uint8Array.from(body));
 }
 
 /** Replaces the body of a built file (after the 8 byte header) with `deflate(body)` for CWS. */
@@ -208,7 +209,7 @@ export function binaryDataTag(characterId: number, data: ArrayLike<number>): num
   return tag(TAG.DefineBinaryData, [...u16(characterId), ...u32(0), ...Array.from(data)], true);
 }
 
-/** A small embedded SWF for a binary-data payload: FWS and CWS are real files, ZWS is a header with a few bytes. */
+/** A small embedded SWF for a binary-data payload: a real file of each signature. */
 export function embeddedSwfBytes(sig: "FWS" | "CWS" | "ZWS", version = 10): Uint8Array {
   return buildSwf({ signature: sig, version });
 }

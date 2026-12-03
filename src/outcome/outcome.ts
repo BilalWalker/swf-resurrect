@@ -68,7 +68,6 @@ export interface Facts {
   compression: "none" | "zlib" | "lzma";
   sizeBytes: number;
   declaredLength: number;
-  /** null for ZWS. */
   stage: { width: number; height: number } | null;
   frameRate: number | null;
   declaredFrames: number | null;

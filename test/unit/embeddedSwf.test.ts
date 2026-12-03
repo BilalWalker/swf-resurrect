@@ -50,9 +50,9 @@ describe("embedded SWF detection", () => {
     expect(embedded([sprite])).toEqual([]);
   });
 
-  it("an outer ZWS file has no readable body and reports none", () => {
-    const r = readFacts(buildSwf({ signature: "ZWS" }), limits, nodeInflate);
-    expect(r.ok && r.embeddedSwfs).toEqual([]);
+  it("an outer ZWS file is decoded and reports what it holds", () => {
+    const r = readFacts(buildSwf({ signature: "ZWS", tags: [binaryDataTag(46, embeddedSwfBytes("FWS"))] }), limits, nodeInflate);
+    expect(r.ok && r.embeddedSwfs.map((e) => [e.characterId, e.signature])).toEqual([[46, "FWS"]]);
   });
 
   it("never throws on a tag cut short or ranges beyond the body", () => {

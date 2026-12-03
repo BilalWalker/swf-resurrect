@@ -154,7 +154,7 @@ async function invalidNamesOf(path: string): Promise<number | null> {
   try {
     const bytes = new Uint8Array(await readFile(path));
     const r = readFacts(bytes, { maxSizeBytes: Number.MAX_SAFE_INTEGER }, nodeInflate);
-    if (!r.ok || r.facts.signature === 'ZWS') return null;
+    if (!r.ok) return null;
     return scanAbcNames(r.body, r.abcRanges).invalidNames;
   } catch {
     return null;
@@ -537,8 +537,8 @@ export async function runPipeline(args: PipelineArgs, stages: PipelineStages, io
       await writeFile(convertPath, read.unwrapped.bytes);
       io.out(`[unwrap] ok (the SWF inside the wrapper is converted: id ${unwrapped.steps.map((s) => s.characterId).join(' > ')})\n`);
     }
-    // ABC_Name_Scan and the verdict: after the Facts, before the first FFDec call. A ZWS file has no readable body, so no verdict.
-    if (facts !== null && facts.signature !== 'ZWS' && read.body !== undefined && read.abcRanges !== undefined) {
+    // ABC_Name_Scan and the verdict: after the Facts, before the first FFDec call.
+    if (facts !== null && read.body !== undefined && read.abcRanges !== undefined) {
       obfuscated = obfuscationVerdict(scanAbcNames(read.body, read.abcRanges));
     }
     // Recovery (D-B4, D-B5): only for an obfuscated verdict, on a copy; Unpack then runs once, never twice.
