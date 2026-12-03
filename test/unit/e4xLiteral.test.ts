@@ -1,4 +1,4 @@
-// E4X literals `<a b={e}>{e}</a>` and `<>…</>` (translate D11), run against test/support/xmlStub.
+// E4X literals `<a b={e}>{e}</a>` and `<>…</>` (translate D11), run against the Shim's XML.
 import { describe, expect, it } from 'vitest';
 import { splitXmlLiteral } from '../../src/translate/rewrite';
 import { translateMain } from '../support/e4xHarness';
@@ -28,7 +28,7 @@ describe('E4X literals (D11)', () => {
     expect(r.diagnostics.filter((d) => d.kind === 'unsupported-construct' || d.kind === 'unresolved-identifier')).toEqual([]);
     expect(r.text).toContain('xmlLiteral(["<save lvl=", " who=", "><note>", "</note></save>"], [this.level, name, name + "!"])');
     const m = new r.Main();
-    expect(m.make('a<b')).toBe('<save lvl="4" who="a&lt;b"><note>a&lt;b!</note></save>');
+    expect(m.make('a<b')).toBe('<save lvl="4" who="a&lt;b">\n  <note>a&lt;b!</note>\n</save>') // AS3 prettyPrinting, indent 2;
     expect(m.plain()).toBe(2);
     expect(m.list()).toBe(3);
   });

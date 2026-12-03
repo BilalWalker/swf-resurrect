@@ -1,7 +1,7 @@
-// E4X descendants, children and method-named children (translate D11), run against test/support/xmlStub.
+// E4X descendants, children and method-named children (translate D11), run against the Shim's XML.
 import { describe, expect, it } from 'vitest';
 import { translateMain } from '../support/e4xHarness';
-import { XML } from '../support/xmlStub';
+import { XML } from '../../template/shim/XML';
 
 const FN = (sig: string, body: string): string => `      public function ${sig}\n      {\n${body}\n      }`;
 const DOC = '<lvl><row><cell id="1"/><cell id="2"/></row><row><cell id="3"/><name>Bob</name></row></lvl>';
@@ -25,7 +25,7 @@ describe('E4X descendants and children (D11)', () => {
     const m = new r.Main();
     const x = new XML(DOC);
     expect(m.cells(x)).toBe(3);
-    expect(m.all(x)).toBe(6);
+    expect(m.all(x)).toBe(7); // as AS3: the text node of <name> counts
     expect(m.ids(x)).toBe('123');
     expect(m.kids(x)).toBe(2);
     expect(m.lastId(x)).toBe('3');

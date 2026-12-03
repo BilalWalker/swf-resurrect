@@ -1,7 +1,7 @@
 // `x.public::name` and the other access namespaces read as `x.name` (translate D11); other namespaces stay refused.
 import { describe, expect, it } from 'vitest';
 import { translateMain } from '../support/e4xHarness';
-import { XML } from '../support/xmlStub';
+import { XML } from '../../template/shim/XML';
 
 const FN = (sig: string, body: string): string => `      public function ${sig}\n      {\n${body}\n      }`;
 

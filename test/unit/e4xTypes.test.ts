@@ -1,5 +1,5 @@
 // E4X first version (translate D11): XML and XMLList types, `new XML`, the `XML(v)` and `XMLList(v)` conversions,
-// and plain child access, which the Shim's Proxy answers at run time. Run against test/support/xmlStub.
+// and plain child access, which the Shim's Proxy answers at run time. Run against the Shim's XML.
 import { describe, expect, it } from 'vitest';
 import { translateMain } from '../support/e4xHarness';
 

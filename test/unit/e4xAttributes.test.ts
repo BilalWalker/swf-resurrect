@@ -1,7 +1,7 @@
-// E4X attributes (translate D11): read, write and delete, run against test/support/xmlStub.
+// E4X attributes (translate D11): read, write and delete, run against the Shim's XML.
 import { describe, expect, it } from 'vitest';
 import { translateMain } from '../support/e4xHarness';
-import { XML } from '../support/xmlStub';
+import { XML } from '../../template/shim/XML';
 
 const FN = (sig: string, body: string): string => `      public function ${sig}\n      {\n${body}\n      }`;
 
@@ -36,7 +36,7 @@ describe('E4X attributes (D11)', () => {
     expect(r.text).toContain('x.$setAttr("id", 5);');
     expect(r.text).toContain('x.item.$setAttr("name", "n" + 1);');
     expect(r.text).toContain('x.$deleteAttr("gone");');
-    expect(new r.Main().set(new XML('<a gone="1"><item/></a>'))).toBe('<a id="5"><item name="n1"/></a>');
+    expect(new r.Main().set(new XML('<a gone="1"><item/></a>'))).toBe('<a id="5">\n  <item name="n1"/>\n</a>');
   });
 
   it('leaves a compound assignment to an attribute untranslated', () => {

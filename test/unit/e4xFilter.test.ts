@@ -1,7 +1,7 @@
-// E4X filter predicates `x.(pred)` (translate D11), run against test/support/xmlStub.
+// E4X filter predicates `x.(pred)` (translate D11), run against the Shim's XML.
 import { describe, expect, it } from 'vitest';
 import { translateMain } from '../support/e4xHarness';
-import { XML } from '../support/xmlStub';
+import { XML } from '../../template/shim/XML';
 
 const FN = (sig: string, body: string): string => `      public function ${sig}\n      {\n${body}\n      }`;
 const DOC = '<lvl><e id="1" k="a"><w>3</w></e><e id="2" k="b"><w>9</w></e><f id="2"/></lvl>';
