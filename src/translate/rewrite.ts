@@ -662,8 +662,10 @@ class ExprRewriter {
       return { text: fx.text, next: k + 1 };
     }
     if (t.text.includes('§')) throw new ExprError('FFDec could not decompile this code (a §§ stack or jump form)');
-    // E4X (`x.*`, `x.@a`, `x..a`, `x.(filter)`) is out of scope: the statement is left untranslated, not the file broken.
-    if (t.kind === 'punct' && (t.text === '..' || (t.text === '.' && (this.isP(i + 1, '*') || this.isP(i + 1, '@') || this.isP(i + 1, '('))))) {
+    // E4X attributes (translate D11): `x.@a`, `x.@*`, `x.@[e]` read through $attr, `x.@a = v` writes through $setAttr.
+    if (t.kind === 'punct' && t.text === '.' && this.isP(i + 1, '@')) return this.e4xAttribute(i, hi);
+    // E4X forms not translated yet: the statement is left untranslated, not the file broken.
+    if (t.kind === 'punct' && (t.text === '..' || (t.text === '.' && (this.isP(i + 1, '*') || this.isP(i + 1, '('))))) {
       throw new ExprError(`E4X "${t.text === '..' ? '..' : '.' + this.toks[i + 1].text}" is not supported`);
     }
     if (t.kind === 'punct' && t.text === '@') throw new ExprError('E4X "@" is not supported');
@@ -729,9 +731,12 @@ class ExprRewriter {
       case 'as':
         if (i > 0) return this.typeOperator(i, lo);
         return this.raw(i);
-      case 'delete':
+      case 'delete': {
+        const attr = this.e4xDeleteAttribute(i, hi);
+        if (attr !== null) return attr;
         this.checkDelete(i);
         return this.dictionaryDelete(i, hi) ?? this.raw(i);
+      }
       case 'in':
         if (i > 0) return this.dictionaryIn(i, lo, hi);
         return this.raw(i);
@@ -1215,6 +1220,56 @@ class ExprRewriter {
     const from = this.operandStart(i, lo);
     if (from >= i || r.next > hi) throw new ExprError('"in" without an operand');
     return { text: '', next: r.next, wrap: { from, before: `${r.text()}.has(`, after: ')' } };
+  }
+
+  /** The attribute name after the `@` at `j` as a call argument: `"a"`, `"*"` or the rewritten `[e]` expression. */
+  private e4xAttributeName(j: number, hi: number): { arg: string; next: number } {
+    const n = this.toks[j + 1];
+    if (n === undefined) throw new ExprError('E4X "@" without a name');
+    if (n.kind === 'id') return { arg: JSON.stringify(n.text), next: j + 2 };
+    if (n.kind === 'punct' && n.text === '*') return { arg: '"*"', next: j + 2 };
+    if (n.kind === 'punct' && n.text === '[') {
+      const close = this.closeOf(j + 1, hi);
+      if (close <= j + 2) throw new ExprError('E4X "@[]" without a name');
+      return { arg: this.range(j + 2, close).trim(), next: close + 1 };
+    }
+    throw new ExprError(`E4X "@${n.text}" is not supported`);
+  }
+
+  /** `.@a` read (`.$attr("a")`) or `.@a = v` written (`.$setAttr("a", v)`); the `.` is at `i` (translate D11). */
+  private e4xAttribute(i: number, hi: number): Parsed {
+    const a = this.e4xAttributeName(i + 1, hi);
+    const op = this.toks[a.next];
+    if (op !== undefined && op.kind === 'punct' && op.text === '=') {
+      const end = this.assignmentEnd(a.next + 1, hi);
+      if (end === a.next + 1) throw new ExprError('E4X attribute assignment without a value');
+      return { text: `.$setAttr(${a.arg}, ${this.range(a.next + 1, end).trim()})`, next: end };
+    }
+    if (op !== undefined && op.kind === 'punct' && (ASSIGN_OPS.has(op.text) || op.text === '++' || op.text === '--')) {
+      throw new ExprError(`"${op.text}" on an E4X attribute is not supported`);
+    }
+    return { text: `.$attr(${a.arg})`, next: a.next };
+  }
+
+  /** `delete R.@a` becomes `R.$deleteAttr("a")` when the operand ends with the attribute; else null. */
+  private e4xDeleteAttribute(i: number, hi: number): Parsed | null {
+    let depth = 0;
+    let at = -1;
+    let q = i + 1;
+    for (; q < hi; q++) {
+      const t = this.toks[q];
+      if (t.kind !== 'punct') continue;
+      if (t.text === '(' || t.text === '[' || t.text === '{') depth++;
+      else if (t.text === ')' || t.text === ']' || t.text === '}') {
+        if (depth === 0) break;
+        depth--;
+      } else if (depth === 0 && t.text === '.' && this.isP(q + 1, '@')) at = q;
+      else if (depth === 0 && t.text !== '.' && t.text !== '@' && t.text !== '*') break;
+    }
+    if (at < 0) return null;
+    const a = this.e4xAttributeName(at + 1, hi);
+    if (a.next !== q) return null;
+    return { text: `${this.range(i + 1, at).trim()}.$deleteAttr(${a.arg})`, next: a.next };
   }
 
   /** True when the key tokens `[lo, hi)` are names, literals and member access only (no call, no side effect). */
