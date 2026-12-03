@@ -124,6 +124,7 @@ export function planTranslate(
     SHIM_MEMBER_TABLE,
   );
 
+  const sameClassBody = copiesBySource(sorted);
   const translated = new Map<string, TranslatedClass>();
   const translateOne = (s: ScriptSource, cuts?: ReadonlySet<string>, selfRegister = false): TranslatedClass => {
     const dot = s.className.lastIndexOf('.');
@@ -135,6 +136,7 @@ export function planTranslate(
       selfQualified: s.className,
       siblingClasses,
       childNames: childNamesByClass?.get(s.className),
+      sameClassBody,
       syntaxCheck,
       ...(cuts !== undefined ? { cuts } : {}),
       ...(selfRegister ? { selfRegister } : {}),
@@ -232,5 +234,28 @@ export function planTranslate(
     importCycles: hazards.problems,
     classes: [...emitted].sort(compareCodeUnits).map((n) => translated.get(n) as TranslatedClass),
     skippedScripts: [...skippedScripts].sort(compareCodeUnits),
+  };
+}
+
+/**
+ * Whether two classes are copies: the same source once the package header (`package a.b` up to `{`) is taken out, and
+ * no `static var` (a mutable static would be two states, so the copy bound matters). Pure.
+ */
+export function copiesBySource(sources: readonly ScriptSource[]): (a: string, b: string) => boolean {
+  const body = new Map<string, string | null>();
+  for (const s of sources) {
+    const src = normalizeNewlines(s.source);
+    const toks = tokenize(src).filter((t) => t.kind !== 'comment');
+    let key: string | null = null;
+    const p = toks.findIndex((t) => t.kind === 'id' && t.text === 'package');
+    const brace = p < 0 ? -1 : toks.findIndex((t, i) => i > p && t.kind === 'punct' && t.text === '{');
+    const mutableStatic = toks.some((t, i) => t.kind === 'id' && t.text === 'static' && toks[i + 1]?.kind === 'id' && toks[i + 1]?.text === 'var');
+    if (brace > 0 && !mutableStatic) key = src.slice(0, toks[p].start) + src.slice(toks[brace].start);
+    body.set(s.className, key);
+  }
+  return (a, b) => {
+    if (a === b) return true;
+    const x = body.get(a);
+    return x !== undefined && x !== null && x === body.get(b);
   };
 }

@@ -371,6 +371,7 @@ export function translateCore(source: string, options: TranslateOptions): Transl
     imports: refs.imports,
     bare: refs.bare,
     chains: refs.chains,
+    ...(options.sameClassBody !== undefined ? { sameClassBody: options.sameClassBody } : {}),
   };
   // Member tables are built from the unrewritten nodes: base names are read as written.
   const tables =

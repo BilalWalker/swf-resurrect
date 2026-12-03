@@ -35,6 +35,11 @@ export interface TranslateOptions {
    * field initialiser reads the class through the registry). Requirement 37.3.
    */
   selfRegister?: boolean;
+  /**
+   * True when two classes are copies: the same source apart from the package line, and no mutable static. A name that
+   * wildcard imports leave ambiguous between copies is bound to the first (importPlan). Absent: never.
+   */
+  sameClassBody?: (a: string, b: string) => boolean;
   /** Injected parser (decision D4). */
   syntaxCheck: SyntaxCheck;
 }

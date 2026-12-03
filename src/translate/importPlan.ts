@@ -37,6 +37,8 @@ export interface ImportPlanInput {
   chains: ReadonlyArray<{ text: string; qn: QualifiedName; line: number }>;
   /** Targets bound as if the file named them; no effect when already bound. */
   forced?: readonly QualifiedName[];
+  /** True when two classes are copies under two packages (TranslateOptions.sameClassBody). */
+  sameClassBody?: (a: QualifiedName, b: QualifiedName) => boolean;
 }
 
 export interface PlannedImport {
@@ -141,6 +143,16 @@ export function planFileImports(input: ImportPlanInput): ImportPlan {
         });
         cands = own;
       }
+    }
+    if (cands.length > 1 && input.sameClassBody !== undefined && cands.every((c) => (input.sameClassBody as NonNullable<typeof input.sameClassBody>)(cands[0], c))) {
+      // FFDec lists the wildcard imports of every package the script names, wider than the source's: two copies of one
+      // class under two packages both match. Copies behave the same, so the first is bound (bloonstd4's Msg).
+      diagnostics.push({
+        kind: 'loose-type',
+        line: input.bare.get(name) as number,
+        message: `"${name}" matches ${listNames(cands)}, copies of one class; ${cands[0]} is imported`,
+      });
+      cands = [cands[0]];
     }
     if (cands.length > 1) {
       ambiguous.add(name);
