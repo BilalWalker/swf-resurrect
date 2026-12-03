@@ -1,5 +1,5 @@
 import { BufferImageSource, ColorMatrixFilter, Container, FillGradient, FillPattern, Graphics, ImageSource, Matrix, RenderTexture, Sprite, Text, Texture, type FillInput, type Renderer } from 'pixi.js';
-import type { BitmapDraw, ImageDraw, NodeHandle, RenderBackend, ShapeBounds, TextDraw } from '../backend';
+import type { BitmapDraw, ImageDraw, NodeHandle, RenderBackend, ShapeBounds, TextDraw, DrawnBlendMode } from '../backend';
 import { colourMatrix } from '../colourMatrix';
 import type { GfxDraw } from '../graphicsPlan';
 import type { ColorTransform8 } from '../scene';
@@ -421,6 +421,16 @@ export class PixiBackend implements RenderBackend {
 
   setVisible(node: NodeHandle, visible: boolean): void {
     (node as Container).visible = visible;
+  }
+
+  /**
+   * Pixi 8 draws these three with plain WebGL blend functions (node_modules/pixi.js/lib/rendering/renderers/gl/state/
+   * mapWebGLBlendModesToPixi.mjs: `multiply` is DST_COLOR, ONE_MINUS_SRC_ALPHA; `screen` is ONE,
+   * ONE_MINUS_SRC_COLOR; `add` is ONE, ONE), so a transparent texel leaves what is below unchanged. 'normal' gives
+   * 'inherit', the default of a Pixi node, so a child of a blended container is mixed as its parent.
+   */
+  setBlendMode(node: NodeHandle, mode: DrawnBlendMode): void {
+    (node as Container).blendMode = mode === 'normal' ? 'inherit' : mode;
   }
 
   setColorMultiplier(node: NodeHandle, r: number, g: number, b: number, a: number): void {

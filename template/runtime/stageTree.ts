@@ -6,7 +6,7 @@ import { LoadedImage } from '../shim/Loader';
 import { Bitmap } from '../shim/Bitmap';
 import type { DisplayObjectContainer } from '../shim/Sprite';
 import { isStage, type Stage } from '../shim/Stage';
-import type { NodeHandle, RenderBackend, ShapeBounds, TextDraw } from './backend';
+import type { DrawnBlendMode, NodeHandle, RenderBackend, ShapeBounds, TextDraw } from './backend';
 import type { HitArea, HitNode, OutlinePath, ShapeOutline } from './hitTest';
 import { flatten, type Ring } from './overlap';
 import { namedLimit } from '../shim/errorSink';
@@ -66,6 +66,8 @@ interface NodeRecord {
   rotationDeg: number;
   alpha: number;
   visible: boolean;
+  /** The blendMode of the object last pushed; 'normal' before the first. */
+  blendMode: string;
   /** The Graphics and its version last pushed; version -1 when nothing was pushed. */
   gfxVersion: number;
   /** The TextField state last pushed, as one key; null when none was pushed. */
@@ -108,6 +110,7 @@ export class NodeRegistry {
       rotationDeg: obj.rotation,
       alpha: 1,
       visible: true,
+      blendMode: 'normal',
       gfxVersion: -1,
       textKey: null,
       imagePushed: false,
@@ -178,6 +181,14 @@ export class NodeRegistry {
       r.alpha = obj.alpha;
       backend.setAlpha(r.node, r.alpha);
     }
+    if (r.blendMode !== obj.blendMode) {
+      r.blendMode = obj.blendMode;
+      const drawn = DRAWN_BLEND_MODES.has(r.blendMode) && backend.setBlendMode !== undefined;
+      if (!drawn && r.blendMode !== 'normal') {
+        namedLimit(`blend-mode-as-normal:${r.blendMode}`, `blend mode ${r.blendMode} is drawn as normal`);
+      }
+      backend.setBlendMode?.(r.node, drawn ? (r.blendMode as DrawnBlendMode) : 'normal');
+    }
     // Requirement 14.13: only graphics whose version changed are planned and pushed.
     const gfx = obj._gfx;
     if (gfx !== null && gfx.version !== r.gfxVersion) {
@@ -230,6 +241,8 @@ export function describeTarget(obj: DisplayObject | Stage): string {
   return parts.reverse().join('.');
 }
 
+/** The blend modes the registry sends to a backend; every other mode is drawn as normal and named. */
+const DRAWN_BLEND_MODES: ReadonlySet<string> = new Set(['normal', 'multiply', 'screen', 'add']);
 const IDENTITY: [number, number, number, number, number, number] = [1, 0, 0, 1, 0, 0];
 const outlines = new WeakMap<ShapeJson, ShapeOutline>();
 

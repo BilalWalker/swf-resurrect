@@ -1,3 +1,4 @@
+import { ArgumentError } from './errors';
 import type { Graphics } from './Graphics';
 import { EventDispatcher, type Event } from './events';
 import { classNameOf, getPointerPosition, globalToLocal, registerClassName, takeFutureParent } from './internal';
@@ -12,6 +13,11 @@ import type { Rectangle } from './Rectangle';
 import { isStage, type ParentNode, type Stage } from './Stage';
 import { movieLoaderInfo, type MovieLoaderInfo } from './movieInfo';
 import { Transform } from './Transform';
+
+/** Every flash.display.BlendMode value. */
+const BLEND_MODES: ReadonlySet<string> = new Set([
+  'normal', 'layer', 'multiply', 'screen', 'lighten', 'darken', 'difference', 'add', 'subtract', 'invert', 'alpha', 'erase', 'overlay', 'hardlight', 'shader',
+]);
 
 export class DisplayObject extends EventDispatcher {
   get x(): number {
@@ -172,6 +178,22 @@ export class DisplayObject extends EventDispatcher {
     // Each filter class is named once; no filter class is drawn yet (Requirement 16.3).
     for (const f of this._filters) namedLimit(`filter-not-drawn:${classNameOf(f)}`, 'filters are stored and not drawn');
   }
+
+  /**
+   * How the object is mixed with what is below it: a flash.display.BlendMode value. A timeline placement sets it too.
+   * The render backend draws multiply, screen and add; any other value but normal is drawn as normal and recorded as
+   * the Named_Limit `blend-mode-as-normal:<mode>` (stageTree.ts). A value that is no blend mode is an ArgumentError
+   * (#2008), as in the AS3 documentation.
+   */
+  get blendMode(): string {
+    return this.#blendMode;
+  }
+  set blendMode(v: string) {
+    const mode = String(v);
+    if (!BLEND_MODES.has(mode)) throw new ArgumentError('Error #2008: Parameter blendMode must be one of the accepted values.', 2008);
+    this.#blendMode = mode;
+  }
+  #blendMode: string = 'normal';
 
   get alpha(): number {
     return this._alpha;

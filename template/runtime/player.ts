@@ -155,6 +155,15 @@ function isIdentityColor(ct: Readonly<ColorTransform8>): boolean {
   return ct[0] === 1 && ct[1] === 1 && ct[2] === 1 && ct[3] === 1 && ct[4] === 0 && ct[5] === 0 && ct[6] === 0 && ct[7] === 0;
 }
 
+/**
+ * The blend mode of a placement: Scene_JSON `blendMode` (a Flash name; `hardlight` as flash.display.BlendMode has
+ * it), 'normal' when the entry has none or there is no entry. Read by name: older Scene_JSON has no such field.
+ */
+function placedBlendMode(entry: DisplayListEntry | undefined): string {
+  const mode = (entry as { blendMode?: unknown } | undefined)?.blendMode;
+  return typeof mode === 'string' ? mode : 'normal';
+}
+
 export class Player {
   /** The Stage_Object: parent of the root, no backend node. Built before the root so root constructors can read stage. */
   readonly stage = new Stage();
@@ -210,6 +219,11 @@ export class Player {
         applyMatrix: (child, m) => this.applyMatrix(child, m),
         applyColorTransform: (child, ct) => this.applyColor(child, ct),
         entryUpdated: (child, entry) => {
+          // A placement sets the blend mode when it has one or when it differs from the placement before it, so a
+          // mode a script set is kept while the timeline does not change its own.
+          const before = placedBlendMode(this.entries.get(child));
+          const now = placedBlendMode(entry);
+          if (now !== before) child.blendMode = now;
           this.entries.set(child, entry);
         },
         constructFrameOne: (mc) => this.constructFrameOne(mc),

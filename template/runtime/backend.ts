@@ -75,6 +75,11 @@ export interface RenderBackend {
   setVisible(node: NodeHandle, visible: boolean): void;
   setColorMultiplier(node: NodeHandle, r: number, g: number, b: number, a: number): void;
   /**
+   * Optional: how the node is mixed with what is below it. `mode` is 'normal', 'multiply', 'screen' or 'add'; the
+   * registry sends no other value. A backend without it draws every node as normal.
+   */
+  setBlendMode?(node: NodeHandle, mode: DrawnBlendMode): void;
+  /**
    * Draws a colour transform with offsets (multipliers, offsets and the alpha multiplier) by a filter on the node and
    * resets the multiplier state of setColorMultiplier; null removes the filter. The Player passes the transform with
    * the alpha add term already stripped (colourMatrix.ts, stripAlphaAdd).
@@ -110,3 +115,6 @@ export interface RenderBackend {
   /** On-page error text. */
   showError(message: string): void;
 }
+
+/** The blend modes a backend is asked to draw. */
+export type DrawnBlendMode = 'normal' | 'multiply' | 'screen' | 'add';

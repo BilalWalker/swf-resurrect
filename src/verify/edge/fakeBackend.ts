@@ -13,6 +13,8 @@ export interface FakeNode {
   alpha: number;
   visible: boolean;
   colorMultiplier: [number, number, number, number] | null;
+  /** The mode last given to setBlendMode; absent until the first call. */
+  blendMode?: string;
   /** The transform last given to setColorOffset; null when none or removed. */
   colorOffset: ColorTransform8 | null;
   /** The node last given to setMask on this node; null when none or removed. */
@@ -89,6 +91,10 @@ export class FakeBackend implements RenderBackend {
 
   setVisible(node: NodeHandle, visible: boolean): void {
     (node as FakeNode).visible = visible;
+  }
+
+  setBlendMode(node: NodeHandle, mode: string): void {
+    (node as FakeNode).blendMode = mode;
   }
 
   setColorMultiplier(node: NodeHandle, r: number, g: number, b: number, a: number): void {
