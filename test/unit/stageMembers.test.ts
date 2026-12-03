@@ -14,6 +14,10 @@ describe('Stage members', () => {
     expect(stage.scaleMode).toBe(StageScaleMode.SHOW_ALL);
     expect([stage.mouseX, stage.mouseY]).toEqual([0, 0]);
   });
+  it('stage of the Stage is the Stage itself', () => {
+    const { stage } = playerOn(new ManualClock());
+    expect(stage.stage).toBe(stage);
+  });
   it('focus accepts an InteractiveObject, null or the Stage itself', () => {
     const { stage } = playerOn(new ManualClock());
     expect(() => {

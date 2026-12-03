@@ -67,6 +67,10 @@ export class Stage extends EventDispatcher {
     this._quality = String(v).toUpperCase();
     namedLimit('stage-quality', 'Stage.quality is stored and has no effect on drawing');
   }
+  /** The stage itself, as DisplayObject.stage of the Stage is in Flash. */
+  get stage(): Stage {
+    return this;
+  }
   /** Pointer x in stage coordinates: the last position the Player received. */
   get mouseX(): number {
     return getPointerPosition().x;
