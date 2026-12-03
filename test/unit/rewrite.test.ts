@@ -220,9 +220,9 @@ describe('rewrite: Vector conversion, type tests and delete', () => {
     expect(unsupported(out)).toEqual([]);
   });
 
-  it('keeps new Vector.<T>() and refuses a conversion call with no or several arguments', () => {
+  it('gives new Vector.<T>(n) n default elements and refuses a conversion call with no or several arguments', () => {
     const ok = body('      var a:Vector.<int> = new Vector.<int>(3);');
-    expect(ok.text).toContain('new Array<number>(3)');
+    expect(ok.text).toContain('new Array<number>(3).fill(0)');
     expect(unsupported(body('      var a:* = Vector.<int>();'))).toHaveLength(1);
     expect(unsupported(body('      var a:* = Vector.<int>(p, q);'))).toHaveLength(1);
   });

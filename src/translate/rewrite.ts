@@ -1081,7 +1081,7 @@ class ExprRewriter {
     const inner = parseType(this.toks, i + 2, this.chainOfType);
     if (inner === null || !this.isP(inner.next, '>')) throw new ExprError('unsupported Vector type');
     const next = inner.next + 1;
-    if (this.isId(i - 1, 'new')) return { text: `Array<${inner.text}>`, next };
+    if (this.isId(i - 1, 'new')) return this.newVector(i, inner, next, hi);
     if (this.isP(next, '(')) return this.vectorCopy(i, inner, next, hi);
     // A value (`[v, Vector.<T>]`, `c == Vector.<T>`): the class of a Vector, which is Array in the project.
     return { text: 'Array', next };
@@ -1106,6 +1106,41 @@ class ExprRewriter {
     if (depth !== 0 || !this.isP(q + 1, '[')) throw new ExprError('unsupported Vector literal');
     const close = this.closeOf(q + 1, hi);
     return { text: `[${this.range(q + 2, close)}]`, next: close + 1 };
+  }
+
+  /**
+   * `new Vector.<T>(length, fixed)` (after `new`): an array of `length` elements (converted to uint), each the default
+   * value of T: 0 for int, uint and Number, false for Boolean, null otherwise. A bare JS `new Array(n, true)` would be
+   * the two elements `[n, true]`, and `new Array(n)` leaves holes. `fixed` is evaluated and not enforced: the length
+   * of a fixed Vector can still change. `new Vector.<T>()` stays `new Array<T>()`.
+   */
+  private newVector(i: number, inner: Parsed, next: number, hi: number): Parsed {
+    const plain = { text: `Array<${inner.text}>`, next };
+    if (!this.isP(next, '(')) return plain;
+    const close = this.closeOf(next, hi);
+    if (close === next + 1) return plain;
+    const commas: number[] = [];
+    let depth = 0;
+    for (let q = next + 1; q < close; q++) {
+      const t = this.toks[q];
+      if (t.kind !== 'punct') continue;
+      if (t.text === '(' || t.text === '[' || t.text === '{') depth++;
+      else if (t.text === ')' || t.text === ']' || t.text === '}') depth--;
+      else if (depth === 0 && t.text === ',') commas.push(q);
+    }
+    if (commas.length > 1) throw new ExprError('Vector constructor with more than two arguments');
+    const lenEnd = commas.length === 0 ? close : commas[0];
+    const lenTok = this.toks[next + 1];
+    const len = lenEnd === next + 2 && lenTok.kind === 'num' && /^\d+$/.test(lenTok.text) ? lenTok.text : `(${this.range(next + 1, lenEnd)}) >>> 0`;
+    let length = len;
+    if (commas.length === 1) {
+      const f = this.toks[commas[0] + 1];
+      const literal = commas[0] + 2 === close && f.kind === 'id' && (f.text === 'true' || f.text === 'false');
+      if (!literal) length = `[${len}, ${this.range(commas[0] + 1, close)}][0]`;
+    }
+    const elem = inner.next === i + 3 ? this.toks[i + 2].text : '';
+    const fill = elem === 'int' || elem === 'uint' || elem === 'Number' ? '0' : elem === 'Boolean' ? 'false' : 'null as any';
+    return { text: `Array<${inner.text}>(${length}).fill(${fill})`, next: close + 1 };
   }
 
   /** `Vector.<T>(x)`: a copy of x as an array; int and uint elements go through the int and uint coercion. */

@@ -240,6 +240,15 @@ Where a commit body says what it did not verify, the task repeats it. Those item
   - Tests: `test/unit/embeddedBitmapFiles.test.ts`
   - _Requirements: 9.3_
 
+- [x] 57. Translate: `new Vector.<T>(length, fixed)` has `length` default elements
+  - mario_crossover_3 threw "Cannot create property '1' on boolean 'true'" in `GraphicsManager.__clinit`. `new Vector.<Array>(Character.NUM_CHARACTERS, true)` was written `new Array<any[]>(n, true)`, which in JS is the two elements `[n, true]`. `new Vector.<T>(n)` with one argument gave `new Array(n)`: the length was right for a number, but the slots were holes, not the default of T, and a String argument became the only element.
+  - The rewriter now writes `new Vector.<T>(length, fixed)` as `new Array<T>(length).fill(default)`: the length goes through `>>> 0` (a plain digit literal stays as it is), and the default is 0 for int, uint and Number, false for Boolean, null otherwise. A literal `fixed` is dropped; any other `fixed` is still evaluated, after the length. `new Vector.<T>()` stays `new Array<T>()`. Three or more arguments are a statement gap.
+  - `fixed = true` is not enforced: a fixed Vector can still change its length (flash-behaviour.md says so).
+  - mario_crossover_3: 2020 of 2020 classes translated (9 with untranslated code). The game gets past `GraphicsManager`. It is still BLANK. It now throws "_loc5_.sortOn is not a function" in `Games.generateGamesList`: the AS3 Shim has no `Array.sortOn` (`Level` also calls `sortOn(name, Array.NUMERIC)`). That is a separate Shim gap.
+  - Commits: this commit
+  - Tests: `test/unit/vectorConstructor.test.ts` (new), `test/unit/rewrite.test.ts`
+  - _Requirements: 18.1_
+
 ### Block E: Runtime and Convert, drawing and input
 
 - [x] 27. Runtime and Convert: shapes
