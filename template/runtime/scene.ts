@@ -113,11 +113,7 @@ export interface SceneJson {
   formatVersion: 2 | 3 | 4 | 5;
   stage: { width: number; height: number; backgroundColor: string; frameRate: number };
   rootSymbolId: number;
-  /**
-   * validateScene also accepts a BitmapSymbol (formatVersion 5). It is not in this union yet: the Player does not build
-   * one (design D41, template part), so its code reads only these four. A writer uses SceneSymbolWithBitmap.
-   */
-  symbols: Record<string, ShapeSymbol | SpriteSymbol | ButtonSymbol | TextSymbol>;
+  symbols: Record<string, ShapeSymbol | SpriteSymbol | ButtonSymbol | TextSymbol | BitmapSymbol>;
 }
 
 /** Every symbol validateScene accepts, a BitmapSymbol included; the type the converter writes. */

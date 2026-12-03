@@ -330,6 +330,16 @@ Where a commit body says what it did not verify, the task repeats it. Those item
   - Tests: `test/unit/embeddedBinariesRuntime.test.ts` (new; `fetch` is a stand-in in the test)
   - _Requirements: 9.6_
 
+- [x] 67. Runtime: a placed bitmap symbol is a Bitmap child
+  - The Player part of design D41 (Requirement 9.7, owner decision 13). `BitmapSymbol` is in the `SceneJson.symbols` union. `withoutUnrenderableEntries` passes a bitmap symbol through (it threw "reading 'map'" before), and `canRender` accepts an entry whose symbol is a bitmap.
+  - `template/runtime/placedBitmaps.ts` `loadPlacedBitmaps(scene)` decodes the image of every bitmap symbol before the Player starts and gives the pixels by symbol id (`PlayerOptions.bitmapPixels`); `main.ts` and the timeline-only page both call it. The decoder is `decodeImagePixels`, taken out of `embeddedBitmaps.ts` so both loaders use one. An image that fails is Named_Limit `placed-bitmap-not-loaded:<image>` and the placement is a transparent Bitmap of the symbol's size.
+  - `createChild` builds `new Bitmap(bitmapData)` with a new BitmapData of `width` by `height` per instance, registers a container node (the Stage tree pushes the pixels as for any Bitmap) and gives an unnamed placement the next Default_Instance_Name. A button state builds one the same way.
+  - Not checked against Flash, as D41 says: whether two placements share one BitmapData, and smoothing (it is off here, the Bitmap default).
+  - Converted games: mario_crossover_3 has 45 bitmap symbols and no dropped placement left; it gets past the level map and the #2015 loop and stops next at `STAT_VEC[i][obj]`, a Dictionary read through a Vector element that Translate does not rewrite (not a Runtime fault). papasfreezeria has 110 bitmap symbols, starts with no console error and then stops responding in a translated obfuscated loop (`while (true)` with `goto` comments); the same build from main 9311f74 stops in the same loop, so it is not from this task. The full suite and the end-to-end tests were not run.
+  - Commits: this commit
+  - Tests: `test/unit/placedBitmapRuntime.test.ts` (new; FakeBackend, so no picture is checked)
+  - _Requirements: 9.7_
+
 ### Block E: Runtime and Convert, drawing and input
 
 - [x] 27. Runtime and Convert: shapes

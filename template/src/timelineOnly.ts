@@ -1,6 +1,7 @@
 import { Application } from 'pixi.js';
 import { ManualClock } from '../runtime/clock';
 import type { LoadedScene } from '../runtime/loader';
+import { loadPlacedBitmaps } from '../runtime/placedBitmaps';
 import { Player } from '../runtime/player';
 import type { MovieClip } from '../shim/MovieClip';
 import { ONE_SCENE, sceneRelativeFrame } from '../shim/timelineLookup';
@@ -68,7 +69,8 @@ export async function runTimelineOnly(
   document.body.appendChild(app.canvas);
 
   const clock = new ManualClock();
-  const player = new Player({ scene, backend, clock, classRegistry: {}, shapeBounds, shapes });
+  const bitmapPixels = await loadPlacedBitmaps(scene);
+  const player = new Player({ scene, backend, clock, classRegistry: {}, shapeBounds, shapes, bitmapPixels });
   for (let i = 1; i < frame; i++) {
     clock.advance(player.frameIntervalMs);
     player.update();

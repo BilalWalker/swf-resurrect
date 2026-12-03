@@ -13,6 +13,7 @@ import { classRegistry } from './classes';
 import * as classes from './classes';
 import { loadEmbeddedBitmaps } from '../runtime/embeddedBitmaps';
 import { loadEmbeddedBinaries } from '../runtime/embeddedBinaries';
+import { loadPlacedBitmaps } from '../runtime/placedBitmaps';
 import { parseTimelineOnly, runTimelineOnly } from './timelineOnly';
 
 declare global {
@@ -92,9 +93,12 @@ async function boot(): Promise<void> {
   // Classes linked to embedded binary data (a ByteArrayAsset) hold their bytes at construction.
   const binaries = (classes as Record<string, unknown>).embeddedBinaries;
   if (Array.isArray(binaries) && binaries.length > 0) await loadEmbeddedBinaries(binaries);
+  // A bitmap placed directly on a timeline is shown from its decoded image (real-games design D41).
+  const bitmapPixels = await loadPlacedBitmaps(scene);
   const player = new Player({
     scene,
     backend,
+    bitmapPixels,
     clock: play ? manual : { now: () => performance.now() },
     classRegistry,
     shapeBounds,

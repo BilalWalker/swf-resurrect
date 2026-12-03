@@ -3,20 +3,26 @@
 import { setEmbeddedPixelsLookup, type RasterizedPixels } from '../shim/BitmapData';
 import { namedLimit } from '../shim/errorSink';
 
+/** Fetches one image and decodes it to RGBA pixels that are not premultiplied. Throws when it cannot. */
+export async function decodeImagePixels(url: string): Promise<RasterizedPixels> {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  const image = await createImageBitmap(await response.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+  const canvas = new OffscreenCanvas(image.width, image.height);
+  const ctx = canvas.getContext('2d');
+  if (ctx === null) throw new Error('no 2d context');
+  ctx.drawImage(image, 0, 0);
+  const pixels = { width: image.width, height: image.height, data: ctx.getImageData(0, 0, image.width, image.height).data };
+  image.close();
+  return pixels;
+}
+
 /** Fetches and decodes each image (`assetBase` + path) and installs the lookup by class (or a class it extends). */
 export async function loadEmbeddedBitmaps(list: ReadonlyArray<readonly [Function, string]>, assetBase = 'assets/'): Promise<void> {
   const byClass = new Map<Function, RasterizedPixels>();
   for (const [cls, path] of list) {
     try {
-      const response = await fetch(assetBase + path);
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const image = await createImageBitmap(await response.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
-      const canvas = new OffscreenCanvas(image.width, image.height);
-      const ctx = canvas.getContext('2d');
-      if (ctx === null) throw new Error('no 2d context');
-      ctx.drawImage(image, 0, 0);
-      byClass.set(cls, { width: image.width, height: image.height, data: ctx.getImageData(0, 0, image.width, image.height).data });
-      image.close();
+      byClass.set(cls, await decodeImagePixels(assetBase + path));
     } catch {
       namedLimit(`embedded-bitmap-not-loaded:${path}`, 'the image of a bitmap symbol could not be decoded; its class has no pixels');
     }

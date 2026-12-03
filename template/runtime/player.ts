@@ -29,7 +29,8 @@ import {
 } from '../shim/internal';
 import { setTimeSource } from '../shim/utils';
 import { InteractiveObject } from '../shim/InteractiveObject';
-import { setDisplayRasterizer, type RasterizedPixels } from '../shim/BitmapData';
+import { BitmapData, setDisplayRasterizer, type RasterizedPixels } from '../shim/BitmapData';
+import { Bitmap } from '../shim/Bitmap';
 import type { Matrix as ShimMatrix } from '../shim/Matrix';
 import { movieLoaderInfo } from '../shim/movieInfo';
 import { MovieClip } from '../shim/MovieClip';
@@ -48,7 +49,7 @@ import { inspectStage, type Inspection } from './inspect';
 import { bindTimerClock, runDueTimers } from './timers';
 import { step, type ButtonEvent } from './buttonModel';
 import { hitTestAll, resolveHitTarget, type TargetNode } from './hitTest';
-import type { ButtonSymbol, ColorTransform8, DisplayListEntry, SceneJson, SpriteSymbol, TextSymbol } from './scene';
+import type { BitmapSymbol, ButtonSymbol, ColorTransform8, DisplayListEntry, SceneJson, SpriteSymbol, TextSymbol } from './scene';
 import { symbolClassNames } from './scene';
 import { ScriptQueue } from './scriptQueue';
 import { isInputField, TextInput } from './textInput';
@@ -66,6 +67,8 @@ export interface PlayerOptions {
   shapeBounds: ReadonlyMap<number, ShapeBounds>;
   /** The parsed Shape_JSON per shape symbol, for getBounds and pixelsOverlap. Optional: a shape without one has bounds only. */
   shapes?: ReadonlyMap<number, ShapeJson>;
+  /** The decoded image of each bitmap symbol (a directly placed bitmap), by symbol id. A symbol without one is transparent. */
+  bitmapPixels?: ReadonlyMap<number, RasterizedPixels>;
   /** Most whole frame steps one update() may run; extra time is dropped. Default 5. */
   maxCatchUpFrames?: number;
   /** Receives each Caught_Error once (Requirement 25.5); absent: console.error. */
@@ -182,6 +185,7 @@ export class Player {
   private readonly reportedMissing = new Set<number>();
   private readonly shapeBounds: ReadonlyMap<number, ShapeBounds>;
   private readonly shapes: ReadonlyMap<number, ShapeJson>;
+  private readonly bitmapPixels: ReadonlyMap<number, RasterizedPixels>;
   private warnedSkew = false;
   /** Depth of frame-step, initial-build and cycle calls on the stack (design G7 guard). */
   private busyCount = 0;
@@ -209,6 +213,7 @@ export class Player {
       for (const [key, ctor] of Object.entries(options.classRegistry)) registerClassName(ctor, key);
       this.shapeBounds = options.shapeBounds;
       this.shapes = options.shapes ?? new Map();
+      this.bitmapPixels = options.bitmapPixels ?? new Map();
       this.maxCatchUp = Math.max(1, options.maxCatchUpFrames ?? DEFAULT_MAX_CATCH_UP);
       this.frameIntervalMs = 1000 / options.scene.stage.frameRate;
       this.scene = this.withoutUnrenderableEntries(options.scene);
@@ -663,6 +668,7 @@ export class Player {
     if (symbol.type === 'sprite') return this.createClip(entry.symbolId, symbol, undefined, entry.name !== '');
     if (symbol.type === 'button') return this.createButton(symbol, entry.name !== '');
     if (symbol.type === 'text') return this.createTextField(symbol, entry.name !== '', true);
+    if (symbol.type === 'bitmap') return this.createPlacedBitmap(entry.symbolId, symbol, entry.name !== '', true);
     const bounds = this.shapeBounds.get(entry.symbolId);
     if (bounds === undefined) throw new Error(`Player: no bounds for shape ${entry.symbolId}`);
     // An unnamed shape takes the next Default_Instance_Name here (Requirement 28.2); a named one takes none.
@@ -670,6 +676,29 @@ export class Player {
     if (entry.name === '') shape.name = defaultInstanceName(takeInstanceNumber());
     this.nodes.register(shape, this.backend.createShape(entry.symbolId));
     return shape;
+  }
+
+  /**
+   * A bitmap character placed directly on a timeline (real-games design D41): a Bitmap with a BitmapData of its own,
+   * the symbol's size, holding the decoded image. An image that was not decoded gives a transparent one. Unnamed, it
+   * takes the next Default_Instance_Name, as a shape does. `drawn` false (a button's hit state) makes no backend node.
+   */
+  private createPlacedBitmap(symbolId: number, symbol: BitmapSymbol, named: boolean, drawn: boolean): Bitmap {
+    const px = this.bitmapPixels.get(symbolId);
+    const data = new BitmapData(symbol.width, symbol.height, true, 0);
+    if (px !== undefined) {
+      if (px.width === symbol.width && px.height === symbol.height) data._data?.set(px.data);
+      else {
+        // The file's size differs from the size the converter read: copy the part both have, row by row.
+        const rows = Math.min(px.height, symbol.height);
+        const row = Math.min(px.width, symbol.width) * 4;
+        for (let y = 0; y < rows; y++) data._data?.set(px.data.subarray(y * px.width * 4, y * px.width * 4 + row), y * symbol.width * 4);
+      }
+    }
+    const bitmap = withoutDefaultName(() => new Bitmap(data));
+    if (!named) bitmap.name = defaultInstanceName(takeInstanceNumber());
+    if (drawn) this.nodes.register(bitmap, this.backend.createContainer());
+    return bitmap;
   }
 
   // ---- buttons (robustness design D-C1) ----
@@ -736,6 +765,7 @@ export class Player {
     if (symbol.type === 'sprite') return this.createClip(entry.symbolId, symbol, undefined, true);
     if (symbol.type === 'button') return this.createButton(symbol, true);
     if (symbol.type === 'text') return this.createTextField(symbol, true, drawn);
+    if (symbol.type === 'bitmap') return this.createPlacedBitmap(entry.symbolId, symbol, true, drawn);
     const bounds = this.shapeBounds.get(entry.symbolId);
     if (bounds === undefined) throw new Error(`Player: no bounds for shape ${entry.symbolId}`);
     const shape = withoutDefaultName(() => new ShapeObject(entry.symbolId, bounds, this.shapes.get(entry.symbolId) ?? null));
@@ -1031,7 +1061,7 @@ export class Player {
   private withoutUnrenderableEntries(scene: SceneJson): SceneJson {
     const symbols: SceneJson['symbols'] = {};
     for (const [key, sym] of Object.entries(scene.symbols)) {
-      if (sym.type === 'shape' || sym.type === 'text') {
+      if (sym.type === 'shape' || sym.type === 'text' || sym.type === 'bitmap') {
         symbols[key] = sym;
         continue;
       }
@@ -1052,7 +1082,7 @@ export class Player {
   private canRender(scene: SceneJson, entry: DisplayListEntry): boolean {
     const target = scene.symbols[String(entry.symbolId)];
     if (target === undefined) return false;
-    if (target.type === 'sprite' || target.type === 'button' || target.type === 'text') return true;
+    if (target.type === 'sprite' || target.type === 'button' || target.type === 'text' || target.type === 'bitmap') return true;
     if (this.shapeBounds.has(entry.symbolId)) return true;
     if (!this.reportedMissing.has(entry.symbolId)) {
       this.reportedMissing.add(entry.symbolId);
