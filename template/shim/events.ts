@@ -55,6 +55,19 @@ export class Event {
     this.eventPhase = eventPhase;
   }
 
+  #defaultPrevented = false;
+  /**
+   * Marks the default behaviour as cancelled; only a cancelable event takes the mark, as in Flash. The Shim has no
+   * default behaviour of its own to cancel: the mark is for scripts that ask isDefaultPrevented() afterwards.
+   */
+  preventDefault(): void {
+    if (this.cancelable) this.#defaultPrevented = true;
+  }
+  /** True after preventDefault() on a cancelable event. A clone starts unmarked. */
+  isDefaultPrevented(): boolean {
+    return this.#defaultPrevented;
+  }
+
   /** Instance method, as in Ruffle's Event.as: a new Event with the same type, bubbles and cancelable. */
   clone(): Event {
     return new Event(this.type, this.bubbles, this.cancelable);
