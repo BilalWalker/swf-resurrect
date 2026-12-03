@@ -205,6 +205,11 @@ Where a commit body says what it did not verify, the task repeats it. Those item
   - Tests: `test/unit/caseCollisionName.test.ts` (new)
   - _Requirements: 17.7_
 
+- [ ] 53. Translate: cut GameMusicEmu (Alchemy) with a named stand-in
+  - Owner decision 9 ("yeah cut the gamemusicemu please"). `com.gme.GameMusicEmu` imports `libgme`, whose Alchemy code does not parse in the bundler, so it was left out, and with it 71 classes of `com.smbc` down to `MegaManProjectile` (mario_crossover_3, round 10: BLANK on error #1065).
+  - The Translator replaces the class with a generated stand-in that records the Named_Limit `class-cut:com.gme.GameMusicEmu` and lists it in the Translation_Report (D38). Games: mario_crossover_3 and super-mario-crossover.
+  - _Requirements: 24.4_
+
 ### Block E: Runtime and Convert, drawing and input
 
 - [x] 27. Runtime and Convert: shapes
@@ -339,6 +344,6 @@ Where a commit body says what it did not verify, the task repeats it. Those item
   - _Requirements: 25.3_
 
 - [ ] 48. Owner decision and checks that are not done
-  - Owner decision: cut the GameMusicEmu (Alchemy) value import so one game runs without music (`PROGRESS.md`).
+  - Owner decision 9 (cut GameMusicEmu) is taken: the work is Task 53. Owner decision 10 (networking out of scope) makes ssf2 a named limit (O8).
   - Not verified, as the commit bodies say: pixels of `BitmapData.draw` in a browser (`2b6ea58`); the Pixi picture of blend modes (`e06885d`); a real game loading side files (`727427a`, `9e4c2d7`); a real zip upload in a browser (`685c701`); the full suite after the Shim and Runtime commits of 2026-12-03 whose bodies say it was not run.
   - _Requirements: 25.4, 25.5_

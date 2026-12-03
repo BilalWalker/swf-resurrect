@@ -136,6 +136,7 @@ The web app (`web/`) shows the same Outcome_File. Block F changed how it takes z
 | D35 | Each new Play_Check re-measures the Baseline on the same built projects. | v2 and v3 click more spots and wait longer, so their counts are higher on unchanged code (v1 Baseline 44 or 45, v3 Baseline 55). | `PROGRESS.md` v2 and v3 sections |
 | D36 | Conversion runs P at a time (P = 2 or 3); Play_Checks run one at a time. | The Play_Check is timing-sensitive. | `run-par.sh`, `run-par2.sh`, `PROGRESS.md` r8 |
 | D37 | The harness and results stay outside the repository. | The games are third-party works and are not committed. | `../swf-test-games/` |
+| D38 | A class the owner decided to cut is replaced by a generated stand-in, not left out. The table of cut classes names each class, the import that marks it, and its Named_Limit; today it has one row, `com.gme.GameMusicEmu` when it imports `libgme`. | Leaving the class out also leaves out every class that imports it: in mario_crossover_3 that was 71 game classes, down to `MegaManProjectile`. A stand-in with the same members keeps them, and the Named_Limit says what does not work (owner decision 9). | Task 53 |
 
 ## The Play_Check versions
 
@@ -205,7 +206,8 @@ Two cases failed in several full-suite runs of this period and are named in the 
 | O1 | E4X, first-version scope (owner decision 5) | Done (Task 45) once the local E4X branch is on `main`. The named gaps stay per-statement errors: user namespaces on XML, `describeType`, `xml += <b/>`, compound or `++` on an attribute, and stores into query results. Re-check: three games better (happy-wheels, dumb-ways-to-die, jacksmith-14015), none worse. Not run: full suite. |
 | O2 | Re-measure r9 and the Baseline with Play_Check v4 | `results/r9-v4.tsv` has 18 of 98 rows. `PROGRESS.md` resume notes give the commands. |
 | O3 | Round 10 with v4 on current `main`, then a deploy of the live host | Not started. |
-| O4 | Cut the GameMusicEmu (Alchemy) value import so one game runs without music | Waits for an owner decision (`PROGRESS.md`). |
+| O4 | Cut GameMusicEmu and libgme (Alchemy) so a game that has them runs without music | Decided by the owner on 2026-12-03 ("yeah cut the gamemusicemu please"; owner decision 9). The Translator replaces `com.gme.GameMusicEmu` with a generated stand-in that records the Named_Limit `class-cut:com.gme.GameMusicEmu` (D38, Requirement 24.4). Games: mario_crossover_3 and super-mario-crossover. Done with Task 53. |
 | O5 | Checks that commit bodies name as not done | Pixels of `BitmapData.draw` in a browser (`2b6ea58`); the Pixi picture of blend modes (`e06885d`); a real game loading side files in a browser (`9e4c2d7`, `727427a`); a real zip upload in a browser (`685c701`); the full suite after several Shim and Runtime commits of 2026-12-03 (their bodies say "Not run: full suite"). |
 | O6 | A class that extends a translated Proxy subclass does not list its own declared fields | Known limit of as3-coverage D21. |
 | O7 | Sitelock as a Named_Limit id in code | Today recorded only in the test log (Requirement 24.1). |
+| O8 | ssf2 (`ssf2_20201202_1701`) needs networking | Named limit, not to be fixed (owner decision 10: "keep the network out of the scope"). `TLSSocket` extends `flash.net.Socket`, a gap with no stub, so 126 classes are left out (round 10; Requirement 24.5). |

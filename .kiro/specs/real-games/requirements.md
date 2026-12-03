@@ -29,6 +29,8 @@ These are decisions of the project owner (the user). They are recorded, not open
 6. A game with a sitelock stays a named limit. The converter does not pretend to be the game's home site (`PROGRESS.md`, round r7: "Left as sitelock limit").
 7. `Video` stays a gap (`.kiro/specs/robustness/design.md` gap row; `src/translate/flashApiTable.ts`).
 8. Two adult games were removed from the Game_Test_Set on 2026-12-03 at the user's request (`PROGRESS.md`, resume notes). Batch 6 has 8 games since, and the set has 98.
+9. GameMusicEmu is cut (user decision of 2026-12-03, owner's words: "yeah cut the gamemusicemu please"). The class `com.gme.GameMusicEmu` plays music through libgme, C code compiled with Alchemy. A game that has it runs without that music, and the run names the cut (Requirement 24.4). The decision names the class, not one game: it applies to mario_crossover_3 and super-mario-crossover, the two games of the Game_Test_Set that have the class.
+10. Networking stays out of scope (user decision of 2026-12-03, owner's words: "keep the network out of the scope"). `flash.net.Socket` stays a gap with no stub (Requirement 24.5).
 
 ## Glossary
 
@@ -346,6 +348,8 @@ These are decisions of the project owner (the user). They are recorded, not open
 1. THE Shim SHALL NOT pretend to be a game's home site (owner decision 6). `loaderInfo.url` SHALL give a local file URL, which is what Flash gives a movie opened from disk, and no other host. A game whose Sitelock refuses that URL stays a limit. Today that limit is recorded in the test log (`PROGRESS.md`, round r7 note), not as a Named_Limit id in code.
 2. `Video` SHALL stay a gap in the Flash_API_Table (`src/translate/flashApiTable.ts`, reason "video is out of scope"; owner decision 7).
 3. A Child_SWF SHALL NOT be converted, and SHALL be named as a gap.
+4. WHEN a script declares `com.gme.GameMusicEmu` and imports `libgme` (the Alchemy part), THE Translator SHALL replace that class with a generated stand-in (owner decision 9). The stand-in keeps the base class and the members, returns a neutral value from each method and getter, and imports nothing from libgme, so the classes that use GameMusicEmu are no longer left out. Its constructor SHALL record the Named_Limit `class-cut:com.gme.GameMusicEmu`, which says that music does not play, and the Translation_Report SHALL list the cut class with its reason. No other class is cut by this rule. The games it applies to are mario_crossover_3 and super-mario-crossover.
+5. `flash.net.Socket` SHALL stay a gap in the Flash_API_Table, with no stub (owner decision 10). ssf2 (`ssf2_20201202_1701`) is a named limit for networking: its `TLSSocket` extends `flash.net.Socket`, so it and the 126 classes that depend on it are left out (round 10).
 
 ### Requirement 25: Open items
 
@@ -356,5 +360,5 @@ These are decisions of the project owner (the user). They are recorded, not open
 1. E4X, first-version scope (owner decision 5), SHALL be listed as open until it is on `main`. The local E4X branch holds it, re-checked on nine games (Task 45). It closes when that branch is picked onto `main`.
 2. The re-measure of round r9 and of the Baseline with Play_Check v4 SHALL be listed as open. `results/r9-v4.tsv` holds 18 of 98 rows.
 3. Round 10 with Play_Check v4, after the round-9 fixes, SHALL be listed as open.
-4. The owner decision on cutting the GameMusicEmu (Alchemy) value import, so that one game runs without music, SHALL be listed as open.
+4. The cut of GameMusicEmu (owner decision 9, Requirement 24.4) SHALL be listed as open until its Translator commit is on `main` (Task 53).
 5. Checks that the commit bodies name as not done (pixels of `BitmapData.draw` in a browser, the Pixi picture of blend modes, the full suite after several Shim commits) SHALL be listed as open.
