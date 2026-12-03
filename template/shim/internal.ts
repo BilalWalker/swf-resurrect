@@ -211,14 +211,14 @@ export function globalToLocal(obj: DisplayObject, x: number, y: number): { x: nu
   let py = y;
   for (let i = chain.length - 1; i >= 0; i--) {
     const n = chain[i]!;
-    if (n.scaleX === 0 || n.scaleY === 0) return { x: 0, y: 0 };
+    if (n._scaleX === 0 || n._scaleY === 0) return { x: 0, y: 0 };
     const rad = (n.rotation * Math.PI) / 180;
     const cos = Math.cos(rad);
     const sin = Math.sin(rad);
     const dx = px - n.x;
     const dy = py - n.y;
-    px = (cos * dx + sin * dy) / n.scaleX;
-    py = (-sin * dx + cos * dy) / n.scaleY;
+    px = (cos * dx + sin * dy) / n._scaleX;
+    py = (-sin * dx + cos * dy) / n._scaleY;
   }
   return { x: px, y: py };
 }

@@ -55,15 +55,15 @@ export function setContentSize(obj: DisplayObject, axis: 'w' | 'h', v: number): 
   if (axis === 'w') {
     const own = c * w;
     if (own < 1e-9) return;
-    const rest = Math.abs(obj.scaleY) * s * h;
+    const rest = Math.abs(obj._scaleY) * s * h;
     if (v < rest) return;
-    obj.scaleX = Math.sign(obj.scaleX || 1) * ((v - rest) / own);
+    obj.scaleX = Math.sign(obj._scaleX || 1) * ((v - rest) / own);
   } else {
     const own = c * h;
     if (own < 1e-9) return;
-    const rest = Math.abs(obj.scaleX) * s * w;
+    const rest = Math.abs(obj._scaleX) * s * w;
     if (v < rest) return;
-    obj.scaleY = Math.sign(obj.scaleY || 1) * ((v - rest) / own);
+    obj.scaleY = Math.sign(obj._scaleY || 1) * ((v - rest) / own);
   }
 }
 

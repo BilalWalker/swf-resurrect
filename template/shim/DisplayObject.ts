@@ -42,6 +42,22 @@ export class DisplayObject extends EventDispatcher {
     this.#scaleY = v;
   }
   #scaleY: number = 1;
+  /**
+   * The stored scale. The runtime draws, measures and hit-tests with these and never with scaleX and scaleY: a class
+   * of the game may override those two (a component that reports width / startWidth as its scale), and the override
+   * must not reach the matrix of the object.
+   */
+  get _scaleX(): number {
+    return this.#scaleX;
+  }
+  get _scaleY(): number {
+    return this.#scaleY;
+  }
+  /** Sets the stored scale without the scaleX and scaleY setters: a timeline placement writes the matrix itself. */
+  _setScale(scaleX: number, scaleY: number): void {
+    this.#scaleX = scaleX;
+    this.#scaleY = scaleY;
+  }
   /** Degrees. */
   get rotation(): number {
     return this.#rotation;
@@ -174,7 +190,7 @@ export class DisplayObject extends EventDispatcher {
   /** A container gives the width of its transformed content box in the parent's space (rotation included). */
   get width(): number {
     if (this.sizedByContent()) return containerSize(this).width;
-    return this._intrinsicWidth * Math.abs(this.scaleX);
+    return this._intrinsicWidth * Math.abs(this._scaleX);
   }
   set width(v: number) {
     if (this.sizedByContent()) {
@@ -186,7 +202,7 @@ export class DisplayObject extends EventDispatcher {
 
   get height(): number {
     if (this.sizedByContent()) return containerSize(this).height;
-    return this._intrinsicHeight * Math.abs(this.scaleY);
+    return this._intrinsicHeight * Math.abs(this._scaleY);
   }
   set height(v: number) {
     if (this.sizedByContent()) {

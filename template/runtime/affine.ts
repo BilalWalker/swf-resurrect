@@ -12,12 +12,17 @@ export interface Box {
 
 export const IDENTITY: Affine = [1, 0, 0, 1, 0, 0];
 
-/** The matrix of a display object into its parent: translation, then rotation (degrees), then scale. */
-export function transformMatrix(t: { x: number; y: number; scaleX: number; scaleY: number; rotation: number }): Affine {
+/**
+ * The matrix of a display object into its parent: translation, then rotation (degrees), then scale. A display object
+ * gives its stored scale (`_scaleX`, `_scaleY`): a class of the game may override scaleX and scaleY.
+ */
+export function transformMatrix(t: { x: number; y: number; scaleX: number; scaleY: number; rotation: number; _scaleX?: number; _scaleY?: number }): Affine {
   const rad = (t.rotation * Math.PI) / 180;
   const cos = Math.cos(rad);
   const sin = Math.sin(rad);
-  return [cos * t.scaleX, sin * t.scaleX, -sin * t.scaleY, cos * t.scaleY, t.x, t.y];
+  const sx = t._scaleX ?? t.scaleX;
+  const sy = t._scaleY ?? t.scaleY;
+  return [cos * sx, sin * sx, -sin * sy, cos * sy, t.x, t.y];
 }
 
 /** `outer` after `inner`: apply `inner` first. */

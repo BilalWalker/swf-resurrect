@@ -103,8 +103,8 @@ export class NodeRegistry {
       node,
       x: obj.x,
       y: obj.y,
-      scaleX: obj.scaleX,
-      scaleY: obj.scaleY,
+      scaleX: obj._scaleX,
+      scaleY: obj._scaleY,
       rotationDeg: obj.rotation,
       alpha: 1,
       visible: true,
@@ -124,8 +124,7 @@ export class NodeRegistry {
   applyTransform(backend: RenderBackend, obj: DisplayObject, t: Transform): void {
     obj.x = t.x;
     obj.y = t.y;
-    obj.scaleX = t.scaleX;
-    obj.scaleY = t.scaleY;
+    obj._setScale(t.scaleX, t.scaleY);
     obj.rotation = t.rotationDeg;
     this.push(backend, obj);
   }
@@ -137,7 +136,7 @@ export class NodeRegistry {
   syncTree(backend: RenderBackend, obj: DisplayObject, parentScale = this.worldScaleOf(obj._parent)): void {
     this.push(backend, obj);
     // The scale on the stage, for curve detail: the parent's times this object's own (the area factor of its scale).
-    const scale = parentScale * Math.sqrt(Math.abs(obj.scaleX * obj.scaleY));
+    const scale = parentScale * Math.sqrt(Math.abs(obj._scaleX * obj._scaleY));
     if (obj instanceof ShapeObject && backend.setShapeDetail !== undefined) {
       const r = this.records.get(obj);
       if (r !== undefined && r.worldScale !== scale) {
@@ -153,7 +152,7 @@ export class NodeRegistry {
   private worldScaleOf(obj: DisplayObject | Stage | null): number {
     let s = 1;
     for (let p: DisplayObject | Stage | null = obj; p !== null && !isStage(p); p = (p as DisplayObject)._parent) {
-      s *= Math.sqrt(Math.abs((p as DisplayObject).scaleX * (p as DisplayObject).scaleY));
+      s *= Math.sqrt(Math.abs((p as DisplayObject)._scaleX * (p as DisplayObject)._scaleY));
     }
     return s;
   }
@@ -164,14 +163,14 @@ export class NodeRegistry {
     if (
       r.x !== obj.x ||
       r.y !== obj.y ||
-      r.scaleX !== obj.scaleX ||
-      r.scaleY !== obj.scaleY ||
+      r.scaleX !== obj._scaleX ||
+      r.scaleY !== obj._scaleY ||
       r.rotationDeg !== obj.rotation
     ) {
       r.x = obj.x;
       r.y = obj.y;
-      r.scaleX = obj.scaleX;
-      r.scaleY = obj.scaleY;
+      r.scaleX = obj._scaleX;
+      r.scaleY = obj._scaleY;
       r.rotationDeg = obj.rotation;
       backend.setTransform(r.node, { x: r.x, y: r.y, scaleX: r.scaleX, scaleY: r.scaleY, rotationDeg: r.rotationDeg });
     }
@@ -283,8 +282,8 @@ export function buildHitView(obj: DisplayObject, isMask: (o: DisplayObject) => b
     source: obj,
     x: obj.x,
     y: obj.y,
-    scaleX: obj.scaleX,
-    scaleY: obj.scaleY,
+    scaleX: obj._scaleX,
+    scaleY: obj._scaleY,
     rotation: obj.rotation,
     visible: obj.visible,
     children: kids.map((k) => buildHitView(k, isMask)),
