@@ -269,7 +269,7 @@ These are decisions of the project owner (the user). They are recorded, not open
 1. A Vector literal SHALL be an array literal, and `Vector.<T>` in value position SHALL be `Array`.
 2. `for` and `for each` over a Dictionary, or over a class that extends Dictionary, SHALL walk its keys and values. `++` on a Dictionary index SHALL be translated.
 3. `for each` over an untyped value SHALL walk its values.
-4. An E4X XML literal SHALL be one token. Other E4X forms on `main` SHALL raise the per-statement error, so the statement is left as a comment and the class is kept. Full E4X support is open (Requirement 25).
+4. An E4X XML literal SHALL be one token. E4X in the first-version scope SHALL be translated (owner decision 5, translate D11). Each named gap SHALL raise the per-statement error, so the statement is left as a comment and the class is kept: user namespaces on XML and `ns::name` other than `public`, `internal`, `protected` and `private`; `describeType`; `xml += <b/>`; compound assignment or `++` on an attribute; and a store into a `..`, `.*` or filter result.
 
 ### Requirement 19: Code that FFDec writes for obfuscated files
 
@@ -349,7 +349,7 @@ These are decisions of the project owner (the user). They are recorded, not open
 
 #### Acceptance Criteria
 
-1. E4X, first-version scope (owner decision 5), SHALL be listed as open until it is on `main`. Today it is on the local E4X branch (10 commits on top of `main`, first `a7f58ea`).
+1. E4X, first-version scope (owner decision 5), SHALL be listed as open until it is on `main`. The local E4X branch holds it, re-checked on nine games (Task 45). It closes when that branch is picked onto `main`.
 2. The re-measure of round r9 and of the Baseline with Play_Check v4 SHALL be listed as open. `results/r9-v4.tsv` holds 18 of 98 rows.
 3. Round 10 with Play_Check v4, after the round-9 fixes, SHALL be listed as open.
 4. The owner decision on cutting the GameMusicEmu (Alchemy) value import, so that one game runs without music, SHALL be listed as open.

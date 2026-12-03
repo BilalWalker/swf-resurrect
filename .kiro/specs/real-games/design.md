@@ -202,7 +202,7 @@ Two cases failed in several full-suite runs of this period and are named in the 
 
 | # | Item | State |
 |---|---|---|
-| O1 | E4X, first-version scope (owner decision 5) | On the local E4X branch, 10 commits on top of `main` (`a7f58ea` spec, then Translate, Shim and Test commits up to `20315be`). Not merged. |
+| O1 | E4X, first-version scope (owner decision 5) | Done (Task 45) once the local E4X branch is on `main`. The named gaps stay per-statement errors: user namespaces on XML, `describeType`, `xml += <b/>`, compound or `++` on an attribute, and stores into query results. Re-check: three games better (happy-wheels, dumb-ways-to-die, jacksmith-14015), none worse. Not run: full suite. |
 | O2 | Re-measure r9 and the Baseline with Play_Check v4 | `results/r9-v4.tsv` has 18 of 98 rows. `PROGRESS.md` resume notes give the commands. |
 | O3 | Round 10 with v4 on current `main`, then a deploy of the live host | Not started. |
 | O4 | Cut the GameMusicEmu (Alchemy) value import so one game runs without music | Waits for an owner decision (`PROGRESS.md`). |

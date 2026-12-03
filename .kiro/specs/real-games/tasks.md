@@ -286,8 +286,21 @@ Where a commit body says what it did not verify, the task repeats it. Those item
 
 ### Block H: open items
 
-- [ ] 45. E4X, first-version scope, on `main`
-  - Owner decision 5. The work is on the local E4X branch (10 commits on top of `main`: `a7f58ea` "Spec: E4X moves from unsupported to supported, first-version scope", then `75161de`, `c3ceabf`, `e8dfc6c`, `38e8602`, `d51c2fa`, `69e8817`, `84036bd`, `807d2d3`, `20315be`). Not merged; not reviewed in this spec. Until it is merged, Requirement 18.4 describes `main`.
+- [x] 45. E4X, first-version scope, on `main`
+  - Owner decision 5. Translate D11: types, `XML(v)`/`XMLList(v)`, `.@a` read/write/delete, `..a`/`..*`/`..@a`, `.*`, `$child` for a child named like an XML method on a typed receiver, filters `x.(pred)`, literals through `xmlLiteral`, and `x.public::name` (also `internal`, `protected`, `private`). The Shim's `XML`/`XMLList` (`template/shim/XML.ts`) are Proxies with their own parser.
+  - Named gaps that stay per-statement errors: user namespaces on XML and other `ns::name` (`default xml namespace`, `motion_internal::`), `describeType`, `xml += <b/>`, compound assignment or `++` on an attribute, stores into a `..`, `.*` or filter result. A child named like an XML method on an untyped receiver gives the method.
+  - Commits (the local E4X branch, picked onto `main`): `a7f58ea`, `75161de`, `c3ceabf`, `e8dfc6c`, `38e8602`, `d51c2fa`, `69e8817`, `84036bd`, `807d2d3`, `20315be`, this commit
+  - Tests: `test/unit/e4xTypes.test.ts`, `test/unit/e4xAttributes.test.ts`, `test/unit/e4xDescendants.test.ts`, `test/unit/e4xFilter.test.ts`, `test/unit/e4xLiteral.test.ts`, `test/unit/e4xNamespace.test.ts`, `test/unit/vectorValueE4x.test.ts`, `test/unit/memberTables.test.ts`, `test/unit/flashApiTable.test.ts` and the Shim's XML tests (`84036bd`, `807d2d3`)
+  - Re-check with Play_Check v4 on 2026-12-03, before (latest round row) and after. E4X statements left untranslated in the nine games fell from 227 to 28, all named gaps:
+    - happy-wheels: ALIVE, but input changed nothing → ALIVE with input (idle 56, input 36), 0 errors.
+    - dumb-ways-to-die: STUCK → ALIVE (input 10), 0 errors. 7 `motion_internal::` stay.
+    - jacksmith-14015: BLANK → ALIVE (idle 7, input 38), 0 errors. 1 `describeType` stays.
+    - bloonstd4: ALIVE → ALIVE. The errors are not E4X: `hitTestObject` on an untyped value, and `for each` over a null Array.
+    - sports_heads_football_championship: ALIVE → ALIVE. Its errors are not E4X.
+    - ruff-bb-smoothie-6: STUCK → STUCK on `Video` (owner decision 7). 8 `default xml namespace` stay.
+    - bloons-tower-defense-5: BLANK → BLANK on a Child_SWF. 12 `describeType` stay.
+    - angry-birds-online and papasfreezeria: BLANK → BLANK with 0 runtime errors. The cause is not found.
+  - Not run: full suite.
   - _Requirements: 25.1, 18.4_
 
 - [ ] 46. Re-measure r9 and the Baseline with Play_Check v4
