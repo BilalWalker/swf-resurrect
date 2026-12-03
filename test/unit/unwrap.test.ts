@@ -4,6 +4,7 @@ import { readFacts } from "../../src/facts/readFacts";
 import { MAX_UNWRAP_DEPTH, unwrapEmbedded } from "../../src/facts/unwrap";
 import type { FactsOk } from "../../src/facts/unwrap";
 import { TAG, binaryDataTag, buildSwf, cut, flipByte, nodeInflate, tag } from "../support/hostileSwf";
+import { LITERAL_PROPS, lzmaLiterals } from "../support/lzmaLiterals";
 
 const limits = { maxSizeBytes: 20 * 1024 * 1024 };
 const METADATA = 77;
@@ -114,5 +115,35 @@ describe("unwrap rule", () => {
       const r = readFacts(v, limits, nodeInflate);
       if (r.ok) expect(() => unwrapEmbedded(v, r, limits, nodeInflate)).not.toThrow();
     }
+  });
+});
+
+/** The LZMA-alone form apparat's Matryoshka keeps the movie in: properties, the 8-byte size (or all 0xFF), the stream. */
+function lzmaAlone(plain: Uint8Array, knownSize = true): Uint8Array {
+  const size = knownSize ? [plain.length & 255, (plain.length >> 8) & 255, (plain.length >> 16) & 255, (plain.length >>> 24) & 255, 0, 0, 0, 0] : new Array(8).fill(0xff);
+  return Uint8Array.from([LITERAL_PROPS, 0, 0, 0x80, 0, ...size, ...lzmaLiterals(plain)]);
+}
+
+describe("unwrap rule: apparat Matryoshka (LZMA-alone payload)", () => {
+  it("takes the SWF out of an LZMA-alone payload that is most of the file (mario_crossover_3)", () => {
+    const inner = innerSwf("CWS", 400);
+    const r = unwrap(wrap(lzmaAlone(inner), 1));
+    expect(r.steps).toEqual([{ characterId: 1, signature: "CWS", version: 10, sizeBytes: inner.length }]);
+    expect(Buffer.from(r.bytes).equals(Buffer.from(inner))).toBe(true);
+  });
+
+  it("does not take a payload with an unknown size, that is less than half of the file, or that is no SWF", () => {
+    const inner = innerSwf("FWS", 400);
+    expect(unwrap(wrap(lzmaAlone(inner, false), 1)).steps).toEqual([]);
+    const small = wrap(lzmaAlone(innerSwf("FWS", 20)), 1, "FWS", [tag(METADATA, new Array(600).fill(0x20))]);
+    expect(unwrap(small).steps).toEqual([]);
+    expect(unwrap(wrap(lzmaAlone(new Uint8Array(400).fill(0x41)), 1)).steps).toEqual([]);
+  });
+
+  it("does not take a payload whose size is above the limit, or whose stream is cut", () => {
+    const inner = innerSwf("FWS", 400);
+    expect(unwrap(wrap(lzmaAlone(inner), 1), { maxSizeBytes: inner.length - 1 }).steps).toEqual([]);
+    const data = lzmaAlone(inner);
+    expect(unwrap(wrap(data.subarray(0, data.length - 40), 1)).steps).toEqual([]);
   });
 });
