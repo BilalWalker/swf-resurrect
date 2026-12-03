@@ -57,7 +57,7 @@ describe("memberTables", () => {
   });
 
   it("leaves an unsupported member out of the table", () => {
-    const t = build(["C", "package { public class C { public var ok:int; public var xml:XML = <a/>; } }"]);
+    const t = build(["C", "package { public class C { public var ok:int; public var xml:XML = describeType(C); } }"]);
     const c = t.classes.get("C")!;
     expect(c.instance.has("ok")).toBe(true);
     expect(c.instance.has("xml")).toBe(false);

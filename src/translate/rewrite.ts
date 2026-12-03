@@ -12,6 +12,7 @@ import type { QualifiedName } from '../convert/qualifiedName';
 import type { ImportDecl, ImportPlan } from './importPlan';
 import { childBodies, extraRanges, splitAngleTokens } from './scanner';
 import type { ClassNode, InterfaceNode, Node, TokRange } from './scanner';
+import { tokenize } from './tokenizer';
 import type { Token } from './tokenizer';
 import type { MemberContext, RewriteContext, RewriteResult, Rewriter, TokenSlice } from './emitTs';
 import { isReference, resolveIdentifier } from './implicitThis';
@@ -103,6 +104,67 @@ const LOOSE_OPERATORS: ReadonlySet<string> = new Set([
 
 function cmp(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
+}
+
+function countNewlines(s: string): number {
+  let n = 0;
+  for (let k = 0; k < s.length; k++) if (s.charCodeAt(k) === 10) n++;
+  return n;
+}
+
+/** Offset after the `{…}` that starts at `from`, strings inside skipped (as the tokenizer reads it). */
+function xmlBraceEnd(src: string, from: number): number {
+  let depth = 0;
+  for (let k = from; k < src.length; k++) {
+    const c = src[k];
+    if (c === '"' || c === "'") {
+      const q = src.indexOf(c, k + 1);
+      if (q < 0) break;
+      k = q;
+    } else if (c === '{') depth++;
+    else if (c === '}' && --depth === 0) return k + 1;
+  }
+  throw new ExprError('E4X literal with an unclosed "{"');
+}
+
+/**
+ * The literal text between its `{…}` expressions, and those expressions with their offsets. Quoted attribute
+ * values, comments, CDATA sections and processing instructions are text (E4X reads no `{…}` in them).
+ */
+export function splitXmlLiteral(src: string): { parts: string[]; exprs: Array<{ text: string; offset: number }> } {
+  const parts: string[] = [];
+  const exprs: Array<{ text: string; offset: number }> = [];
+  let from = 0;
+  let inTag = false;
+  let k = 0;
+  const skipTo = (close: string): void => {
+    const q = src.indexOf(close, k);
+    k = q < 0 ? src.length : q + close.length;
+  };
+  while (k < src.length) {
+    const c = src[k];
+    if (!inTag && src.startsWith('<!--', k)) skipTo('-->');
+    else if (!inTag && src.startsWith('<![CDATA[', k)) skipTo(']]>');
+    else if (!inTag && src.startsWith('<?', k)) skipTo('?>');
+    else if (c === '<') {
+      inTag = true;
+      k++;
+    } else if (c === '>' && inTag) {
+      inTag = false;
+      k++;
+    } else if (inTag && (c === '"' || c === "'")) {
+      k++;
+      skipTo(c);
+    } else if (c === '{') {
+      const end = xmlBraceEnd(src, k);
+      parts.push(src.slice(from, k));
+      exprs.push({ text: src.slice(k + 1, end - 1), offset: k + 1 });
+      from = end;
+      k = end;
+    } else k++;
+  }
+  parts.push(src.slice(from));
+  return { parts, exprs };
 }
 
 /** Significant tokens of a slice, with `>>`/`>>>` split inside `.<...>`. */
@@ -686,6 +748,11 @@ class ExprRewriter {
       const a = this.e4xAttributeName(i, hi);
       this.noE4xStore(a.next, '@');
       return { text: `__e.$attr(${a.arg})`, next: a.next };
+    }
+    if (t.kind === 'xml') {
+      // `list += <b/>` appends in E4X; as TypeScript it would concatenate strings (a named gap of D11).
+      if (this.isP(i - 1, '+=')) throw new ExprError('E4X append "+=" with an XML literal is not supported');
+      return { text: this.e4xLiteral(t), next: i + 1 };
     }
     if (t.kind !== 'id') return this.raw(i);
     if (this.inE4xFilter) {
@@ -1332,6 +1399,31 @@ class ExprRewriter {
     });
     if (r.kind !== 'diagnose' || this.isP(i + 1, '(')) return null;
     return { text: `__e.$child(${JSON.stringify(t.text)})`, next: i + 1 };
+  }
+
+  /**
+   * An E4X literal `<a b={e1}>{e2}</a>` becomes `xmlLiteral(["<a b=", ">", "</a>"], [e1', e2'])`: the Shim joins the
+   * parts with the values (quoted and escaped as attribute values, escaped as text) and parses the result. Each
+   * `{e}` is rewritten as an expression of this scope.
+   */
+  private e4xLiteral(t: Token): string {
+    const split = splitXmlLiteral(t.text);
+    const values = split.exprs.map((e) => {
+      const line = t.line + countNewlines(t.text.slice(0, e.offset));
+      const toks = splitAngleTokens(tokenize(e.text))
+        .filter((k) => k.kind !== 'comment')
+        .map((k) => ({ ...k, line: k.line + line - 1, endLine: k.endLine + line - 1 }));
+      if (toks.length === 0) throw new ExprError('E4X literal with an empty "{}"');
+      const rw = new ExprRewriter(e.text, toks, this.env, this.locals, this.member, this.localTypes);
+      rw.inE4xFilter = this.inE4xFilter;
+      const text = rw.run().trim();
+      this.diags.push(...rw.diags);
+      this.methodValues.push(...rw.methodValues);
+      this.importTargets.push(...rw.importTargets);
+      this.classUses.push(...rw.classUses);
+      return text;
+    });
+    return `xmlLiteral([${split.parts.map((p) => JSON.stringify(p)).join(', ')}], [${values.join(', ')}])`;
   }
 
   /** Throws when the token at `k` stores into the E4X query just read: the result is a new XMLList, not a place. */
