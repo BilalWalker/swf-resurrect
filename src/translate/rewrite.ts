@@ -694,6 +694,10 @@ class ExprRewriter {
       if (renamed.target !== null) this.noteUse(renamed.target);
       return { text: renamed.text, next: i + 1 };
     }
+    // `XML(v)` and `XMLList(v)` convert (an XML stays itself, a string is parsed); the Shim classes are not callable.
+    if ((t.text === 'XML' || t.text === 'XMLList') && this.isP(i + 1, '(') && !this.isId(i - 1, 'new') && !this.locals.has(t.text)) {
+      return { text: t.text === 'XML' ? 'toXML' : 'toXMLList', next: i + 1 };
+    }
     if ((t.text === 'Class' || t.text === 'Function') && this.isP(i + 1, '(')) {
       const c = this.anyCast(i, hi);
       if (c !== null) return c;

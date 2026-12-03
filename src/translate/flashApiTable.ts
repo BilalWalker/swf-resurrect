@@ -393,10 +393,11 @@ export const FLASH_API_TABLE: readonly FlashApiEntry[] = [
     qualified: 'flash.display.LoaderInfo', policy: 'real',
     reason: 'the contentLoaderInfo of a Loader: its events and what was loaded',
   },
+  // E4X is supported in its first-version scope (translate D11, user decision 2026-12-03).
+  { qualified: 'XML', policy: 'real', reason: 'E4X XML: parsed, queried and changed as in Flash (translate D11)' },
+  { qualified: 'XMLList', policy: 'real', reason: 'E4X XMLList: parsed, queried and changed as in Flash (translate D11)' },
   // ---- gap ----
   ...gaps([
-    ['XML', 'E4X is out of scope; a parsed result cannot be neutral'],
-    ['XMLList', 'E4X is out of scope; a parsed result cannot be neutral'],
     ['flash.utils.getDefinitionByName', 'reflection result feeds computation'],
     ['flash.net.NetConnection', 'networking and video are out of scope'],
     ['flash.net.NetStream', 'networking and video are out of scope'],

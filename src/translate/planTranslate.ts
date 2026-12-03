@@ -11,7 +11,7 @@ import type { ImportCycleProblem } from './initHazards';
 import { buildMemberTables } from './memberTables';
 import { scan } from './scanner';
 import { SHIM_MEMBER_TABLE } from './shimMembers.generated';
-import { SHIM_AS3_NAMES } from './shimNames';
+import { SHIM_IMPORT_NAMES } from './shimNames';
 import { normalizeNewlines, tokenize } from './tokenizer';
 import { as3InterfaceName } from './interfaceDecl';
 import { translate } from './translate';
@@ -131,7 +131,7 @@ export function planTranslate(
     const pathPackage = dot < 0 ? '' : s.className.slice(0, dot);
     const simple = s.className.slice(dot + 1);
     const r = translate(s.source, {
-      shimNames: SHIM_AS3_NAMES,
+      shimNames: SHIM_IMPORT_NAMES,
       tables,
       selfQualified: s.className,
       siblingClasses,
