@@ -137,6 +137,7 @@ The web app (`web/`) shows the same Outcome_File. Block F changed how it takes z
 | D36 | Conversion runs P at a time (P = 2 or 3); Play_Checks run one at a time. | The Play_Check is timing-sensitive. | `run-par.sh`, `run-par2.sh`, `PROGRESS.md` r8 |
 | D37 | The harness and results stay outside the repository. | The games are third-party works and are not committed. | `../swf-test-games/` |
 | D38 | A class the owner decided to cut is replaced by a generated stand-in, not left out. The table of cut classes names each class, the import that marks it, and its Named_Limit; today it has one row, `com.gme.GameMusicEmu` when it imports libgme (`sample.libgme` or `cmodule.libgme`). | Leaving the class out also leaves out every class that imports it: in mario_crossover_3 that was 71 game classes, down to `MegaManProjectile`. A stand-in with the same members keeps them, and the Named_Limit says what does not work (owner decision 9). | Task 53 |
+| D39 | `describeType` is partial: constants only. The Translator writes `describeType(v)` as `(getDefinitionByName('flash.utils.describeType'))(v)`. When a class calls it, Emit writes a `describeType` function into `src/classes.ts`, with each class's constants (name and AS3 type, in source order), and registers it under `flash.utils.describeType`. A type the Translator cannot qualify is given as written. | Owner decision 11. The registry and the E4X XML already exist, so neither the Shim nor the Runtime changes. Flash also registers the function under that name. | Task 55 |
 
 ## The Play_Check versions
 

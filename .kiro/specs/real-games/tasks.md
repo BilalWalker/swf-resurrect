@@ -222,6 +222,11 @@ Where a commit body says what it did not verify, the task repeats it. Those item
   - Tests: `test/unit/classBodyStatements.test.ts` (new)
   - _Requirements: 18.7_
 
+- [ ] 55. Translate and Emit: `describeType` lists constants
+  - Owner decision 11 ("Yes, build it"). mario_crossover_3's `Enum.initEnum` names each enum constant from `describeType(cls).constant`. The loop was left untranslated, so every constant's `Name` stayed null and `EnumConstants` threw "Cannot read properties of null (reading 'toLowerCase')".
+  - Design D39.
+  - _Requirements: 18.8_
+
 ### Block E: Runtime and Convert, drawing and input
 
 - [x] 27. Runtime and Convert: shapes
