@@ -9,6 +9,7 @@
 // Internal names start with `$` (an AVM1 local that does so is renamed), so they never meet a translated name.
 import type { Avm1Limit, Avm1Problem } from '../types';
 import type { ClassFile, ClassMember, Expr, ForInit, Stmt } from './ast';
+import { mangleEscapedName } from '../../convert/ffdecNames';
 
 const JS_IDENT = /^[A-Za-z_$][\w$]*$/;
 
@@ -118,6 +119,8 @@ export class Emitter {
   }
 
   tsLocal(name: string, line: number): string {
+    // A name FFDec escaped (§case §) is no identifier; its local gets the mangled form.
+    if (!JS_IDENT.test(name) && name !== '') name = mangleEscapedName(name);
     if (!JS_IDENT.test(name)) {
       this.problem('identifier', line, `the name ${JSON.stringify(name)} is not a TypeScript identifier`);
       return '$bad';

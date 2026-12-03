@@ -539,3 +539,24 @@ describe('top-level var without a value (define_local)', () => {
     expect(code('function f()\n{\n   var c;\n}\n')).not.toContain('in s');
   });
 });
+
+describe('names FFDec escaped (§…§, left by an obfuscator)', () => {
+  // gunblood: frame 1 defines the preloader as `function §case §()` and an enterFrame clip calls `_root["case "]()`.
+  // AVM1 finds names by their text, so the translated code must use the name itself, not an identifier made from it.
+  it('keeps the name itself for scope and member names, so a lookup by string finds it', () => {
+    const out = code('function §case §()\n{\n   gotoAndStop(11);\n}\n_root.§set §.§\\x10!2§ = 1;\n');
+    expect(out).toContain('s["case "] = ');
+    expect(out).toContain('rt.set(s._root?.["set "], "\\u0010!2", 1);');
+    expect(out).not.toContain('_x20_');
+  });
+
+  it('calls a function defined under an escaped name through the string form', () => {
+    const lines = run([unit('function §case §()\n{\n   trace("loaded");\n}\nthis["case "]();\n')]);
+    expect(lines).toEqual(['loaded']);
+  });
+
+  it('gives a local with an escaped name a TypeScript identifier, the same at each use', () => {
+    const lines = run([unit('function f()\n{\n   var §in §= 2;\n   trace(§in § + 1);\n}\nf();\n')]);
+    expect(lines).toEqual(['3']);
+  });
+});

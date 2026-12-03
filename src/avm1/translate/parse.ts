@@ -1,7 +1,7 @@
 // Recursive-descent parser for the ActionScript 1/2 text that FFDec prints (ECMAScript 3 statements and
 // expressions, AS2 type annotations, AS2 class and interface files). Pure. Tokens come from the AS3 tokenizer
 // of src/translate, which also fits AS1/2 text. A syntax error throws Avm1ParseError with the line.
-import { replaceEscapedNames } from '../../convert/ffdecNames';
+import { escapedNamesIn, mangleEscapedName, replaceEscapedNames } from '../../convert/ffdecNames';
 import { tokenize } from '../../translate/tokenizer';
 import type { Token } from '../../translate/tokenizer';
 import type { ClassDecl, ClassFile, ClassMember, Expr, ForInit, Stmt, SwitchCase, VarDecl } from './ast';
@@ -29,13 +29,28 @@ const BINARY_LEVELS: ReadonlyArray<ReadonlySet<string>> = [
 /** Words FFDec prints for the SWF 4 string and logic actions, with the operator they stand for. */
 const WORD_OPS: Readonly<Record<string, string>> = { add: '+', eq: '==', ne: '!=', lt: '<', gt: '>', le: '<=', ge: '>=' };
 
+/**
+ * The name an escaped name stands for: FFDec writes `\n \r \t \b \f \\ \§`, `\xHH` and `\uHHHH` inside the section
+ * signs (`§\x10!2§` is the character 16 and then `!2`); any other backslash stays as it is.
+ */
+export function unescapeName(inner: string): string {
+  const simple: Readonly<Record<string, string>> = { n: '\n', r: '\r', t: '\t', b: '\b', f: '\f', '\\': '\\', '§': '§' };
+  return inner.replace(/\\(x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4}|[nrtbf\\§])/g, (_m, e: string) =>
+    e.length > 1 ? String.fromCharCode(parseInt(e.slice(1), 16)) : simple[e]);
+}
+
 class Parser {
   private pos = 0;
   private readonly toks: Token[];
+  /** Escaped names: the token text (mangleEscapedName) to the name itself. */
+  private readonly escaped = new Map<string, string>();
 
   constructor(source: string) {
     // FFDec prints a name that is not an identifier between section signs (`var §\x10!2§ = 3180;`, left by an
-    // obfuscator); each becomes one plain identifier, as on the AS3 path. `§§push` and the other `§§` forms stay.
+    // obfuscator). Each is one token, with the mangled text so it never reads as a keyword; the syntax tree gets the
+    // name itself, since AVM1 finds names by their text at run time (`_root["case "]()` calls `function §case §`).
+    // `§§push` and the other `§§` forms stay.
+    for (const inner of escapedNamesIn(source)) this.escaped.set(mangleEscapedName(inner), unescapeName(inner));
     this.toks = tokenize(replaceEscapedNames(source)).filter((t) => t.kind !== 'comment');
     for (const t of this.toks) {
       if (t.kind === 'bad') throw new Avm1ParseError('syntax', t.line, `unreadable text ${JSON.stringify(t.text.slice(0, 40))}`);
@@ -82,7 +97,11 @@ class Parser {
       throw new Avm1ParseError('syntax', this.line(), `expected a name, found ${t === undefined ? 'end of script' : JSON.stringify(t.text)}`);
     }
     this.pos++;
-    return t.text;
+    return this.name(t.text);
+  }
+  /** The name an identifier token stands for: its text, or the original of an escaped name. */
+  name(text: string): string {
+    return this.escaped.get(text) ?? text;
   }
   /** `;`, or nothing before `}`, the end, or a token on a later line. */
   semicolon(): void {
@@ -631,7 +650,7 @@ class Parser {
     const t = this.peek();
     if (t === undefined || t.kind !== 'id') throw new Avm1ParseError('syntax', this.line(), 'property name expected');
     this.pos++;
-    return t.text;
+    return this.name(t.text);
   }
 
   primary(): Expr {
@@ -671,7 +690,7 @@ class Parser {
             const k = this.peek();
             if (k === undefined) throw new Avm1ParseError('syntax', line, 'object literal is not closed');
             let key: string;
-            if (k.kind === 'id') key = k.text;
+            if (k.kind === 'id') key = this.name(k.text);
             else if (k.kind === 'str') key = decodeString(k.text, k.line);
             else if (k.kind === 'num') key = String(Number(k.text));
             else throw new Avm1ParseError('syntax', k.line, `object key expected, found ${JSON.stringify(k.text)}`);
@@ -720,7 +739,7 @@ class Parser {
       }
       if (t.text.startsWith('§§')) throw new Avm1ParseError('ffdec-stack-op', line, `FFDec could not decompile this part (${t.text})`);
       this.pos++;
-      return { type: 'Ident', line, name: t.text };
+      return { type: 'Ident', line, name: this.name(t.text) };
     }
     throw new Avm1ParseError('syntax', line, `unexpected ${JSON.stringify(t.text)}`);
   }

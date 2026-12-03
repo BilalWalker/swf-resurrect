@@ -79,8 +79,8 @@ describe('AVM1 stack forms: deobfuscated export for those scripts only', () => {
     expect(as3.calls).toHaveLength(2);
   });
 
-  it('the AVM1 parser reads an escaped name left by the obfuscator', () => {
+  it('the AVM1 parser reads an escaped name left by the obfuscator as the name itself', () => {
     const stmts = parseEventScript(DEOBFUSCATED);
-    expect(JSON.stringify(stmts)).toContain('$_x5c_x10_x21_2');
+    expect(JSON.stringify(stmts)).toContain('"\\u0010!2"');
   });
 });
