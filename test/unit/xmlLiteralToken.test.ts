@@ -24,13 +24,15 @@ describe('E4X XML literal tokens', () => {
 });
 
 describe('a field with an XML literal', () => {
-  it('is untranslated alone and the next field is kept (bloonstd4 HTMLDOM)', () => {
+  it('is translated through xmlLiteral and the next field is kept (bloonstd4 HTMLDOM)', () => {
     const src =
       'package {\n public class K {\n  public static var js:XML = <script>\n   <![CDATA[\n    function() { return document.referrer; }\n   ]]>\n  </script>;\n' +
       '  private var _referrer:String;\n  public function f():String {\n   return _referrer;\n  }\n }\n}\n';
     const sc = { formatVersion: 1, rootSymbolId: 0, symbols: { '0': { type: 'sprite', frames: [], labels: {}, className: 'K' } } } as unknown as SceneJson;
     const c = planTranslate([{ className: 'K', source: src }], sc, tsSyntaxCheck).classes[0];
-    expect(c.text).toContain('// AS3:   </script>;');
+    expect(c.diagnostics.filter((d) => d.kind === 'unsupported-construct')).toEqual([]);
+    expect(c.text).toContain('xmlLiteral(["<script>');
+    expect(c.text).toContain('</script>"], [])');
     expect(c.text).toContain('private declare _referrer: string | null;');
     expect(c.text).toContain('return this._referrer;');
   });

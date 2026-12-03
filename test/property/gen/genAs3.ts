@@ -281,7 +281,8 @@ function unsupportedLines(form: UnsupportedForm, m: string): string[] {
     case "nestedFn":
       return ["function inner() : void", "{", `   trace("${m}");`, "}"];
     case "e4x":
-      return [`trace(x..name, "${m}");`];
+      // A user namespace on XML stays a named gap of E4X (translate D11); `x..name` is translated now.
+      return [`trace(x.ns::name, "${m}");`];
   }
 }
 

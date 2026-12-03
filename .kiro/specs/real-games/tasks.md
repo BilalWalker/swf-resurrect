@@ -300,7 +300,7 @@ Where a commit body says what it did not verify, the task repeats it. Those item
     - ruff-bb-smoothie-6: STUCK → STUCK on `Video` (owner decision 7). 8 `default xml namespace` stay.
     - bloons-tower-defense-5: BLANK → BLANK on a Child_SWF. 12 `describeType` stay.
     - angry-birds-online and papasfreezeria: BLANK → BLANK with 0 runtime errors. The cause is not found.
-  - Not run: full suite.
+  - Full suite on the combined branch (`main` `bc2bff6` and E4X): 3430 pass, 4 fail. Two are the known click_block pair. The other two were old tests that expected E4X to be refused. They are fixed in this commit: the translate property generator's unsupported E4X form is now `x.ns::name` (a user namespace, still a named gap), and the HTMLDOM literal test expects `xmlLiteral`. Tests: `test/property/gen/genAs3.ts`, `test/property/translateLineAccounting.test.ts`, `test/unit/xmlLiteralToken.test.ts`.
   - _Requirements: 25.1, 18.4_
 
 - [ ] 46. Re-measure r9 and the Baseline with Play_Check v4
