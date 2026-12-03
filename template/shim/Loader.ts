@@ -1,5 +1,6 @@
 import { registerClassName } from './classNames';
 import { DisplayObject } from './DisplayObject';
+import { ArgumentError } from './errors';
 import { namedLimit } from './errorSink';
 import { Event, EventDispatcher } from './events';
 import { defaultInstanceName, defaultNamesAreSuppressed, takeInstanceNumber } from './internal';
@@ -70,7 +71,7 @@ registerClassName(LoaderInfo, 'LoaderInfo');
  * `ioError` (#2124); a URL that leaves the project gives `securityError` (#2048) and is never fetched. A SWF is a
  * child SWF: it is not converted, so it gives `ioError` and records `child-swf:<path>` (the converter reports the
  * side-file SWFs as `child-swf` gaps too). A GIF shows its first frame. The event order follows the AS3
- * documentation; neither read in Ruffle nor measured. `loadBytes` is not provided.
+ * documentation; neither read in Ruffle nor measured.
  */
 export class Loader extends DisplayObjectContainer {
   readonly contentLoaderInfo: LoaderInfo;
@@ -105,40 +106,70 @@ export class Loader extends DisplayObjectContainer {
         info.dispatchEvent(new IOErrorEvent(IOErrorEvent.IO_ERROR, false, false, `Error #2035: URL Not Found. URL: ${r.url}`, 2035));
         return;
       }
-      if (isSwf(r.bytes, r.path)) {
-        namedLimit(`child-swf:${r.path}`, `${r.path} is a SWF loaded with Loader; child SWFs are not converted, so it was not loaded`);
-        info.dispatchEvent(new IOErrorEvent(IOErrorEvent.IO_ERROR, false, false, `Error #2124: Loaded file is a SWF that was not converted. URL: ${r.url}`, 2124));
-        return;
-      }
-      const type = imageTypeOf(r.bytes);
-      let image: DecodedImage | null = null;
-      if (type !== null) {
-        try {
-          image = await netEnv().decodeImage(r.bytes, type);
-        } catch {
-          image = null;
-        }
-      }
-      if (!live()) return;
-      if (type === null || image === null) {
-        info.dispatchEvent(new IOErrorEvent(IOErrorEvent.IO_ERROR, false, false, `Error #2124: Loaded file is an unknown type. URL: ${r.url}`, 2124));
-        return;
-      }
-      const n = r.bytes.length;
-      info.bytesLoaded = n;
-      info.bytesTotal = n;
-      info.contentType = type;
-      info.width = image.width;
-      info.height = image.height;
-      info.dispatchEvent(new ProgressEvent(ProgressEvent.PROGRESS, false, false, n, n));
-      if (!live()) return;
-      const content = new LoadedImage(image);
-      this._content = content;
-      this.addChild(content);
-      info.dispatchEvent(new Event(Event.INIT));
-      if (!live()) return;
-      info.dispatchEvent(new Event(Event.COMPLETE));
+      await this.showBytes(r.bytes, r.url, r.path, live);
     });
+  }
+
+  /**
+   * Loads from bytes the script holds: a PNG, JPEG or GIF image becomes the content, with the events of `load` (they
+   * come later than this returns). SWF bytes are a child SWF: not converted, so `ioError` and the Named_Limit
+   * `child-swf-bytes`. Null bytes are a TypeError (#2007); no bytes are an ArgumentError (#2004), as in the AS3
+   * documentation (not measured).
+   */
+  loadBytes(bytes: { _bytes(): Uint8Array } | null, _context: any = null): void {
+    if (bytes === null || bytes === undefined) throw new TypeError('Error #2007: Parameter bytes must be non-null.');
+    const data = typeof bytes._bytes === 'function' ? bytes._bytes() : new Uint8Array(0);
+    if (data.length === 0) throw new ArgumentError('Error #2004: One of the parameters is invalid.', 2004);
+    this.unloadContent(false);
+    const generation = ++this._generation;
+    const live = (): boolean => generation === this._generation;
+    const info = this.contentLoaderInfo;
+    void Promise.resolve().then(async () => {
+      if (!live()) return;
+      info.dispatchEvent(new Event(Event.OPEN));
+      if (!live()) return;
+      await this.showBytes(data, '', '', live);
+    });
+  }
+
+  /** The end of a load once the bytes are here: a SWF is refused, an image is decoded and becomes the content. */
+  private async showBytes(bytes: Uint8Array, url: string, path: string, live: () => boolean): Promise<void> {
+    const info = this.contentLoaderInfo;
+    const from = path === '' ? '' : ` URL: ${url}`;
+    if (isSwf(bytes, path)) {
+      if (path === '') namedLimit('child-swf-bytes', 'a SWF was given to Loader.loadBytes; child SWFs are not converted, so it was not loaded');
+      else namedLimit(`child-swf:${path}`, `${path} is a SWF loaded with Loader; child SWFs are not converted, so it was not loaded`);
+      info.dispatchEvent(new IOErrorEvent(IOErrorEvent.IO_ERROR, false, false, `Error #2124: Loaded file is a SWF that was not converted.${from}`, 2124));
+      return;
+    }
+    const type = imageTypeOf(bytes);
+    let image: DecodedImage | null = null;
+    if (type !== null) {
+      try {
+        image = await netEnv().decodeImage(bytes, type);
+      } catch {
+        image = null;
+      }
+    }
+    if (!live()) return;
+    if (type === null || image === null) {
+      info.dispatchEvent(new IOErrorEvent(IOErrorEvent.IO_ERROR, false, false, `Error #2124: Loaded file is an unknown type.${from}`, 2124));
+      return;
+    }
+    const n = bytes.length;
+    info.bytesLoaded = n;
+    info.bytesTotal = n;
+    info.contentType = type;
+    info.width = image.width;
+    info.height = image.height;
+    info.dispatchEvent(new ProgressEvent(ProgressEvent.PROGRESS, false, false, n, n));
+    if (!live()) return;
+    const content = new LoadedImage(image);
+    this._content = content;
+    this.addChild(content);
+    info.dispatchEvent(new Event(Event.INIT));
+    if (!live()) return;
+    info.dispatchEvent(new Event(Event.COMPLETE));
   }
 
   /** Stops a load in progress: its events are dropped. */
