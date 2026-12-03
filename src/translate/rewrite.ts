@@ -81,6 +81,15 @@ const OPERAND_STOPS: ReadonlySet<string> = new Set([
   '&&', '||', '?', ':', ',', '=', '+=', '-=', '*=', '/=', '%=', '&=', '|=', '^=', '<<=', '>>=', '>>>=', '&&=', '||=',
   '==', '!=', '===', '!==', '&', '|', '^', '<', '>', '<=', '>=', ';',
 ]);
+/** XML and XMLList public method names (translate D11): a child of such a name is read through `$child`. */
+const XML_METHOD_NAMES: ReadonlySet<string> = new Set([
+  'addNamespace', 'appendChild', 'attribute', 'attributes', 'child', 'childIndex', 'children', 'comments', 'contains',
+  'copy', 'descendants', 'elements', 'hasComplexContent', 'hasSimpleContent', 'inScopeNamespaces', 'insertChildAfter',
+  'insertChildBefore', 'length', 'localName', 'name', 'namespace', 'namespaceDeclarations', 'nodeKind', 'normalize',
+  'parent', 'prependChild', 'processingInstructions', 'removeNamespace', 'replace', 'setChildren', 'setLocalName',
+  'setName', 'setNamespace', 'text', 'toString', 'toXMLString', 'valueOf',
+]);
+
 const ASSIGN_OPS: ReadonlySet<string> = new Set([
   '=', '+=', '-=', '*=', '/=', '%=', '&=', '|=', '^=', '<<=', '>>=', '>>>=',
 ]);
@@ -664,10 +673,14 @@ class ExprRewriter {
     if (t.text.includes('§')) throw new ExprError('FFDec could not decompile this code (a §§ stack or jump form)');
     // E4X attributes (translate D11): `x.@a`, `x.@*`, `x.@[e]` read through $attr, `x.@a = v` writes through $setAttr.
     if (t.kind === 'punct' && t.text === '.' && this.isP(i + 1, '@')) return this.e4xAttribute(i, hi);
-    // E4X forms not translated yet: the statement is left untranslated, not the file broken.
-    if (t.kind === 'punct' && (t.text === '..' || (t.text === '.' && (this.isP(i + 1, '*') || this.isP(i + 1, '('))))) {
-      throw new ExprError(`E4X "${t.text === '..' ? '..' : '.' + this.toks[i + 1].text}" is not supported`);
+    // E4X descendants `x..a`, `x..*`, `x..@a` and children `x.*` (translate D11).
+    if (t.kind === 'punct' && t.text === '..') return this.e4xDescendants(i, hi);
+    if (t.kind === 'punct' && t.text === '.' && this.isP(i + 1, '*')) {
+      this.noE4xStore(i + 2, '.*');
+      return { text: '.$children()', next: i + 2 };
     }
+    // E4X forms not translated yet: the statement is left untranslated, not the file broken.
+    if (t.kind === 'punct' && t.text === '.' && this.isP(i + 1, '(')) throw new ExprError('E4X ".(" is not supported');
     if (t.kind === 'punct' && t.text === '@') throw new ExprError('E4X "@" is not supported');
     if (t.kind !== 'id') return this.raw(i);
     if (i > 0 && (this.isP(i - 1, '.') || this.isP(i - 1, '::'))) {
@@ -677,6 +690,8 @@ class ExprRewriter {
         const emitted = emittedMemberName(this.opts.tables, selfKey(this.opts.self, m.className), t.text);
         if (emitted !== t.text) return { text: emitted, next: i + 1 };
       }
+      const child = this.e4xMethodNamedChild(i);
+      if (child !== null) return child;
       return this.raw(i);
     }
     if (t.text === 'new' && this.isP(i + 1, '<')) return this.vectorLiteral(i, hi);
@@ -1249,6 +1264,49 @@ class ExprRewriter {
       throw new ExprError(`"${op.text}" on an E4X attribute is not supported`);
     }
     return { text: `.$attr(${a.arg})`, next: a.next };
+  }
+
+  /** `..a`, `..*`, `..@a`, `..@*` at `i` become `.$descendants("a")` (`"*"`, `"@a"`, `"@*"`) (translate D11). */
+  private e4xDescendants(i: number, hi: number): Parsed {
+    const n = this.toks[i + 1];
+    let name: string | null = null;
+    let next = i + 2;
+    if (n !== undefined && n.kind === 'id') name = n.text;
+    else if (n !== undefined && n.kind === 'punct' && n.text === '*') name = '*';
+    else if (n !== undefined && n.kind === 'punct' && n.text === '@') {
+      const a = this.toks[i + 2];
+      if (a !== undefined && (a.kind === 'id' || (a.kind === 'punct' && a.text === '*'))) name = `@${a.text}`;
+      next = i + 3;
+    }
+    if (name === null || next > hi) throw new ExprError(`E4X "..${n?.text ?? ''}" is not supported`);
+    this.noE4xStore(next, '..');
+    return { text: `.$descendants(${JSON.stringify(name)})`, next };
+  }
+
+  /** Throws when the token at `k` stores into the E4X query just read: the result is a new XMLList, not a place. */
+  private noE4xStore(k: number, form: string): void {
+    const op = this.toks[k];
+    if (op !== undefined && op.kind === 'punct' && (ASSIGN_OPS.has(op.text) || op.text === '++' || op.text === '--')) {
+      throw new ExprError(`"${op.text}" on E4X "${form}" is not supported`);
+    }
+  }
+
+  /**
+   * `x.name` where the receiver is a local typed XML or XMLList (`x`, or `x.a.b` child access from it) and `name` is an
+   * XML method name that is not called: the Proxy would give the method, so this reads the child through `$child`.
+   */
+  private e4xMethodNamedChild(i: number): Parsed | null {
+    const t = this.toks[i];
+    if (!XML_METHOD_NAMES.has(t.text) || !this.isP(i - 1, '.') || this.isP(i + 1, '(')) return null;
+    let r = i - 2;
+    while (r >= 2 && this.isP(r - 1, '.') && this.toks[r].kind === 'id' && !XML_METHOD_NAMES.has(this.toks[r].text)) r -= 2;
+    const root = this.toks[r];
+    if (root === undefined || root.kind !== 'id' || (r > 0 && (this.isP(r - 1, '.') || this.isP(r - 1, '..')))) return null;
+    if (!this.locals.has(root.text)) return null;
+    const type = (this.localTypes.get(root.text) ?? '').trim();
+    if (type !== 'XML' && type !== 'XMLList') return null;
+    this.noE4xStore(i + 1, `.${t.text}`);
+    return { text: `$child(${JSON.stringify(t.text)})`, next: i + 1 };
   }
 
   /** `delete R.@a` becomes `R.$deleteAttr("a")` when the operand ends with the attribute; else null. */

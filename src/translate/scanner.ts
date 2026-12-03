@@ -477,9 +477,9 @@ class Scanner {
       if (t.kind === 'bad') return 'unrecognised or unterminated token';
       if (t.kind === 'xml') return 'E4X (XML) is not supported';
       if (t.kind === 'punct') {
-        // `.@a` is translated (D11); a bare `@` outside a filter predicate is not.
-        if (t.text === '@' && !this.isP(this.tk(q - 1), '.')) return 'E4X or namespace syntax';
-        if (t.text === '..' || t.text === '::') return 'E4X or namespace syntax';
+        // `.@a` and `..@a` are translated (D11); a bare `@` outside a filter predicate is not.
+        if (t.text === '@' && !this.isP(this.tk(q - 1), '.') && !this.isP(this.tk(q - 1), '..')) return 'E4X or namespace syntax';
+        if (t.text === '::') return 'E4X or namespace syntax';
         if (t.text === '.' && this.isP(this.tk(q + 1), '(')) return 'E4X filter expression';
       } else if (t.kind === 'id') {
         // describeType gives XML that describes a class; the Shim has no such reflection (translate D11, a named gap).

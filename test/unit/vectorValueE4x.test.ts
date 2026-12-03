@@ -16,12 +16,14 @@ describe('Vector.<T> as a value', () => {
 });
 
 describe('E4X', () => {
-  // Translated E4X forms (D11) leave the list one by one: `.@` is translated.
-  it('leaves each statement with .*, .. or .( untranslated and keeps the class', () => {
+  // Translated E4X forms (D11) leave the list one by one: `.@`, `.*` and `..` are translated.
+  it('leaves each statement with .( untranslated and keeps the class', () => {
     const c = translateK('  public function f(x:XML):int {\n   var n:int = 1;\n   var a:* = x.*;\n   var b:* = x.@ID;\n   var d:* = x..item;\n   var e:* = x.(@id == 1);\n   return n;\n  }');
     expect(c.parseFailed).toBeUndefined();
-    expect(c.diagnostics.filter((d) => d.kind === 'unsupported-construct').map((d) => d.line)).toEqual([5, 7, 8]);
+    expect(c.diagnostics.filter((d) => d.kind === 'unsupported-construct').map((d) => d.line)).toEqual([8]);
+    expect(c.text).toContain('var a: any = x.$children();');
     expect(c.text).toContain('var b: any = x.$attr("ID");');
+    expect(c.text).toContain('var d: any = x.$descendants("item");');
     expect(c.text).toContain('var n: number = 1;');
     expect(c.text).toContain('return n;');
   });
