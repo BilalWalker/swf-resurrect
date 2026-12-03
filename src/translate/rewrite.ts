@@ -16,7 +16,7 @@ import { tokenize } from './tokenizer';
 import type { Token } from './tokenizer';
 import type { MemberContext, RewriteContext, RewriteResult, Rewriter, TokenSlice } from './emitTs';
 import { isReference, resolveIdentifier } from './implicitThis';
-import { chainEnd, emittedMemberName, instanceFieldType, isPlainDictionaryClass, lookupInstance, staticFieldType } from './memberTables';
+import { chainEnd, emittedMemberName, instanceFieldType, instanceValueClass, instanceValueType, isPlainDictionaryClass, lookupInstance, staticFieldType } from './memberTables';
 import { coerceToDeclared } from './intCoerce';
 import { moduleSafeName } from './moduleReserved';
 import type { MemberKindFound, MemberTables } from './memberTables';
@@ -1174,9 +1174,10 @@ class ExprRewriter {
   // -- Dictionary index syntax (as3-coverage D10, Requirement 13.2, 13.6) --------------------------
 
   /**
-   * The receiver that starts at token `i`: `this.name` or a bare name that is a parameter, a local or a field,
-   * followed by any `.field` and `[index]` steps whose types are known (`this.v[i]` with v declared
+   * The receiver that starts at token `i`: `this.name` or a bare name that is a parameter, a local, a field or a
+   * getter, followed by any `.field` and `[index]` steps whose types are known (`this.v[i]` with v declared
    * `Vector.<Dictionary>`, `o.d` with o declared as a class of the program; mario_crossover_3 `STAT_VEC[i][obj]`).
+   * A getter's type is its declared return type (mario_crossover_3 `this.level.ALL_ANIM_TMRS_DCT`, level a getter).
    * `kind` is `dict` when its type is Dictionary, `unknown` when it is a bare name with no annotation or declared
    * `*` or `Object` (a Dictionary may sit behind it), `other` for any other type. Null when it is none of these, and
    * when a chain of steps ends at a type that is not Dictionary. Steps stop before `hi`.
@@ -1186,14 +1187,19 @@ class ExprRewriter {
     const base = this.baseReceiver(i);
     if (base === null) return null;
     let type = base.declared;
+    // The translated class `type` names as its declaring file resolves it, when known (see instanceValueClass).
+    let typeClass = base.declaredClass;
+    const isDict = (): boolean => (typeClass !== null ? this.extendsDictionary(typeClass) : type !== null && this.isDictionaryType(type));
     let next = base.next;
     let steps = 0;
-    while (type !== null && !this.isDictionaryType(type)) {
+    while (type !== null && !isDict()) {
       if (this.isP(next, '.') && this.toks[next + 1]?.kind === 'id' && next + 1 < hi) {
-        const owner = this.classOfType(type);
-        const field = owner === null ? null : instanceFieldType(this.opts.tables, owner, this.toks[next + 1].text);
-        if (field === null) break;
+        const owner = typeClass ?? this.classOfType(type);
+        const name = this.toks[next + 1].text;
+        const field = owner === null ? null : instanceValueType(this.opts.tables, owner, name);
+        if (field === null || owner === null) break;
         type = field;
+        typeClass = instanceValueClass(this.opts.tables, owner, name);
         next += 2;
       } else if (this.isP(next, '[') && next < hi) {
         const elem = /^Vector\.<\s*(.+?)\s*>$/.exec(type);
@@ -1206,52 +1212,55 @@ class ExprRewriter {
         }
         if (close === next + 1) break;
         type = elem[1];
+        typeClass = null;
         next = close + 1;
       } else break;
       steps++;
     }
     if (steps === 0) return base;
-    if (type === null || !this.isDictionaryType(type)) return null;
+    if (type === null || !isDict()) return null;
     const end = next;
     const name = this.toks.slice(i, end).map((x) => x.text).join('');
     return { kind: 'dict', name, next: end, text: () => this.range(i, end) };
   }
 
   /** The first name of a receiver (see `receiver`), with its declared type text when it has one. */
-  private baseReceiver(i: number): { kind: 'dict' | 'unknown' | 'other'; declared: string | null; name: string; next: number; text: () => string } | null {
+  private baseReceiver(i: number): { kind: 'dict' | 'unknown' | 'other'; declared: string | null; declaredClass: QualifiedName | null; name: string; next: number; text: () => string } | null {
     const t = this.toks[i];
     if (t === undefined || t.kind !== 'id') return null;
-    const classify = (declared: string | null): 'dict' | 'unknown' | 'other' | null => {
+    const classify = (declared: string | null, declaredClass: QualifiedName | null = null): 'dict' | 'unknown' | 'other' | null => {
       if (declared === null) return null;
-      if (this.isDictionaryType(declared)) return 'dict';
+      if (declaredClass !== null ? this.extendsDictionary(declaredClass) : this.isDictionaryType(declared)) return 'dict';
       return declared === '' || declared === '*' || declared === 'Object' ? 'unknown' : 'other';
     };
     const member = this.member;
     if (t.text === 'this' && !this.isP(i + 1, '.')) {
       // Bare `this` inside an instance member of a class that extends Dictionary: `this[k]`, `for each (v in this)`.
       if (member === null || member.isStatic || !this.extendsDictionary(selfKey(this.opts.self, member.className))) return null;
-      return { kind: 'dict', declared: null, name: 'this', next: i + 1, text: () => 'this' };
+      return { kind: 'dict', declared: null, declaredClass: null, name: 'this', next: i + 1, text: () => 'this' };
     }
     if (t.text === 'this') {
       const nameTok = this.toks[i + 2];
       if (member === null || member.isStatic || !this.isP(i + 1, '.') || nameTok === undefined || nameTok.kind !== 'id') return null;
-      const declared = instanceFieldType(this.opts.tables, selfKey(this.opts.self, member.className), nameTok.text);
-      const kind = classify(declared);
-      return kind === null ? null : { kind, declared, name: nameTok.text, next: i + 3, text: () => `this.${emittedMemberName(this.opts.tables, selfKey(this.opts.self, member.className), nameTok.text)}` };
+      const declared = instanceValueType(this.opts.tables, selfKey(this.opts.self, member.className), nameTok.text);
+      const declaredClass = instanceValueClass(this.opts.tables, selfKey(this.opts.self, member.className), nameTok.text);
+      const kind = classify(declared, declaredClass);
+      return kind === null ? null : { kind, declared, declaredClass, name: nameTok.text, next: i + 3, text: () => `this.${emittedMemberName(this.opts.tables, selfKey(this.opts.self, member.className), nameTok.text)}` };
     }
     if (!isReference(this.toks, i)) return null;
     if (this.locals.has(t.text)) {
       const declared = this.localTypes.get(t.text) ?? '';
       const kind = classify(declared);
-      return kind === null ? null : { kind, declared, name: t.text, next: i + 1, text: () => t.text };
+      return kind === null ? null : { kind, declared, declaredClass: null, name: t.text, next: i + 1, text: () => t.text };
     }
     if (member === null || this.env.classNames.has(t.text)) return null;
     const self = selfKey(this.opts.self, member.className);
     const declared = member.isStatic
       ? staticFieldType(this.opts.tables, self, t.text)
-      : (instanceFieldType(this.opts.tables, self, t.text) ?? staticFieldType(this.opts.tables, self, t.text));
-    const kind = classify(declared);
-    return kind === null ? null : { kind, declared, name: t.text, next: i + 1, text: () => this.resolveHead(i) };
+      : (instanceValueType(this.opts.tables, self, t.text) ?? staticFieldType(this.opts.tables, self, t.text));
+    const declaredClass = !member.isStatic && instanceValueType(this.opts.tables, self, t.text) !== null ? instanceValueClass(this.opts.tables, self, t.text) : null;
+    const kind = classify(declared, declaredClass);
+    return kind === null ? null : { kind, declared, declaredClass, name: t.text, next: i + 1, text: () => this.resolveHead(i) };
   }
 
   /** The translated class a declared type text names, or null (Shim, built-in and untyped names). */

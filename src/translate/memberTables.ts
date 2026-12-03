@@ -25,6 +25,14 @@ export interface ClassMembers {
   /** Declared type text of each field (as written), by name; absent when the field has no annotation. */
   instanceTypes: ReadonlyMap<string, string>;
   staticTypes: ReadonlyMap<string, string>;
+  /** Declared return type text of each instance getter, by name; absent when the getter has no annotation. */
+  getterTypes?: ReadonlyMap<string, string>;
+  /**
+   * The translated class each instance field type or getter return type names, resolved against the imports and
+   * package of the file that declares it; absent when the type is no single translated class. A subclass in another
+   * file may not import that type (mario_crossover_3 MarioBase reaches LevObj's `level:Level`).
+   */
+  instanceTypeClasses?: ReadonlyMap<string, QualifiedName>;
   /**
    * Private instance members whose name an ancestor translated class also declares, to the name emitted for them.
    * AS3 privates are per class; TypeScript privates clash across inheritance, so these get a distinct name.
@@ -92,10 +100,10 @@ function scanFile(nodes: readonly Node[], out: FileScan = { imports: [], classes
   return out;
 }
 
-function classTables(cls: ClassNode): {
+function classTables(cls: ClassNode, tokens: readonly Token[] | undefined): {
   instance: Map<string, MemberKind>; statics: Map<string, MemberKind>;
   instanceTypes: Map<string, string>; staticTypes: Map<string, string>; privates: Set<string>;
-  accessorHalves: Map<string, Set<'get' | 'set'>>;
+  accessorHalves: Map<string, Set<'get' | 'set'>>; getterTypes: Map<string, string>;
 } {
   const instance = new Map<string, MemberKind>();
   const statics = new Map<string, MemberKind>();
@@ -103,6 +111,7 @@ function classTables(cls: ClassNode): {
   const staticTypes = new Map<string, string>();
   const privates = new Set<string>();
   const accessorHalves = new Map<string, Set<'get' | 'set'>>();
+  const getterTypes = new Map<string, string>();
   const add = (mods: readonly string[], name: string, kind: MemberKind): void => {
     const target = mods.includes('static') ? statics : instance;
     if (mods.includes('private') && !mods.includes('static')) privates.add(name);
@@ -124,10 +133,13 @@ function classTables(cls: ClassNode): {
         const halves = accessorHalves.get(m.name) ?? new Set<'get' | 'set'>();
         halves.add(m.accessor);
         accessorHalves.set(m.name, halves);
+        if (m.accessor === 'get' && m.returnType !== null && tokens !== undefined && !getterTypes.has(m.name)) {
+          getterTypes.set(m.name, tokens.slice(m.returnType.from, m.returnType.to).map((x) => x.text).join(''));
+        }
       }
     }
   }
-  return { instance, statics, instanceTypes, staticTypes, privates, accessorHalves };
+  return { instance, statics, instanceTypes, staticTypes, privates, accessorHalves, getterTypes };
 }
 
 /** True when every token of the range is a literal: numbers, strings, true/false/null/undefined/NaN/Infinity, signs, array brackets and commas. */
@@ -240,10 +252,18 @@ export function buildMemberTables(files: readonly FileForTables[], shim: ShimMem
     for (const c of scan.classes) {
       const qualified = keyOf(file, c);
       if (classes.has(qualified)) continue;
-      const { instance, statics, instanceTypes, staticTypes, privates, accessorHalves } = classTables(c);
+      const { instance, statics, instanceTypes, staticTypes, privates, accessorHalves, getterTypes } = classTables(c, file.tokens);
       const plain = file.tokens === undefined ? undefined : plainConstruction(c, file.tokens);
       const base: BaseRef = c.extendsName === null ? { kind: 'none' } : resolveBase(pkg, scan.imports, c.extendsName);
-      classes.set(qualified, { qualified, simpleName: c.name, instance, statics, instanceTypes, staticTypes, privateRenames: new Map(), accessorHalves, ...(plain === undefined ? {} : { plainConstruction: plain }), base });
+      const instanceTypeClasses = new Map<string, QualifiedName>();
+      for (const types of [instanceTypes, getterTypes]) {
+        for (const [name, text] of types) {
+          if (instanceTypeClasses.has(name) || !/^[\w$.]+$/.test(text)) continue;
+          const ref = resolveBase(pkg, scan.imports, text);
+          if (ref.kind === 'translated') instanceTypeClasses.set(name, ref.qualified);
+        }
+      }
+      classes.set(qualified, { qualified, simpleName: c.name, instance, statics, instanceTypes, staticTypes, privateRenames: new Map(), accessorHalves, getterTypes, instanceTypeClasses, ...(plain === undefined ? {} : { plainConstruction: plain }), base });
       privateNames.set(qualified, privates);
     }
   }
@@ -375,6 +395,34 @@ export function instanceFieldType(t: MemberTables, cls: QualifiedName, name: str
   walkChain(t, cls, (_q, m) => {
     if (!m.instance.has(name)) return false;
     out = m.instanceTypes.get(name) ?? '';
+    return true;
+  });
+  return out;
+}
+
+/**
+ * The declared type text of an instance field, or the return type of an instance getter, found along the translated
+ * chain of cls; '' when the member has no annotation, null when no class of the chain declares it.
+ */
+export function instanceValueType(t: MemberTables, cls: QualifiedName, name: string): string | null {
+  let out: string | null = null;
+  walkChain(t, cls, (_q, m) => {
+    if (!m.instance.has(name)) return false;
+    out = m.instanceTypes.get(name) ?? m.getterTypes?.get(name) ?? '';
+    return true;
+  });
+  return out;
+}
+
+/**
+ * The translated class the type of an instance field or getter names, as its declaring file resolves it, found along
+ * the translated chain of cls; null when no class of the chain declares it or the type is no translated class.
+ */
+export function instanceValueClass(t: MemberTables, cls: QualifiedName, name: string): QualifiedName | null {
+  let out: QualifiedName | null = null;
+  walkChain(t, cls, (_q, m) => {
+    if (!m.instance.has(name)) return false;
+    out = m.instanceTypeClasses?.get(name) ?? null;
     return true;
   });
   return out;
