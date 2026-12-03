@@ -291,6 +291,43 @@ export class DisplayObject extends EventDispatcher {
   getBounds(targetCoordinateSpace: DisplayObject | Stage | null = null): Rectangle {
     return contentBounds(this, targetCoordinateSpace);
   }
+  /**
+   * True when the bounding boxes of the two objects overlap, both taken in stage coordinates (the box of getBounds,
+   * carried through each object's own transform and parent chain). An object without content has no box and hits
+   * nothing. The shapes are not compared, only the boxes, as in Flash.
+   */
+  hitTestObject(obj: DisplayObject): boolean {
+    if (obj === null || obj === undefined) throw new TypeError('Error #2007: Parameter obj must be non-null.');
+    const a = this._stageBox();
+    const b = obj._stageBox();
+    if (a === null || b === null) return false;
+    return a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
+  }
+  /** Internal: the content box in stage coordinates as [left, top, right, bottom]; null without content. */
+  _stageBox(): [number, number, number, number] | null {
+    const own = contentBounds(this, null);
+    if (own.width === 0 && own.height === 0) return null;
+    const m = concatenatedAffine(this);
+    const xs: number[] = [];
+    const ys: number[] = [];
+    for (const [x, y] of [[own.x, own.y], [own.x + own.width, own.y], [own.x, own.y + own.height], [own.x + own.width, own.y + own.height]] as const) {
+      const [gx, gy] = applyAffine(m, x, y);
+      xs.push(gx);
+      ys.push(gy);
+    }
+    return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+  }
+  /**
+   * A drawing hint in Flash (keep the object as a bitmap between frames). It is stored and read back; drawing here
+   * does not change with it.
+   */
+  get cacheAsBitmap(): boolean {
+    return this.#cacheAsBitmap;
+  }
+  set cacheAsBitmap(v: boolean) {
+    this.#cacheAsBitmap = Boolean(v);
+  }
+  #cacheAsBitmap = false;
   /** Maps a point in this object's coordinate space to stage coordinates, through this object and its parent chain. */
   localToGlobal(point: Point): Point {
     const [x, y] = applyAffine(concatenatedAffine(this), Number(point.x), Number(point.y));

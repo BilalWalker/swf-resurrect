@@ -205,6 +205,7 @@ These are decisions of the project owner (the user). They are recorded, not open
 6. `for (k in displayObject)` SHALL list only dynamic properties.
 7. `Graphics` SHALL have `drawRect`, `drawRoundRect`, `drawEllipse`, `curveTo` and `cubicCurveTo`. `drawRoundRect` has square corners (Named_Limit `drawRoundRect-corners`).
 8. `EventDispatcher` SHALL have `willTrigger(type)`: true when the object or one of its ancestors on the display list has a listener for the type.
+9. `DisplayObject` SHALL have `hitTestObject(obj)`: true when the bounding boxes of the two objects overlap in stage coordinates. An object without content hits nothing. `DisplayObject.cacheAsBitmap` SHALL be stored and read back and SHALL NOT change drawing.
 
 ### Requirement 13: Class names for reflection
 

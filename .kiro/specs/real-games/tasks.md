@@ -154,6 +154,14 @@ Where a commit body says what it did not verify, the task repeats it. Those item
   - Tests: `test/unit/willTrigger.test.ts` (new)
   - _Requirements: 12.8_
 
+- [x] 60. Shim: `DisplayObject.hitTestObject` and `cacheAsBitmap`
+  - bloonstd4 calls `hitTestObject` and sets `cacheAsBitmap` in many places; neither was a Shim member. `hitTestObject(obj)` takes each object's `getBounds` box through its own transform and parent chain to stage coordinates and answers whether the two boxes overlap (boxes that only touch do not). An object without content gives false; `null` throws TypeError #2007. `cacheAsBitmap` is a stored Boolean behind an accessor, so `for-in` does not list it.
+  - The boxes are those of `getBounds`: code-drawn graphics and text boxes are not counted (the existing Named_Limit `getBounds-content-ignored`), so an object drawn only by code hits nothing.
+  - Whether Flash counts boxes that only touch, and the error for `null`, are from the AS3 documentation as remembered; not read in Ruffle, not measured.
+  - Commits: this commit
+  - Tests: `test/unit/hitTestObject.test.ts` (new)
+  - _Requirements: 12.9_
+
 ### Block D: Translate fixes
 
 - [x] 21. Translate: casts, type tests and primitive constructors
