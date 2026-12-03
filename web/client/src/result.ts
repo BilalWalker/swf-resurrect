@@ -20,6 +20,7 @@ function tileIcon(name: 'moon' | 'eye' | 'books' | 'tombstone', dim = false): HT
 }
 import { renderGrimoire } from './grimoire';
 import { reasonText } from './labels';
+import { groupUnsupported, type GraveGroup } from './graveGroups';
 import { graveTileText, isAvm1Run, resultHeadline, stageAspect, stageNotRun, unwrapLine, wasMeasured } from './outcomeText';
 import { decorate } from './decor';
 import { gapPanel } from './outcomeView';
@@ -94,7 +95,9 @@ function classesTile(r: ResultSummary, o: JobOutcome | null): HTMLElement {
 }
 
 function graveTile(r: ResultSummary, show: () => void): HTMLElement {
-  const n = r.unsupported?.length ?? null;
+  const entries = r.unsupported?.length ?? null;
+  // The number is the count of rows the list shows; the line under it gives the count of entries when they differ.
+  const n = r.unsupported === null ? null : groupUnsupported(r.unsupported).length;
   return h(
     'div',
     { class: 'tile' },
@@ -104,7 +107,7 @@ function graveTile(r: ResultSummary, show: () => void): HTMLElement {
     h(
       'span',
       { class: 'tile-sub' },
-      graveTileText(n),
+      graveTileText(n, entries ?? 0),
       n !== null && n > 0 ? h('button', { type: 'button', class: 'linkish', onclick: show }, 'See the list') : null,
     ),
   );
@@ -132,6 +135,14 @@ function autopsy(job: JobSummary): HTMLElement {
   );
 }
 
+/** One place as text; several as a count that opens to the full list, so no place is hidden. */
+function graveWhere(g: GraveGroup): HTMLElement | string {
+  if (g.count === 1) return g.places[0] ?? '—';
+  const label = `${g.count} places`;
+  if (g.places.length === 0) return label;
+  return h('details', { class: 'grave-places' }, h('summary', {}, label), h('ul', {}, ...g.places.map((p) => h('li', {}, p))));
+}
+
 function grave(r: ResultSummary, avm1: boolean): HTMLElement {
   const list = r.unsupported;
   const unsupported =
@@ -150,13 +161,13 @@ function grave(r: ResultSummary, avm1: boolean): HTMLElement {
               h(
                 'tbody',
                 {},
-                ...list.map((u) =>
+                ...groupUnsupported(list).map((g) =>
                   h(
                     'tr',
                     {},
-                    h('td', {}, h('code', {}, u.kind)),
-                    h('td', { class: 'mono' }, [u.id !== null ? `id ${u.id}` : null, u.tag].filter((x) => x !== null).join(' · ') || '—'),
-                    h('td', {}, u.message),
+                    h('td', {}, h('code', {}, g.kind)),
+                    h('td', { class: 'mono' }, graveWhere(g)),
+                    h('td', {}, g.message),
                   ),
                 ),
               ),

@@ -77,7 +77,8 @@ function job(id: string, over: Partial<JobSummary>): JobSummary {
 const id = (n: number): string => n.toString(16).padStart(24, '0');
 
 /**
- * Answers the job, its events and its players for one job (and its fidelity report, a plain page, with eport);
+ * Answers the job, its events and its players for one job (and its fidelity report, a plain page, with 
+eport);
  * everything else goes to the server.
  */
 async function open(j: JobSummary, shot: string, report = false): Promise<Page> {
@@ -230,6 +231,45 @@ describe('result page per Outcome (Chromium)', () => {
     );
     expect(await page.textContent('.alive-title')).toBe('It lives.');
     expect(await page.locator('.gap-wrapper').count()).toBe(0);
+    await page.close();
+  });
+
+  it('groups repeated left-out entries into one row with its places', { timeout: 120_000 }, async () => {
+    const version = 'swf-version at line 1: SWF version 6: names are case-insensitive';
+    const j = job(id(11), {
+      outcome: outcome({ outcome: 'converted', reason: '3 of 3 classes translated', numbers: numbers(3, 3, 0), facts: { scriptVersion: 'as1-2' } as JobOutcome['facts'] }),
+      results: {
+        stage: { width: 180, height: 210 },
+        overallMatch: null,
+        traceScore: null,
+        classCounts: null,
+        classes: [],
+        unsupported: [
+          { kind: 'avm1-limit', message: `scripts/frame_1/DoAction.as: ${version}`, id: null, tag: 'frame_root_f1' },
+          { kind: 'avm1-limit', message: `scripts/frame_2/DoAction.as: ${version}`, id: null, tag: 'frame_root_f2' },
+          { kind: 'avm1-limit', message: `scripts/frame_3/DoAction.as: ${version}`, id: null, tag: 'frame_root_f3' },
+          { kind: 'sound', message: 'DefineSoundTag (sound) is unsupported', id: 7, tag: null },
+        ],
+      },
+    });
+    const page = await open(j, 'converted-grouped');
+    // Four entries, two rows: the tile gives both numbers and the row opens to every place.
+    const tile = page.locator('.tile:has-text("Stayed in the grave")');
+    expect(await tile.locator('.tile-value').textContent()).toBe('2');
+    expect(await tile.locator('.tile-sub').textContent()).toContain('different limits in the list of what was left out, found in 4 places.');
+    await tile.locator('button').click();
+    const rows = page.locator('table:has(caption:text-is("Unsupported features")) tbody tr');
+    expect(await rows.count()).toBe(2);
+    expect(await rows.nth(0).locator('summary').textContent()).toBe('3 places');
+    expect(await rows.nth(0).locator('td').nth(2).textContent()).toBe(version);
+    await rows.nth(0).locator('summary').click();
+    expect(await rows.nth(0).locator('li').allTextContents()).toEqual([
+      'frame_root_f1 · scripts/frame_1/DoAction.as',
+      'frame_root_f2 · scripts/frame_2/DoAction.as',
+      'frame_root_f3 · scripts/frame_3/DoAction.as',
+    ]);
+    expect(await rows.nth(1).locator('td').nth(1).textContent()).toBe('id 7');
+    await page.screenshot({ path: join(SHOTS, 'converted-grouped-list.png') });
     await page.close();
   });
 

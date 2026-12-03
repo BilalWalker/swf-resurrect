@@ -425,6 +425,15 @@ Where a commit body says what it did not verify, the task repeats it. Those item
   - Tests: `test/unit/spawnFfdecOptions.test.ts`, `test/e2e/killTree.e2e.test.ts`, `test/unit/processTree.test.ts`, `test/unit/shimResolve.test.ts`
   - _Requirements: 5.3, 22.6_
 
+- [x] 70. Web: the left-out list groups entries that say the same thing
+  - Seen while recording the demo: a converted ActionScript 1/2 game listed 132 entries, 64 of them the same `avm1-limit` sentence, once per script. The other entries were buried and the tile's "132" read as 132 different things.
+  - `web/client/src/graveGroups.ts` `groupUnsupported`: entries with the same kind and the same message are one row, in order of first appearance. A message that begins with its place (a script file ending in `.as`, or `text field N`) gives that part to the places, so the rest can match. The row shows the count and opens (`details`) to every place. Every entry is in exactly one group; a test adds the counts up.
+  - The tile now shows the count of rows. When rows were merged its line reads "different limits in the list of what was left out, found in N places", so the count of entries is still on the page. With nothing merged the old wording stays.
+  - The server and `unsupported-features.json` are unchanged; this is the page only.
+  - Commits: this commit
+  - Tests: `test/web/graveGroups.test.ts` (new), `test/web/outcomeText.test.ts`, `test/web/resultStates.chromium.test.ts` (one case added, in Chromium)
+  - _Requirements: 22.7_
+
 ### Block G: the test rounds (harness in `../swf-test-games`, no commits here)
 
 - [x] 38. Harness: batches, conversion, build and Verdicts

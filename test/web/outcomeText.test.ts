@@ -155,5 +155,11 @@ describe('graveTileText', () => {
     expect(graveTileText(0)).toBe('Nothing was listed as left out.');
     expect(graveTileText(1)).toBe('entry in the list of what was left out. ');
     expect(graveTileText(5)).toBe('entries in the list of what was left out. ');
+    expect(graveTileText(5, 5)).toBe('entries in the list of what was left out. ');
+  });
+
+  it('gives the count of entries as well when the list merged entries that say the same thing', () => {
+    expect(graveTileText(9, 132)).toBe('different limits in the list of what was left out, found in 132 places. ');
+    expect(graveTileText(1, 64)).toBe('different limit in the list of what was left out, found in 64 places. ');
   });
 });

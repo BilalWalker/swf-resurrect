@@ -198,11 +198,14 @@ export function zipSourceText(zip: { main: string; copied: number | null; childS
 }
 
 /**
- * The line under the count of the "stayed in the grave" tile. The list holds more than features (a SWF next to the
- * main file is one entry), so it counts entries; with 0 entries there is nothing to open and no link is offered.
+ * The line under the number of the "stayed in the grave" tile. The number is the count of rows in the list: entries
+ * that say the same thing are one row there. When rows were merged the line also gives the count of entries, so the
+ * tile never shows fewer things than the pipeline listed without saying so. The list holds more than features (a SWF
+ * next to the main file is one entry). With nothing listed there is nothing to open and no link is offered.
  */
-export function graveTileText(n: number | null): string {
-  if (n === null) return 'No list of what was left out was written.';
-  if (n === 0) return 'Nothing was listed as left out.';
-  return `${n === 1 ? 'entry' : 'entries'} in the list of what was left out. `;
+export function graveTileText(groups: number | null, entries: number = groups ?? 0): string {
+  if (groups === null) return 'No list of what was left out was written.';
+  if (groups === 0) return 'Nothing was listed as left out.';
+  if (entries === groups) return `${groups === 1 ? 'entry' : 'entries'} in the list of what was left out. `;
+  return `${groups === 1 ? 'different limit' : 'different limits'} in the list of what was left out, found in ${entries} places. `;
 }
