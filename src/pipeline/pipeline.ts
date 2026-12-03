@@ -29,7 +29,7 @@ import { writeOutcomeFile } from '../outcome/outcomeFile';
 import { reasonSentence } from '../outcome/reasons';
 import { failedReason, referenceIdFromDigest, referenceIdInput } from '../outcome/referenceId';
 import { childNamesByClass } from '../translate/planTranslate';
-import type { TranslateArtifact } from '../translate/planTranslate';
+import type { TranslateArtifact, TranslatedClass } from '../translate/planTranslate';
 import { buildReport, classStatus, flashApiGapProblems, serialiseReport, untranslatedCodeEntries } from '../translate/report';
 import type { TranslationProblem, TranslationReport } from '../translate/report';
 import { countStubDependents } from '../translate/stubDependents';
@@ -402,9 +402,17 @@ function reportOf(
         ...problems,
         ...(translated?.importCycles ?? []).map((c) => importCycleProblem(c.className, c.path)),
         ...flashApiGapProblems(translated?.classes ?? [], overridden),
+        ...classCutProblems(translated?.classes ?? []),
       ],
       importCuts: (translated?.classes ?? []).flatMap((c) => (c.cutSites ?? []).map((s) => ({ className: c.className, target: s.target, line: s.line }))),
     },
+  );
+}
+
+/** The Translation_Report problem of each class the owner decided to cut (real-games Requirement 24.4). */
+export function classCutProblems(classes: readonly TranslatedClass[]): TranslationProblem[] {
+  return classes.flatMap((c) =>
+    c.classCut === undefined ? [] : [{ kind: 'class-cut' as const, className: c.className, message: `${c.classCut.limitId}: ${c.classCut.detail}` }],
   );
 }
 
@@ -696,6 +704,7 @@ export async function runPipeline(args: PipelineArgs, stages: PipelineStages, io
       `[translate] ok (${translated.classes.length} classes: ${counts.clean} clean, ${counts.loose} loose, ${counts.unsupported} unsupported)\n` +
         `  counts taken before the type check; final counts are in translation-report.json\n`,
     );
+    for (const p of classCutProblems(translated.classes)) io.err(`warn [translate]: ${p.className} is cut (owner decision) - ${p.message}\n`);
 
     stage = 'emit';
     const translatedClasses = translated.classes;

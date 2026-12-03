@@ -37,10 +37,10 @@ export interface ClassReportEntry {
 
 /** A condition of the run that the reader must see (Requirements 26.7 and 26.13). */
 export interface TranslationProblem {
-  kind: 'bundler-guard-unavailable' | 'handwritten-override-unparsable' | 'handwritten-not-in-set' | 'import-cycle' | 'flash-api-gap';
+  kind: 'bundler-guard-unavailable' | 'handwritten-override-unparsable' | 'handwritten-not-in-set' | 'import-cycle' | 'flash-api-gap' | 'class-cut';
   /** Override path relative to the handwritten directory, for handwritten-override-unparsable. */
   path?: string;
-  /** flash-api-gap: the translated class that uses the Flash class or member. */
+  /** flash-api-gap: the translated class that uses the Flash class or member; class-cut: the cut class. */
   className?: string;
   /** flash-api-gap: the qualified Flash class. */
   flashClass?: string;

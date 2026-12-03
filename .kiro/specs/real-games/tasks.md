@@ -205,9 +205,13 @@ Where a commit body says what it did not verify, the task repeats it. Those item
   - Tests: `test/unit/caseCollisionName.test.ts` (new)
   - _Requirements: 17.7_
 
-- [ ] 53. Translate: cut GameMusicEmu (Alchemy) with a named stand-in
-  - Owner decision 9 ("yeah cut the gamemusicemu please"). `com.gme.GameMusicEmu` imports `libgme`, whose Alchemy code does not parse in the bundler, so it was left out, and with it 71 classes of `com.smbc` down to `MegaManProjectile` (mario_crossover_3, round 10: BLANK on error #1065).
-  - The Translator replaces the class with a generated stand-in that records the Named_Limit `class-cut:com.gme.GameMusicEmu` and lists it in the Translation_Report (D38). Games: mario_crossover_3 and super-mario-crossover.
+- [x] 53. Translate: cut GameMusicEmu (Alchemy) with a named stand-in
+  - Owner decision 9 ("yeah cut the gamemusicemu please"). `com.gme.GameMusicEmu` imports libgme, whose Alchemy code does not parse in the bundler, so it was left out, and with it 71 classes of `com.smbc` down to `MegaManProjectile` (mario_crossover_3, round 10: BLANK on error #1065).
+  - The Translator replaces the class with a generated AS3 stand-in before translation (`src/translate/classCuts.ts`, D38). The stand-in keeps the base, the `flash.*` imports and the non-private members. Static constants made of numbers keep their values; every other member gets a neutral value (`false`, `0` or `null`). Its constructor records the Named_Limit `class-cut:com.gme.GameMusicEmu`, the Translation_Report lists a `class-cut` problem, and the CLI prints a `warn [translate]` line. The rule fires only when the class imports libgme as Alchemy 2 (`sample.libgme`) or Alchemy 1 (`cmodule.libgme`) builds it.
+  - mario_crossover_3: 1989 of 1989 classes translated (was 2051 of 2216, 165 left out). The Named_Limit is recorded at run time. The game is still BLANK: it now stops at "Cannot read properties of undefined (reading 'clone')" in `BmdInfo`, whose class-body statements (`BMC_VEC.push(...)` between static fields) are left untranslated. That is a separate gap.
+  - super-mario-crossover: the cut applies (1130 of 1130 classes; type errors 8647 → 3043). The game is still BLANK on "cmodule is not defined": other Alchemy 1 libraries (`cmodule.awave` in standingwave3 `Sample`, `cmodule.base64Lib` in `Base64Fast`) are not cut.
+  - Commits: this commit
+  - Tests: `test/unit/classCuts.test.ts` (new)
   - _Requirements: 24.4_
 
 ### Block E: Runtime and Convert, drawing and input

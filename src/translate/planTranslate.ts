@@ -16,6 +16,8 @@ import { normalizeNewlines, tokenize } from './tokenizer';
 import { as3InterfaceName } from './interfaceDecl';
 import { translate } from './translate';
 import { hasEmbedMetadata, namedClasses } from './classNameLiterals';
+import { cutStandIn, withNamedLimit } from './classCuts';
+import type { ClassCut } from './classCuts';
 import type { Diagnostic, ImportRecord, LineSpan, SyntaxCheck } from './types';
 
 export type { ImportRecord } from './types';
@@ -51,6 +53,8 @@ export interface TranslatedClass {
   valueImports?: Array<{ target: string; cuttable: boolean }>;
   /** Flash classes and members that are neither in the Shim nor usable from the Flash_API_Table; absent when none. */
   flashApiGaps?: FlashApiGapUse[];
+  /** The owner decided to cut this class: its file is a generated stand-in (real-games Requirement 24.4); absent otherwise. */
+  classCut?: ClassCut;
 }
 
 export interface TranslateArtifact {
@@ -130,8 +134,16 @@ export function planTranslate(
   seedRule: SeedRule = 'symbols-and-names',
 ): TranslateArtifact {
   // Names FFDec escaped (`§class§`, `§[U§`) become identifiers first, the same in every file (ffdecNames.ts).
+  // A class the owner decided to cut is translated from its generated stand-in (real-games D38).
+  const cutOf = new Map<string, ClassCut>();
   const sorted = [...sources]
     .map((s) => ({ ...s, source: replaceEscapedNames(s.source) }))
+    .map((s) => {
+      const standIn = cutStandIn(s.className, s.source);
+      if (standIn === null) return s;
+      cutOf.set(s.className, standIn.cut);
+      return { ...s, source: standIn.source };
+    })
     .sort((a, b) => compareCodeUnits(a.className, b.className));
   const siblingClasses: ReadonlySet<string> = new Set(sorted.map((s) => s.className));
 
@@ -169,10 +181,11 @@ export function planTranslate(
       });
       diagnostics.sort((a, b) => a.line - b.line || compareCodeUnits(a.kind, b.kind) || compareCodeUnits(a.message, b.message));
     }
+    const cut = cutOf.get(s.className);
     return {
       className: s.className,
       fileName: `${s.className}.ts`,
-      text: r.text,
+      text: cut === undefined ? r.text : withNamedLimit(r.text, cut, pathPackage === '' ? 0 : pathPackage.split('.').length),
       diagnostics,
       spans: r.spans,
       extendsName: info?.extendsName ?? null,
@@ -184,6 +197,7 @@ export function planTranslate(
       ...(r.cutSites !== undefined ? { cutSites: r.cutSites } : {}),
       ...(r.valueImports !== undefined ? { valueImports: r.valueImports } : {}),
       ...(r.flashApiGaps !== undefined ? { flashApiGaps: r.flashApiGaps } : {}),
+      ...(cut !== undefined ? { classCut: cut } : {}),
     };
   };
   for (const s of sorted) translated.set(s.className, translateOne(s));
