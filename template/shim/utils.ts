@@ -56,12 +56,16 @@ export function getQualifiedClassName(value: unknown): string {
   return nameOfClass(cls);
 }
 
-/** The Shim's own name, else the registered Qualified_Name as `pkg::Name`, else the JavaScript function name. */
+/**
+ * A class registered with registerDefinitions under a name with a package gives that name as `pkg::Name`, whatever
+ * short name it also has (the Player gives every linked class its short name for toString). Else the short name
+ * given to registerClassName (the Shim's own classes), else a registered name with no package, else the JavaScript
+ * function name.
+ */
 function nameOfClass(cls: Function): string {
-  const own = registeredNameOf(cls);
-  if (own !== undefined) return own;
   const key = qualifiedNames.get(cls);
-  return key === undefined ? cls.name : flashName(key);
+  if (key !== undefined && key.includes('.')) return flashName(key);
+  return registeredNameOf(cls) ?? key ?? cls.name;
 }
 
 /**

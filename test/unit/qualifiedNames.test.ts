@@ -1,5 +1,9 @@
 // Qualified names of game classes: getQualifiedClassName gives `pkg::Name`, getDefinitionByName takes it back.
 import { describe, expect, it } from 'vitest';
+import { ManualClock } from '../../template/runtime/clock';
+import { Player } from '../../template/runtime/player';
+import type { SceneJson } from '../../template/runtime/scene';
+import { FakeBackend } from '../support/fakeBackend';
 import { ApplicationDomain, Sprite, getDefinitionByName, getQualifiedClassName, getQualifiedSuperclassName, registerDefinitions } from '../../template/shim';
 
 class Base extends Sprite {}
@@ -40,5 +44,25 @@ describe('qualified names of game classes', () => {
     registerDefinitions({ 'qn.other.Alias': Field });
     expect(getQualifiedClassName(Field)).toBe('qn.controls::Field');
     expect(getDefinitionByName('qn.other::Alias')).toBe(Field);
+  });
+  it('a class the Player registered by its short name still gives pkg::Name', () => {
+    class Linked extends Sprite {}
+    const scene: SceneJson = {
+      formatVersion: 3,
+      stage: { width: 10, height: 10, backgroundColor: '#ffffff', frameRate: 10 },
+      rootSymbolId: 0,
+      symbols: {
+        '0': { type: 'sprite', frameCount: 1, frames: [[{ depth: 1, symbolId: 1, matrix: [1, 0, 0, 1, 0, 0], colorTransform: [1, 1, 1, 1, 0, 0, 0, 0], name: 'field' }]], labels: [] },
+        '1': { type: 'sprite', className: 'qn.linked.Linked', frameCount: 1, frames: [[]], labels: [] },
+      },
+    };
+    registerDefinitions({ 'qn.linked.Linked': Linked });
+    const player = new Player({ scene, backend: new FakeBackend(), clock: new ManualClock(), classRegistry: { 'qn.linked.Linked': Linked }, shapeBounds: new Map() });
+    const placed = player.root.getChildAt(0);
+    expect(placed).toBeInstanceOf(Linked);
+    expect(getQualifiedClassName(placed)).toBe('qn.linked::Linked');
+    expect(getDefinitionByName(getQualifiedClassName(placed))).toBe(Linked);
+    // toString keeps the short name the Player registered.
+    expect(String(placed)).toBe('[object Linked]');
   });
 });
