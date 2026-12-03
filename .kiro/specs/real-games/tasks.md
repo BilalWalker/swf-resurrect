@@ -322,6 +322,14 @@ Where a commit body says what it did not verify, the task repeats it. Those item
   - Tests: `test/unit/placedBitmaps.test.ts` (new), `test/unit/buttons.test.ts`
   - _Requirements: 9.7_
 
+- [x] 66. Runtime and Shim: a class linked to embedded binary data holds its bytes
+  - The template part of design D40 (Requirement 9.6, owner decision 13). `template/runtime/embeddedBinaries.ts` `loadEmbeddedBinaries(list, assetBase = 'assets/')` fetches each listed file as an ArrayBuffer and installs the lookup with `setEmbeddedBytesLookup` (`template/shim/ByteArray.ts`); a file that fails records Named_Limit `embedded-binary-not-loaded:<path>` and the others still load. The lookup walks from the class up its prototype chain to the nearest listed class. `template/src/main.ts` calls it after `loadEmbeddedBitmaps`, before the Player is built, when `classes.embeddedBinaries` has entries.
+  - The ByteArray constructor, for a subclass the lookup knows, copies the bytes in (each instance its own copy), with `length` their count and `position` 0. A plain `ByteArray` and an unlisted subclass start empty as before.
+  - Not checked against Flash: `position` 0 and the copy per instance are from design D40.
+  - Commits: this commit
+  - Tests: `test/unit/embeddedBinariesRuntime.test.ts` (new; `fetch` is a stand-in in the test)
+  - _Requirements: 9.6_
+
 ### Block E: Runtime and Convert, drawing and input
 
 - [x] 27. Runtime and Convert: shapes

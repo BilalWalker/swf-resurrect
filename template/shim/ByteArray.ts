@@ -27,6 +27,15 @@ function oneByte(text: string, limit: number): Uint8Array {
   return out;
 }
 
+/** The bytes of the binary data a class (or a class it extends) is linked to, or null. */
+export type EmbeddedBytesLookup = (cls: Function) => Uint8Array | null;
+let embeddedLookup: EmbeddedBytesLookup | null = null;
+
+/** Installs the lookup of embedded binary data (main.ts, from the converted files). Shim-internal. */
+export function setEmbeddedBytesLookup(lookup: EmbeddedBytesLookup | null): void {
+  embeddedLookup = lookup;
+}
+
 /**
  * flash.utils.ByteArray: a list of bytes that grows, with a read and write position and a byte order.
  *
@@ -55,6 +64,13 @@ export class ByteArray {
   private _pos = 0;
 
   constructor() {
+    // A subclass linked to embedded binary data (a Flex ByteArrayAsset) holds those bytes from the start, as in Flash.
+    const embedded = new.target !== ByteArray && embeddedLookup !== null ? embeddedLookup(new.target) : null;
+    if (embedded !== null) {
+      this._buf = embedded.slice();
+      this._len = embedded.length;
+      this._pos = 0;
+    }
     return new Proxy(this, {
       get(target, key, receiver): unknown {
         if (typeof key === 'string' && INDEX.test(key)) {

@@ -12,6 +12,7 @@ import { PixiBackend } from '../runtime/pixi/pixiBackend';
 import { classRegistry } from './classes';
 import * as classes from './classes';
 import { loadEmbeddedBitmaps } from '../runtime/embeddedBitmaps';
+import { loadEmbeddedBinaries } from '../runtime/embeddedBinaries';
 import { parseTimelineOnly, runTimelineOnly } from './timelineOnly';
 
 declare global {
@@ -88,6 +89,9 @@ async function boot(): Promise<void> {
   // Classes linked to a bitmap character (only in a project that has some) get their pixels at construction.
   const embedded = (classes as Record<string, unknown>).embeddedBitmaps;
   if (Array.isArray(embedded) && embedded.length > 0) await loadEmbeddedBitmaps(embedded);
+  // Classes linked to embedded binary data (a ByteArrayAsset) hold their bytes at construction.
+  const binaries = (classes as Record<string, unknown>).embeddedBinaries;
+  if (Array.isArray(binaries) && binaries.length > 0) await loadEmbeddedBinaries(binaries);
   const player = new Player({
     scene,
     backend,
