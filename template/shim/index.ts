@@ -28,6 +28,7 @@ export {
 } from './constants';
 export { FrameLabel, MovieClip, Scene } from './MovieClip';
 export { Dictionary } from './Dictionary';
+export { Namespace } from './Namespace';
 export { Shape } from './Shape';
 export { Rectangle } from './Rectangle';
 export { Point } from './Point';
