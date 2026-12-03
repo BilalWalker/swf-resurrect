@@ -356,17 +356,17 @@ This requirement records a starting condition that is already met on `wip/as3-co
 5. FOR ALL Fixture_Classes whose constructor passes an initialised field to `super(...)`, THE emitted class SHALL load and construct without a `ReferenceError`, and the argument received by the base class SHALL be strictly equal to the field after construction (property test over the field's initialiser kind).
 6. THE tests SHALL use Fixture_Classes and SHALL NOT mention a sample name.
 
-### Requirement 20: Unsupported base class Proxy
+### Requirement 20: Base class flash.utils.Proxy
 
-**User Story:** As a reader of the Translation_Report, I want `flash.utils.Proxy` named, so that a class that extends it is reported and not mistaken for a JavaScript `Proxy`.
+**User Story:** As a reader of the Translation_Report, I want `flash.utils.Proxy` translated to a Shim class, so that a class that extends it loads and is not mistaken for a JavaScript `Proxy`. Amended on 2026-12-03 by the user's decision "full Proxy" (design D21): criteria 1 and 5 replace the earlier rule that the base is unsupported and that the Shim provides no `Proxy`.
 
 #### Acceptance Criteria
 
-1. WHEN a class extends `flash.utils.Proxy` and no Hand_Written_Class replaces it, THE Translator SHALL name the base class as unsupported and SHALL leave the class out of the registry, as for any unresolved base.
+1. WHEN a class extends `flash.utils.Proxy` (written bare or qualified) and the Shim exports `Proxy`, THE Translator SHALL bind the base to the Shim `Proxy` like any Shim class, and its `flash_proxy` methods (`getProperty`, `setProperty`, `callProperty`, `deleteProperty`, `hasProperty`, `nextNameIndex`, `nextName`, `nextValue`, `getDescendants`, `isAttribute`) SHALL be public methods of the same names. WHILE the Shim exports no `Proxy`, THE Translator SHALL name the base class as unsupported and SHALL leave the class out of the registry, as for any unresolved base.
 2. THE Translator SHALL NOT bind the name `Proxy` to the JavaScript global.
 3. WHERE a Hand_Written_Class replaces the class, THE Translation_Report SHALL name the class as hand-written.
-4. THE `spacer` class `KeyObject` SHALL be a Hand_Written_Class of the Handwritten_Set, with the reason that it extends `flash.utils.Proxy`, that the Shim has no `Proxy`, and that a Shim stub would ignore `flash_proxy` overrides without saying so.
-5. THE Shim SHALL NOT provide a `Proxy` class.
+4. THE `spacer` class `KeyObject` SHALL be a Hand_Written_Class of the Handwritten_Set, with the reason that it extends `flash.utils.Proxy`. (Its reason text, that the Shim has no `Proxy`, dates from before D21.)
+5. THE Shim SHALL provide a `Proxy` class (`flash.utils.Proxy`, exported as `Proxy`) whose instances route property reads, writes, calls, deletes, `in` tests and enumeration to those methods (D21).
 
 ### Requirement 21: MovieClip.currentLabel and scenes
 
