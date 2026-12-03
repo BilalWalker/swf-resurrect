@@ -56,6 +56,30 @@ describe('MovieClip.currentLabel', () => {
     expect(rootClip(3, []).currentLabel).toBeNull();
   });
 });
+describe('MovieClip.currentFrameLabel', () => {
+  it('is the label on the current frame itself, else null', () => {
+    const mc = rootClip(8, [{ name: 'a', frame: 2 }, { name: 'b', frame: 5 }]);
+    mc.stop();
+    const seen: Array<string | null> = [];
+    for (const f of [1, 2, 3, 5, 8]) {
+      mc.gotoAndStop(f);
+      seen.push(mc.currentFrameLabel);
+    }
+    expect(seen).toEqual([null, 'a', null, 'b', null]);
+  });
+  it('is null with no labels; two labels on one frame give the one currentLabel gives', () => {
+    expect(rootClip(3, []).currentFrameLabel).toBeNull();
+    const mc = rootClip(3, [{ name: 'x', frame: 2 }, { name: 'y', frame: 2 }]);
+    mc.gotoAndStop(2);
+    expect(mc.currentFrameLabel).toBe(mc.currentLabel);
+    expect(mc.currentFrameLabel).toBe('y');
+  });
+  it('counts label frames over the whole timeline in a later scene', () => {
+    const mc = rootClip(6, [{ name: 'late', frame: 5 }], [{ name: 'One', firstFrame: 1 }, { name: 'Two', firstFrame: 4 }]);
+    mc.gotoAndStop('late');
+    expect([mc.currentFrame, mc.currentFrameLabel]).toEqual([2, 'late']);
+  });
+});
 describe('scenes in MovieClip', () => {
   const scenes = [
     { name: 'S1', firstFrame: 1 },

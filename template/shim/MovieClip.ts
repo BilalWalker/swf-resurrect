@@ -86,6 +86,14 @@ ext_frame, movie_clip.rs line 840: only when the current frame is below the fram
   get currentLabel(): string | null {
     return nearestLabel(this._ctx?.symbol.labels ?? [], this.frame);
   }
+  /**
+   * The label on the current frame itself, else null. Label frames and `frame` are both counted from 1 over the whole
+   * timeline. With two labels on one frame it is the one currentLabel gives (the later in the list).
+   */
+  get currentFrameLabel(): string | null {
+    const labels = this._ctx?.symbol.labels ?? [];
+    return labels.some((l) => l.frame === this.frame) ? nearestLabel(labels, this.frame) : null;
+  }
 
   get totalFrames(): number {
     return Math.max(1, this._ctx?.symbol.frameCount ?? 1);
