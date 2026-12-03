@@ -682,6 +682,11 @@ class ExprRewriter {
       const prim = this.newPrimitive(i, hi);
       if (prim !== null) return prim;
     }
+    // `local.super.name`: FFDec's autoDeobfuscate writes `super.a = super.b = v` as `var _temp_1:* = this;
+    // super.b = v; _temp_1.super.a = v;`. `super` is never a property name in AS3, so this is `super.name`.
+    if (this.locals.has(t.text) && this.isP(i + 1, '.') && this.isId(i + 2, 'super') && this.isP(i + 3, '.')) {
+      return { text: 'super', next: i + 3 };
+    }
     const bound = this.chainBinding(i);
     if (bound !== null) return bound;
     const renamed = this.env.bareRename.get(t.text);
