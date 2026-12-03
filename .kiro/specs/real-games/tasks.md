@@ -350,6 +350,13 @@ Where a commit body says what it did not verify, the task repeats it. Those item
   - Tests: `test/unit/placedBitmapRuntime.test.ts` (new; FakeBackend, so no picture is checked)
   - _Requirements: 9.7_
 
+- [x] 69. Translate: a Dictionary reached through an index or member chain
+  - mario_crossover_3 `CustomMovieClip` declares `STAT_VEC:Vector.<Dictionary>` and writes `this.STAT_VEC[f][obj] = [...]` and `this.STAT_VEC[f][obj]`. Only a name typed Dictionary was rewritten, so these stayed index syntax on a Map: the store was lost and the read gave undefined.
+  - The receiver of the Dictionary rewrite (`src/translate/rewrite.ts`, `receiver`) now follows `[index]` steps on a type `Vector.<T>` and `.field` steps on a class of the program, from a local, a parameter, a field or `this.field`. When the chain ends at Dictionary (or a class that extends it), `R[k]`, `R[k] = v`, `R[k] op= v`, `++R[k]`, `delete R[k]`, `k in R` and `for each`/`for` over `R` get the Map calls. A chain through an untyped or Array step is left as it was.
+  - Commits: this commit
+  - Tests: `test/unit/dictionaryChain.test.ts` (new), and the Dictionary rewrite tests
+  - _Requirements: 18.2_
+
 ### Block E: Runtime and Convert, drawing and input
 
 - [x] 27. Runtime and Convert: shapes

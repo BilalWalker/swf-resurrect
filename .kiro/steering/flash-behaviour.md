@@ -155,7 +155,9 @@ say which you did. The spec that holds the evidence is named with each item.
   commit above, and check that a string key and a number key of the same text stay two entries (Flash uses
   strict equality for non-string keys). `Dictionary.set` returns the value, so an assignment used as an
   expression keeps its value. The index syntax on a typed receiver is rewritten by the translator
-  (`src/translate/rewrite.ts`); `for (k in d)` and `for each` over a Dictionary are not handled.
+  (`src/translate/rewrite.ts`), also when the Dictionary is reached through `[index]` steps on a
+  `Vector.<Dictionary>` or `.field` steps on a class of the program (`v[i][k]`, Task 69); `for (k in d)`
+  and `for each` over a Dictionary are not handled.
 
 ## Graphics
 - **A fill still open at the end of the commands is drawn, and `drawPath` with only a line style stays an

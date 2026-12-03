@@ -1165,12 +1165,51 @@ class ExprRewriter {
   // -- Dictionary index syntax (as3-coverage D10, Requirement 13.2, 13.6) --------------------------
 
   /**
-   * The receiver that starts at token `i`: `this.name` or a bare name that is a parameter, a local or a field.
-   * `kind` is `dict` when its declared type is Dictionary, `unknown` when it has no annotation or is `*` or
-   * `Object` (a Dictionary may sit behind it), `other` for any other type. Null when it is none of these.
+   * The receiver that starts at token `i`: `this.name` or a bare name that is a parameter, a local or a field,
+   * followed by any `.field` and `[index]` steps whose types are known (`this.v[i]` with v declared
+   * `Vector.<Dictionary>`, `o.d` with o declared as a class of the program; mario_crossover_3 `STAT_VEC[i][obj]`).
+   * `kind` is `dict` when its type is Dictionary, `unknown` when it is a bare name with no annotation or declared
+   * `*` or `Object` (a Dictionary may sit behind it), `other` for any other type. Null when it is none of these, and
+   * when a chain of steps ends at a type that is not Dictionary. Steps stop before `hi`.
    * `text` resolves the written name (implicit `this`, inherited statics) and records the imports it needs.
    */
-  private receiver(i: number): { kind: 'dict' | 'unknown' | 'other'; name: string; next: number; text: () => string } | null {
+  private receiver(i: number, hi: number = this.toks.length): { kind: 'dict' | 'unknown' | 'other'; name: string; next: number; text: () => string } | null {
+    const base = this.baseReceiver(i);
+    if (base === null) return null;
+    let type = base.declared;
+    let next = base.next;
+    let steps = 0;
+    while (type !== null && !this.isDictionaryType(type)) {
+      if (this.isP(next, '.') && this.toks[next + 1]?.kind === 'id' && next + 1 < hi) {
+        const owner = this.classOfType(type);
+        const field = owner === null ? null : instanceFieldType(this.opts.tables, owner, this.toks[next + 1].text);
+        if (field === null) break;
+        type = field;
+        next += 2;
+      } else if (this.isP(next, '[') && next < hi) {
+        const elem = /^Vector\.<\s*(.+?)\s*>$/.exec(type);
+        if (elem === null) break;
+        let close: number;
+        try {
+          close = this.closeOf(next, hi);
+        } catch {
+          break;
+        }
+        if (close === next + 1) break;
+        type = elem[1];
+        next = close + 1;
+      } else break;
+      steps++;
+    }
+    if (steps === 0) return base;
+    if (type === null || !this.isDictionaryType(type)) return null;
+    const end = next;
+    const name = this.toks.slice(i, end).map((x) => x.text).join('');
+    return { kind: 'dict', name, next: end, text: () => this.range(i, end) };
+  }
+
+  /** The first name of a receiver (see `receiver`), with its declared type text when it has one. */
+  private baseReceiver(i: number): { kind: 'dict' | 'unknown' | 'other'; declared: string | null; name: string; next: number; text: () => string } | null {
     const t = this.toks[i];
     if (t === undefined || t.kind !== 'id') return null;
     const classify = (declared: string | null): 'dict' | 'unknown' | 'other' | null => {
@@ -1182,18 +1221,20 @@ class ExprRewriter {
     if (t.text === 'this' && !this.isP(i + 1, '.')) {
       // Bare `this` inside an instance member of a class that extends Dictionary: `this[k]`, `for each (v in this)`.
       if (member === null || member.isStatic || !this.extendsDictionary(selfKey(this.opts.self, member.className))) return null;
-      return { kind: 'dict', name: 'this', next: i + 1, text: () => 'this' };
+      return { kind: 'dict', declared: null, name: 'this', next: i + 1, text: () => 'this' };
     }
     if (t.text === 'this') {
       const nameTok = this.toks[i + 2];
       if (member === null || member.isStatic || !this.isP(i + 1, '.') || nameTok === undefined || nameTok.kind !== 'id') return null;
-      const kind = classify(instanceFieldType(this.opts.tables, selfKey(this.opts.self, member.className), nameTok.text));
-      return kind === null ? null : { kind, name: nameTok.text, next: i + 3, text: () => `this.${emittedMemberName(this.opts.tables, selfKey(this.opts.self, member.className), nameTok.text)}` };
+      const declared = instanceFieldType(this.opts.tables, selfKey(this.opts.self, member.className), nameTok.text);
+      const kind = classify(declared);
+      return kind === null ? null : { kind, declared, name: nameTok.text, next: i + 3, text: () => `this.${emittedMemberName(this.opts.tables, selfKey(this.opts.self, member.className), nameTok.text)}` };
     }
     if (!isReference(this.toks, i)) return null;
     if (this.locals.has(t.text)) {
-      const kind = classify(this.localTypes.get(t.text) ?? '');
-      return kind === null ? null : { kind, name: t.text, next: i + 1, text: () => t.text };
+      const declared = this.localTypes.get(t.text) ?? '';
+      const kind = classify(declared);
+      return kind === null ? null : { kind, declared, name: t.text, next: i + 1, text: () => t.text };
     }
     if (member === null || this.env.classNames.has(t.text)) return null;
     const self = selfKey(this.opts.self, member.className);
@@ -1201,7 +1242,19 @@ class ExprRewriter {
       ? staticFieldType(this.opts.tables, self, t.text)
       : (instanceFieldType(this.opts.tables, self, t.text) ?? staticFieldType(this.opts.tables, self, t.text));
     const kind = classify(declared);
-    return kind === null ? null : { kind, name: t.text, next: i + 1, text: () => this.resolveHead(i) };
+    return kind === null ? null : { kind, declared, name: t.text, next: i + 1, text: () => this.resolveHead(i) };
+  }
+
+  /** The translated class a declared type text names, or null (Shim, built-in and untyped names). */
+  private classOfType(declared: string): QualifiedName | null {
+    if (declared === '' || declared === '*' || declared === 'Object') return null;
+    const tables = this.opts.tables;
+    const local = selfKey(this.opts.self, declared);
+    const target =
+      this.env.targetOfBinding.get(declared) ??
+      this.opts.plan.bindingOfBare.get(declared) ??
+      (tables.classes.has(declared) ? declared : tables.classes.has(local) ? local : null);
+    return target !== null && tables.classes.has(target) ? target : null;
   }
 
   /** True when a declared type is Dictionary or a translated class whose `extends` chain ends at the Shim Dictionary. */
@@ -1234,8 +1287,8 @@ class ExprRewriter {
 
   /** `R[k]`, `R[k] = v` and `R[k] op= v` on a receiver typed Dictionary. Null when the tokens are not that. */
   private dictionaryIndex(i: number, hi: number): Parsed | null {
-    const r = this.receiver(i);
-    if (r === null || !this.isP(r.next, '[') || r.kind === 'other') return null;
+    const r = this.receiver(i, hi);
+    if (r === null || r.next >= hi || !this.isP(r.next, '[') || r.kind === 'other') return null;
     if (r.kind === 'unknown') {
       if (this.env.usesDictionary) this.undecided(r.name, this.toks[i].line, `"${r.name}[...]"`);
       return null;
@@ -1379,8 +1432,8 @@ class ExprRewriter {
   /** `++R[k]` and `--R[k]` on a receiver typed Dictionary: the new value is stored and the expression gives it. */
   private dictionaryPrefix(i: number, hi: number): Parsed | null {
     if (this.toks[i + 1] === undefined || this.toks[i + 1].kind !== 'id') return null;
-    const r = this.receiver(i + 1);
-    if (r === null || r.kind !== 'dict' || !this.isP(r.next, '[')) return null;
+    const r = this.receiver(i + 1, hi);
+    if (r === null || r.kind !== 'dict' || r.next >= hi || !this.isP(r.next, '[')) return null;
     const open = r.next;
     const close = this.closeOf(open, hi);
     if (close === open + 1) throw new ExprError('Dictionary index without a key');
@@ -1397,8 +1450,8 @@ class ExprRewriter {
 
   /** `delete R[k]` on a receiver typed Dictionary becomes `R.delete(k)`; null leaves the JS `delete`. */
   private dictionaryDelete(i: number, hi: number): Parsed | null {
-    const r = this.receiver(i + 1);
-    if (r === null || r.kind !== 'dict' || !this.isP(r.next, '[')) return null;
+    const r = this.receiver(i + 1, hi);
+    if (r === null || r.kind !== 'dict' || r.next >= hi || !this.isP(r.next, '[')) return null;
     const close = this.closeOf(r.next, hi);
     if (close === r.next + 1 || this.isP(close + 1, '.') || this.isP(close + 1, '[')) return null;
     return { text: `${r.text()}.delete(${this.range(r.next + 1, close)})`, next: close + 1 };
@@ -1406,7 +1459,7 @@ class ExprRewriter {
 
   /** `k in R` on a receiver typed Dictionary becomes `R.has(k)`. */
   private dictionaryIn(i: number, lo: number, hi: number): Parsed {
-    const r = this.receiver(i + 1);
+    const r = this.receiver(i + 1, hi);
     if (r === null || r.kind === 'other' || this.isP(r.next, '.') || this.isP(r.next, '[') || this.isP(r.next, '(')) return this.raw(i);
     if (r.kind === 'unknown') {
       if (this.env.usesDictionary) this.undecided(r.name, this.toks[i].line, `"in ${r.name}"`);
