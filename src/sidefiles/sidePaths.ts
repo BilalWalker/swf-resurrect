@@ -150,14 +150,15 @@ export function childSwfEntries(childSwfs: readonly string[], avm1 = false): Arr
 }
 
 /**
- * The Named_Limit of an ActionScript 1/2 run that copied side files: they are in the project, and no script can read
- * them, because loading (loadMovie, loadVariables, LoadVars, MovieClipLoader) is not carried over. Empty for 0 files.
+ * The Named_Limit of an ActionScript 1/2 run that copied side files: they are in the project, and the scripts read them
+ * with LoadVars and loadVariables (bef909a), but loadMovie, MovieClipLoader and XML.load do not load them. Empty for 0
+ * files.
  */
 export function avm1SideFilesLimit(copied: number): Array<{ kind: 'avm1-limit'; tag: string; message: string }> {
   if (copied === 0) return [];
   return [{
     kind: 'avm1-limit' as const,
     tag: 'side-files',
-    message: `${copied} side file${copied === 1 ? ' was' : 's were'} copied into public/files/, but the scripts of an ActionScript 1/2 file cannot load ${copied === 1 ? 'it' : 'them'} yet (loadMovie, loadVariables, LoadVars and MovieClipLoader are not carried over)`,
+    message: `${copied} side file${copied === 1 ? ' was' : 's were'} copied into public/files/; the scripts of an ActionScript 1/2 file read ${copied === 1 ? 'it' : 'them'} with LoadVars and loadVariables, but loadMovie, MovieClipLoader and XML.load do not load ${copied === 1 ? 'it' : 'them'}`,
   }];
 }

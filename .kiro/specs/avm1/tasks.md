@@ -397,3 +397,10 @@ These are not planned work. Each names the commit that says it is not done.
   - Commits: this commit.
   - Tests: none (text only). W3 and W4 (texts in `src/sidefiles/sidePaths.ts` and `src/avm1/translate/emit.ts`) are code and stay open.
   - _Requirements: 19.3, 19.6_
+
+- [x] 64. Texts: the `side-files` limit and the translator's limits say that `LoadVars` and `loadVariables` read side files
+  - Fixes design findings W3 and W4. The `side-files` entry (`avm1SideFilesLimit` in `src/sidefiles/sidePaths.ts`) now says the copies are read with `LoadVars` and `loadVariables`, and that `loadMovie`, `MovieClipLoader` and `XML.load` do not load them. `OUTSIDE_FUNCTIONS` in `src/avm1/translate/emit.ts` no longer holds `loadVariables` and `loadVariablesNum`, so a call of them is not named a call that leaves the movie; a file that is not there stays a Named_Limit at run time (`bef909a`). Requirements 6.4 and 15.2 say the same.
+  - Round 10 (`015f878`), looked at for this task, no code change: `5b` stays on its loading frame because its script loads `levels.txt` with `LoadVars` and goes on only in `onLoad(true)`; the corpus holds `5b.swf` alone, so the request is a 404 and Flash would wait the same way. `questionaut` is a part of a larger movie: root frame 1 is an empty frame whose only action is `stop()` (FFDec P-code), on a black stage, and its scripts read `_root.MENU` and `_root.aQuestions`, which no script or placement in the file defines, so it waits for a host movie that is not in the corpus. Its 22 dropped placements are morph shapes inside the frame-2 sprites and do not bear on the black frame.
+  - Commits: this commit.
+  - Tests: `test/unit/avm1Pipeline.test.ts` (the `side-files` entry text), `test/unit/avm1Translate.test.ts` (calls that leave the movie).
+  - _Requirements: 6.4, 15.2_

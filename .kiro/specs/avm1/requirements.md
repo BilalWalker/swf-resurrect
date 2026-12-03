@@ -158,7 +158,7 @@ Source: `dab833c`, `33ad3f6`, `99ff220`, `d423271`, `081614a`, `c34d887`.
 1. WHEN a unit holds a construct the AVM1_Translator cannot carry over, THE AVM1_Translator SHALL return a Named_Problem with its construct and line, and the unit SHALL NOT be emitted.
 2. THE constructs that stay Named_Problems SHALL include every `§§` form in a script that has a `§§push`, `super(...)` outside a constructor, `super` in a static method, and a property read through a path string (`getProperty("/a/b", _x)`, `target-path`).
 3. WHEN FFDec wrote its placeholder for a script it could not decompile ("Not decompiled due to error" or "... due to timeout"), THE AVM1_Translator SHALL return the Named_Problem `ffdec-not-decompiled`; a script that merely throws an Error SHALL still translate.
-4. THE AVM1_Translator SHALL list as Named_Limits the calls that leave the movie (`getURL`, `fscommand`, `loadMovie` and the like), clip targets given as an expression, a computed `set` inside a function, `delete` of a local, `ifFrameLoaded` and `empty-stack-pop`.
+4. THE AVM1_Translator SHALL list as Named_Limits the calls that leave the movie (`getURL`, `fscommand`, `loadMovie` and the like, but not `loadVariables` and `loadVariablesNum`, which read side files; Requirement 15.3), clip targets given as an expression, a computed `set` inside a function, `delete` of a local, `ifFrameLoaded` and `empty-stack-pop`.
 
 ### Requirement 7: Outcome and reports of an AS1/2 run
 
@@ -304,7 +304,7 @@ Source: `80195d0`, `ead8202`, `bef909a`, `a7c162b`.
 #### Acceptance Criteria
 
 1. THE AVM1_Path SHALL copy the Side_Files after Emit, as the AS3 path does, name each child SWF as a `child-swf` gap ("so the converted project cannot load it"), print the `[side-files]` line, and record the copies in the write journal.
-2. WHEN at least one side file was copied, THE AVM1_Path SHALL add one `avm1-limit` entry (tag `side-files`) that names the count and the loaders that cannot read them (`loadMovie`, `loadVariables`, `LoadVars`, `MovieClipLoader`). (Superseded in part by Acceptance Criterion 3: `LoadVars` and `loadVariables` read side files since `bef909a`; the entry text was not changed by that commit.)
+2. WHEN at least one side file was copied, THE AVM1_Path SHALL add one `avm1-limit` entry (tag `side-files`) that names the count, the loaders that read them (`LoadVars`, `loadVariables`; Acceptance Criterion 3) and the loaders that do not (`loadMovie`, `MovieClipLoader`, `XML.load`). (Until Task 64 the entry named `loadVariables` and `LoadVars` among the loaders that cannot read them.)
 3. `LoadVars.load`, `sendAndLoad` with GET, `loadVariables`, `loadVariablesNum(url, 0)` and `MovieClip.loadVariables` SHALL read only the project's own side files through the Shim's request path, deliver at the start of a later frame step, and decode names and values URL-encoded with `+` as a space; a POST SHALL NOT be sent, and a missing file SHALL be a Named_Limit.
 4. `SharedObject.getLocal(name, localPath)` SHALL give one object per name and path, with `data` kept in `localStorage` under `swf-resurrect:so:<path>:<name>`; `flush`, `clear` and `getSize` SHALL work; data SHALL also be written on `pagehide`; without `localStorage` the data SHALL stay in memory (Named_Limit `avm1-sharedobject-memory`); `getRemote` and `connect` SHALL be Named_Limits.
 

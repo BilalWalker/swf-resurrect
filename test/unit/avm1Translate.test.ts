@@ -560,3 +560,11 @@ describe('names FFDec escaped (§…§, left by an obfuscator)', () => {
     expect(lines).toEqual(['3']);
   });
 });
+
+describe('calls that leave the movie (avm1-limit)', () => {
+  it('names getURL and loadMovie, but not loadVariables or loadVariablesNum, which read the side files', () => {
+    const r = translateAvm1Unit(unit('getURL("a.html");\nloadMovie("b.swf", "c");\nloadVariables("d.txt", "e");\nloadVariablesNum("f.txt", 0);\n'), { swfVersion: 8 });
+    if (!r.ok) throw new Error('not translated');
+    expect(r.limits.map((l) => l.construct)).toEqual(['getURL', 'loadMovie']);
+  });
+});

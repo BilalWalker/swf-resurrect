@@ -182,10 +182,10 @@ describe('side files on the AVM1 branch', () => {
       kind: 'child-swf', tag: 'levels/two.swf',
       message: 'levels/two.swf is a SWF next to the main SWF; it is not converted or copied, so the converted project cannot load it',
     });
-    // Copied is not usable: the scripts cannot load the files yet, and the run says so by name (a Named_Limit, not a gap).
+    // LoadVars and loadVariables read the copies; the loaders that still do not are named (a Named_Limit, not a gap).
     expect(entries).toContainEqual({
       kind: 'avm1-limit', tag: 'side-files',
-      message: '1 side file was copied into public/files/, but the scripts of an ActionScript 1/2 file cannot load it yet (loadMovie, loadVariables, LoadVars and MovieClipLoader are not carried over)',
+      message: '1 side file was copied into public/files/; the scripts of an ActionScript 1/2 file read it with LoadVars and loadVariables, but loadMovie, MovieClipLoader and XML.load do not load it',
     });
     expect(o.gaps.map((g: { kind: string }) => g.kind)).toEqual(['child-swf']);
   });

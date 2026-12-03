@@ -37,8 +37,10 @@ function isTargetAction(name: string, args: readonly Expr[]): boolean {
 }
 
 /** Global functions whose effect leaves the movie (browser, network, printing): translated as calls, listed as limits. */
+// loadVariables and loadVariablesNum are not here: the runtime reads the project's side files for them (bef909a), and
+// a file that is not there is a Named_Limit at run time.
 const OUTSIDE_FUNCTIONS = new Set([
-  'getURL', 'fscommand', 'loadMovie', 'loadMovieNum', 'unloadMovie', 'unloadMovieNum', 'loadVariables', 'loadVariablesNum',
+  'getURL', 'fscommand', 'loadMovie', 'loadMovieNum', 'unloadMovie', 'unloadMovieNum',
   'print', 'printNum', 'printAsBitmap', 'printAsBitmapNum',
 ]);
 
