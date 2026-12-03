@@ -86,6 +86,23 @@ export function keyScriptPaths(relPaths: readonly string[]): { keyed: Array<{ qu
 }
 
 /**
+ * The qualified name a script declares when FFDec gave its file another name: on a file system that ignores case,
+ * FFDec writes the second of `Ǻ` and `ǻ` as `ǻ_2.as` (angry-birds-online). Only a file whose name is the declared
+ * class or interface name plus `_<digits>`, in the same package as its folder, is renamed; null otherwise.
+ */
+export function caseCollisionName(qualified: string, source: string): string | null {
+  const dot = qualified.lastIndexOf('.');
+  const pkg = dot < 0 ? '' : qualified.slice(0, dot);
+  const simple = qualified.slice(dot + 1);
+  const m = /^(.+)_\d+$/.exec(simple);
+  if (m === null) return null;
+  const decl = /(?:^|[\s;{}])(?:class|interface)\s+([^\s{]+)/.exec(source);
+  const pk = /(?:^|\s)package\s+([^\s{]*)\s*\{/.exec(source);
+  if (decl === null || pk === null || pk[1] !== pkg || decl[1] !== m[1]) return null;
+  return pkg === '' ? decl[1] : `${pkg}.${decl[1]}`;
+}
+
+/**
  * For each symbol with a className, the instance names of its frame-1 placements (design 21.1, D38).
  * The Pipeline builds it from Scene_JSON; a class without an entry has the rule off.
  */

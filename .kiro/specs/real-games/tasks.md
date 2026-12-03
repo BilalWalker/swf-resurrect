@@ -198,6 +198,13 @@ Where a commit body says what it did not verify, the task repeats it. Those item
   - Tests: `test/unit/labelsIntConstants.test.ts`
   - _Requirements: 19.5_
 
+- [x] 52. Translate: a class whose name differs from another only in case keeps its name
+  - On the Mac's file system, which ignores case, FFDec writes `com/green/net/Ǻ.as` and `com/green/net/ǻ_2.as`. The Translate stage named the second class `com.green.net.ǻ_2`. Nothing imports that name, so the class was dropped, and angry-birds-online threw "ǻ is not defined" in `FB` (round 10). The script now gets the name it declares when the file name is that name plus `_<digits>` in the same package. The Emit already writes such pairs to two paths (`ǻ.class.ts`).
+  - angry-birds-online then stops at "willTrigger is not defined": `EventDispatcher.willTrigger` is not in the Shim (named for the Shim owner).
+  - Commits: this commit
+  - Tests: `test/unit/caseCollisionName.test.ts` (new)
+  - _Requirements: 17.7_
+
 ### Block E: Runtime and Convert, drawing and input
 
 - [x] 27. Runtime and Convert: shapes

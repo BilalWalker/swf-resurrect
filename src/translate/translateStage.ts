@@ -5,7 +5,7 @@ import { join, relative } from 'node:path';
 import type { ConvertedArtifact } from '../convert/writeConverted';
 import type { UnpackResult } from '../unpack/unpack';
 import { ScriptsDirError } from './errors';
-import { childNamesByClass, keyScriptPaths, planTranslate } from './planTranslate';
+import { caseCollisionName, childNamesByClass, keyScriptPaths, planTranslate } from './planTranslate';
 import { renameEscapedInScene } from './escapedScene';
 import type { ScriptSource, SeedRule, TranslateArtifact } from './planTranslate';
 import { tsSyntaxCheck } from './tsSyntaxCheck';
@@ -44,8 +44,11 @@ export async function translateStage(
   const { keyed, skipped } = keyScriptPaths([...rels.keys()]);
 
   const sources: ScriptSource[] = [];
+  const taken = new Set(keyed.map((k) => k.qualified));
   for (const k of keyed) {
-    sources.push({ className: k.qualified, source: await readFile(rels.get(k.path) as string, 'utf8') });
+    const source = await readFile(rels.get(k.path) as string, 'utf8');
+    const declared = caseCollisionName(k.qualified, source);
+    sources.push({ className: declared !== null && !taken.has(declared) ? declared : k.qualified, source });
   }
   // Classes and instances whose names FFDec escaped get the identifiers the translated code uses for them.
   if (renameEscapedInScene(artifact.scene, [...rels.keys()], sources.map((s) => s.source))) {

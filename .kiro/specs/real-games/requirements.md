@@ -259,6 +259,7 @@ These are decisions of the project owner (the user). They are recorded, not open
 4. Members in user namespaces SHALL be public, and `ns::x` SHALL be `x`.
 5. A method read through a local typed as its own class SHALL be bound to the object.
 6. Classes with `[Embed]` metadata SHALL be kept, since names built at run time can reach them.
+7. A script that FFDec wrote as `<Name>_<n>.as` because another class name differs only in case SHALL be read under the name it declares, when that name is `<Name>` in the same package.
 
 ### Requirement 18: Collections and the E4X boundary
 
