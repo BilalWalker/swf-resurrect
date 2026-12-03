@@ -140,6 +140,22 @@ describe('URLLoader', () => {
     expect(takeNamedLimits().map((l) => l.id)).toContain('url-not-found:nope.txt');
   });
 
+  it('another host with no securityError listener gives ioError: #2032 for URLLoader, #2035 for Loader; never fetched', async () => {
+    const u = new URLLoader();
+    const l = new Loader();
+    const seen: string[] = [];
+    u.addEventListener('ioError', (e) => seen.push(`u ${(e as IOErrorEvent).errorID}`));
+    u.addEventListener('complete', () => seen.push('u complete'));
+    l.contentLoaderInfo.addEventListener('ioError', (e) => seen.push(`l ${(e as IOErrorEvent).errorID}`));
+    u.load(new URLRequest('http://scores.example.test/top.php'));
+    l.load(new URLRequest('http://scores.example.test/a.png'));
+    expect(seen).toEqual([]);
+    await settle();
+    expect(seen.sort()).toEqual(['l 2035', 'u 2032']);
+    expect(fetched).toEqual([]);
+    expect(takeNamedLimits().map((x) => x.id).filter((i) => i.startsWith('url-refused:'))).toHaveLength(2);
+  });
+
   it('another host is never fetched: securityError #2048 and url-refused', async () => {
     const u = new URLLoader();
     const seen = watch(u);

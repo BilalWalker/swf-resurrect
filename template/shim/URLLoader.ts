@@ -14,7 +14,9 @@ export const URLLoaderDataFormat = { TEXT: 'text', BINARY: 'binary', VARIABLES: 
  * `load` returns, never inside it: on success `open`, one `progress` with the whole size, then `complete` with `data`
  * set (text decoded as UTF-8; variables as URLVariables; binary as a Uint8Array, since ByteArray is not in the Shim:
  * Named_Limit `urlloader-binary-uint8array`). A missing file gives `open` then `ioError` (#2032); a URL that leaves the
- * project gives `securityError` (#2048) and is never fetched; a POST is not sent and gives `ioError`. A later `load`
+ * project is never fetched and gives `securityError` (#2048) when a securityError listener is there, else `ioError`
+ * (#2032), as a host that does not answer (our choice: a script that listens for ioError only can go on); a POST is
+ * not sent and gives `ioError`. A later `load`
  * or `close` drops the events of an earlier one. The event order follows the AS3 documentation; neither read in Ruffle
  * nor measured. `httpStatus` is not dispatched.
  */
@@ -36,6 +38,11 @@ export class URLLoader extends EventDispatcher {
     void runRequest(request).then((r) => {
       if (!live()) return;
       if (r.kind === 'refused') {
+        if (!this.hasEventListener(SecurityErrorEvent.SECURITY_ERROR)) {
+          // Nobody listens for securityError: the script sees what a host that does not answer gives.
+          this.dispatchEvent(new IOErrorEvent(IOErrorEvent.IO_ERROR, false, false, `Error #2032: Stream Error. URL: ${r.url}`, 2032));
+          return;
+        }
         this.dispatchEvent(new SecurityErrorEvent(SecurityErrorEvent.SECURITY_ERROR, false, false, `Error #2048: Security sandbox violation: ${r.url} is outside the project and was not loaded.`, 2048));
         return;
       }

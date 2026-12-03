@@ -70,7 +70,8 @@ registerClassName(LoaderInfo, 'LoaderInfo');
  * `flash.display.Loader` for PNG, JPEG and GIF images among the project's side files (netEnv.ts). The image becomes the
  * Loader's only child and `content`. Events go to `contentLoaderInfo`, later than `load` returns: `open`, one
  * `progress` with the whole size, `init`, `complete`. A missing file gives `ioError` (#2035); another type gives
- * `ioError` (#2124); a URL that leaves the project gives `securityError` (#2048) and is never fetched. A SWF is a
+ * `ioError` (#2124); a URL that leaves the project is never fetched and gives `securityError` (#2048) when a
+ * securityError listener is there, else `ioError` (#2035), as a host that does not answer (our choice). A SWF is a
  * child SWF: it is not converted, so it gives `ioError` and records `child-swf:<path>` (the converter reports the
  * side-file SWFs as `child-swf` gaps too). A GIF shows its first frame. The event order follows the AS3
  * documentation; neither read in Ruffle nor measured.
@@ -99,6 +100,11 @@ export class Loader extends DisplayObjectContainer {
       if (!live()) return;
       info.url = r.url;
       if (r.kind === 'refused') {
+        if (!info.hasEventListener(SecurityErrorEvent.SECURITY_ERROR)) {
+          // Nobody listens for securityError: the script sees what a host that does not answer gives.
+          info.dispatchEvent(new IOErrorEvent(IOErrorEvent.IO_ERROR, false, false, `Error #2035: URL Not Found. URL: ${r.url}`, 2035));
+          return;
+        }
         info.dispatchEvent(new SecurityErrorEvent(SecurityErrorEvent.SECURITY_ERROR, false, false, `Error #2048: Security sandbox violation: ${r.url} is outside the project and was not loaded.`, 2048));
         return;
       }
