@@ -13,6 +13,8 @@ import {
   setCaughtErrorSink,
   setContextForConstructor,
   setPointerPosition,
+  stopDragAll,
+  updateDrag,
   stepTops,
   withButtonBuilder,
   withConstructionContext,
@@ -226,6 +228,7 @@ export class Player {
       setDisplayRasterizer((obj, m, w, h) => this.rasterize(obj, m, w, h));
       resetInstanceCounter();
       resetBroadcast();
+      stopDragAll();
       // The root is named before frame 1 builds its children or runs any script (Requirement 8.3).
       this.root = this.createClip(this.scene.rootSymbolId, rootSymbol, 'root1');
       this.initialBuild();
@@ -462,6 +465,7 @@ export class Player {
       this.pointerX = x;
       this.pointerY = y;
       setPointerPosition(x, y);
+      updateDrag();
     }
     this.updateHover(target, down);
     if (moved) target.dispatchEvent(new MouseEvent(MouseEvent.MOUSE_MOVE));

@@ -12,6 +12,7 @@ import {
   getChildIndexOf,
   removeChildFrom,
 } from './containerOps';
+import { startDragOf, stopDragAll } from './drag';
 import { ArgumentError } from './errors';
 import { Event } from './events';
 import { Graphics } from './Graphics';
@@ -159,6 +160,17 @@ export class Sprite extends DisplayObjectContainer {
   #useHandCursor: boolean = true;
   get graphics(): Graphics {
     return (this._gfx ??= new Graphics());
+  }
+  /**
+   * The sprite follows the pointer until stopDrag or until another sprite starts a drag. `bounds` (a Rectangle in the
+   * parent's coordinates) limits where the registration point may go. The position changes on pointer moves.
+   */
+  startDrag(lockCenter: boolean = false, bounds: { x: number; y: number; width: number; height: number } | null = null): void {
+    startDragOf(this, Boolean(lockCenter), bounds ?? null);
+  }
+  /** Ends the drag in progress, as in Flash whichever sprite started it. */
+  stopDrag(): void {
+    stopDragAll();
   }
   /** The context this instance was built from; null for a Sprite made by plain script. */
   get _ctx(): ConstructionContext | null {

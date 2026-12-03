@@ -197,6 +197,8 @@ export { classNameOf, registerClassName } from './classNames';
 export { namedLimit, reportCaughtError, setCaughtErrorSink, takeNamedLimits } from './errorSink';
 // The pointer position lives in pointerState.ts (Stage.ts needs it and internal.ts imports Stage.ts).
 export { getPointerPosition, setPointerPosition } from './pointerState';
+// The drag of Sprite.startDrag lives in drag.ts; the Player moves the dragged sprite after a pointer move.
+export { stopDragAll, updateDrag } from './drag';
 /**
  * Maps a stage point into the local space of `obj` through its parent chain (the inverse of
  * p' = T + R * S * local at each level, topmost ancestor first). Returns (0, 0) when any scale on the
