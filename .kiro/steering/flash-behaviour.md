@@ -71,8 +71,10 @@ say which you did. The spec that holds the evidence is named with each item.
 - A Ruffle `input.json` tick is one frame when the test has no `tick_rate`.
 - Score floors only go up. Tolerance, reference files and golden translations do not change to
   make a number better. A sample under 100 names its cause in the report.
-- AS3 `x as T` returns null on a mismatch. The translation is a plain cast today; this is a known
-  gap, not settled behaviour.
+- AS3 `x as T` returns null on a mismatch. Since b8eedbc the translation gives null when `x` is no
+  `C` for one class or interface name; primitive targets, Array, Object, Class, Function, Vector, XML
+  and a class held in a local keep the plain cast (design D33, Requirement 27.3). The commit cites no
+  Ruffle file and no measurement.
 ## Utility functions
 - **`getTimer()` counts from Player construction.** It returns `floor(clock.now() - startTime)` from
   the Player clock. Neither read in Ruffle nor measured: it follows as3-coverage Requirement 12.4 and
@@ -80,7 +82,9 @@ say which you did. The spec that holds the evidence is named with each item.
   Open: check Ruffle `core/src/avm2/globals/flash/utils.rs` (`getTimer`) and measure.
 - **`getQualifiedClassName` uses the registry name.** Unqualified (`registerClassName` strips the package),
   so a packaged class returns `Name`, not Flash's `pkg::Name`. Neither read nor measured; an unregistered
-  class gives the JavaScript function name (Requirement 12.3).
+  class gives the JavaScript function name (Requirement 12.3). Since 1611264 and 97f17ef a game class
+  registered with `registerDefinitions` under a packaged name gives `pkg::Name`; Shim classes still give
+  the short name. Neither read nor measured (O18 narrowed for game classes only).
 ## Events
 - **Listener order follows priority; equal priorities keep insertion order; a repeat is ignored.**
   `addEventListener(type, listener, useCapture, priority, useWeakReference)` calls listeners by
@@ -372,6 +376,145 @@ recursive override walk and the planned replacement of `a.b.Cls`). Nothing was r
 - **`Event.COMPLETE` is `complete`, `SOUND_COMPLETE` `soundComplete`, `ACTIVATE` `activate`, `DEACTIVATE` `deactivate`; `Keyboard.TAB` is 9.** Evidence: neither read in Ruffle nor measured; the values are the `flash.events.Event` and `flash.ui.Keyboard` documentation. The Shim dispatches none of the four events, so a listener stays silent. Code: `template/shim/events.ts`, `template/shim/Keyboard.ts`.
 
 ## Loading (Stream 5)
-- **`URLLoader` and `Loader` read the project's own side files only.** A relative URL resolves against `files/` (`template/runtime/localUrl.ts`); another host, a scheme, a root-relative path or `..` above `files/` is refused with `securityError` (#2048) and never fetched. Ours, not Flash's (Flash loads from other hosts after a policy check).
+- **`URLLoader` and `Loader` read the project's own side files only.** A relative URL resolves against `files/` (`template/runtime/localUrl.ts`); another host, a scheme, a root-relative path or `..` above `files/` is refused with `securityError` (#2048) and never fetched. Ours, not Flash's (Flash loads from other hosts after a policy check). Since 32de787 a loader with no `securityError` listener gets `ioError` instead (#2032 URLLoader, #2035 Loader); our choice, not read in Ruffle and not measured.
 - **Event order.** `URLLoader`: `open`, one `progress` with the whole size, `complete`; a missing file `open` then `ioError` (#2032). `Loader` (on `contentLoaderInfo`): `open`, `progress`, `init`, `complete`; missing #2035, unknown type or child SWF #2124. Events come after `load` returns, when the fetch settles (not at a frame boundary). From the AS3 documentation; neither read in Ruffle nor measured. `httpStatus` is not dispatched; binary data is a Uint8Array (no ByteArray). Code: `template/shim/URLLoader.ts`, `Loader.ts`.
 - **URLVariables.** `+` is a space, a pair without `=` throws #2101, a repeated name becomes an array. Neither read nor measured.
+
+## ActionScript 1/2 runtime (since 2026-11-30)
+Evidence for these is a Ruffle avm1 reference test (its `output.txt`, recorded from Flash) that passes after the
+change, or Ruffle source read, as named in the commit body. A test name in brackets is that evidence. Code:
+`template/avm1/`. Not re-read here.
+- **`for..in` visits the newest property first, inherited names before own ones.** An object literal is made last to
+  first, so it reads in written order; a clip's named children follow its variables, last placed first; `addProperty`
+  properties are enumerable. JavaScript lists integer keys first, so `array_enumerate` still differs
+  (`new_object_enumerate`, `prototype_enumerate`, `stage_object_enumerate`, `enumerate`; c580362). XML namespace lookup
+  reads attributes in written order (`xml_namespaces`; ead5738).
+- **`==` of two NaN numbers is true**, also through `valueOf`; a string that reads as NaN is not equal to NaN. SWF 4
+  `Equals` keeps NaN unequal (`equals2_swf5/6/7`, `equals_swf4_alt`; 07365a7). **`===` of two NaN is true too**
+  (`strictly_equals`, `strictequals_swf6`; 72c9ce8).
+- **SWF 4 operators are numeric.** `+` adds, `==` compares numbers (a string reads as its leading decimal number, 0
+  without one; the right side is read first), a boolean prints as 1 or 0. FFDec's word actions (`add`, `eq`, `lt`...)
+  compare and join as strings; `and` and `or` read both operands and give a boolean (`add_swf4`, `equals_swf4_alt`,
+  `lessthan_swf4_alt`, `logical_ops_swf4`, `swf4_actions_bool`, `swf4_bool`; 58b5543).
+- **`ASSetPropFlags`** keeps `(old & ~clear) | set`: 1 dont-enumerate, 2 dont-delete, 4 read-only (a write keeps the
+  value without an error), and version flags 128, 1024, 4096, 8192, 16384 (SWF 6, 7, 8, 9, 10 on) and 256 (SWF 6 only);
+  only null means every name (`as_set_prop_flags`, `as_set_prop_flags_version_swf6..9`; 795be0d).
+- **`delete` of a name that is not there gives false** (`object_properties`; fc8c296).
+- **A string with trailing whitespace reads as NaN**; only leading whitespace is skipped (`is_finite`; a818aa4).
+- **From SWF 6 a leading-0 string of octal digits is octal; octal and `0x` hex keep the low 32 bits, signed, before the
+  sign.** SWF 5 unchanged (`swf5/6/7_global_funcs`; bcb7f86).
+- **`isNaN()` and `isFinite()` with no argument read NaN; `Boolean()` gives undefined** (`swf5/6/7_global_funcs`,
+  `is_finite_swf6`; 1c28c51).
+- **An object with no `toString` to call prints `[type Object]`.** `_global` has no prototype; `Object()` called as a
+  function gives such a bare object; an object with no primitive value equals null and undefined (`issue_768`,
+  `object_function`, `global_is_bare`; 82506c0). Setting `__proto__` to undefined or null removes the prototype
+  (`equals2_swf7`; 7585d22).
+- **Arrays print each hole as undefined and read only own elements; `Array(-1)` is no error** (`global_array`,
+  `array_properties`, `array_prototyping`, `array_constructor`; 6209737). An explicit `join()` still prints JavaScript's way.
+- **An uncaught AVM1 throw writes `Warning: Uncaught exception, <value>` to the trace** (`uncaught_exception`,
+  `uncaught_exception_bubbled`; bd9bc6a).
+- **`trace` ends a line at each carriage return** (`trace`; d635b3e).
+- **`createEmptyMovieClip` reads its depth as a 32-bit integer and wraps it; `attachMovie` keeps its range check**
+  (`create_empty_movie_clip`, `attach_movie`; be0d721). The global form of `duplicateMovieClip` carries a 16384 the
+  compiler added to the depth, which the runtime takes off (`duplicate_movie_clip`; 21a4645).
+- **The root clip gets its load event**, after its first frame's script and the tree that frame built (`root_onload`;
+  6816e1f).
+- **`tellTarget`**: `""` is the clip itself; a target not found is the root for a computed `GotoFrame2`, while a plain
+  `Play`, `Stop` or `GotoFrame` does nothing without a target (`tell_target_invalid`, `tell_target_invalid_swf6`,
+  `issue_9885`, `set_variable_scope`; 4d1e5c7, d423271).
+- **In SWF 6 the variable `this` in any case is the timeline clip**, also inside a function and a `with`
+  (`this_swf6`, `this_swf7`; 2bf525f). `this_swf5` still differs.
+- **`call(frame)` runs that frame's script at once** (`call`; 723a1d1).
+- **`Math` converts its arguments the AVM1 way**: the first two always, in order; a missing argument is NaN;
+  `min()` and `max()` are Infinity and -Infinity; `pow` of 1 is 1, and -1 to an infinite power is -1
+  (`math_swf7`, `math_min_max`; 52c0b16).
+- **`with(undefined)` and `with(null)` skip their body** (`with`; 5e1edf9).
+- **A top-level `var x;` defines `x` as undefined when no scope has it** (`define_local`; ff2d7b9).
+- **`Object.watch` and `unwatch`**: the watcher gets `(name, old, new, userData)` and its result is stored; a second
+  watch replaces it; delete keeps the watch (`watch`; e609583).
+- **XML and XMLNode** parse leniently and follow the node rules each named in the code; 26 of 33 `xml*` tests give
+  their output (`xml_to_string`, `xml_ignore_white`, `xml_reparenting` on the scoreboard; 74bf531).
+- **`flash.geom.Point`, `ColorTransform`, `Rectangle`, `Matrix`** follow Flash's own ActionScript read for read: the AVM1
+  `+` (string fields join), AVM1 comparisons, inner calls looked up on the object, arguments read last to first
+  (`point`, `color_transform`, `rectangle`, `matrix`; 36d47c7, 9934f88, 7d01178, 85f53b4). `matrix` still differs at an
+  explicit `Array.join`.
+- **`getBytesTotal()` and `getBytesLoaded()` of the root are the header FileLength** (uncompressed) (`get_bytes_total`,
+  first two lines; 7f4066e). Any other clip still gives 1.
+- **A getter or setter given alone gets an empty function for the other half.** `addProperty` refuses a getter that is
+  not a function (`add_property`), and the bytecode of the file that showed it has `DefineFunction "" 0 {}` (f9b3585).
+- **`addListener` of a listener already there keeps one entry** (`mouse_listeners`; a981ce8). That it keeps its place is
+  Ruffle `as_broadcaster.rs` as remembered, not re-read. **A broadcaster whose `_listeners` is not an array throws
+  nothing**: `addListener` gives true, `removeListener` and `broadcastMessage` false (Ruffle `as_broadcaster`; 593bab9).
+- **Only a button, a clip in button mode or a text field takes the mouse.** Anything else is passed over; the pick goes
+  from the root down and stops at the first clip in button mode, so a button inside it never gets the mouse; a clip
+  with `enabled = false` is passed over. Read in Ruffle `mouse_pick_avm1` (76b53fa, 57d9e1b, 499b3de).
+
+## AS3 Shim and Runtime (since 2026-11-30)
+- **The movie's LoaderInfo sends `init` and `complete` after the first frame step.** Ruffle does so for the root (named
+  in the code comment of 53df637; the Ruffle file is not named). The `progress` before them, with both counts 1, is ours.
+- **`flash.geom.Matrix` and `ColorTransform` (AS3)** use the formulas of the AS1/2 classes above, which pass Ruffle's
+  avm1 `matrix` and `color_transform` tests. The AS3 classes were not measured. A matrix with determinant 0 inverts to
+  the identity (6163c11).
+- **From the AS3 documentation, not read in Ruffle and not measured:** `blendMode` outside `BlendMode` throws
+  ArgumentError #2008 (e06885d); `restrict` ranges, `^` and `\` (8bc9eb7); `Stage.quality` reads back in upper case,
+  and the `ContextMenuEvent` type strings (ba489fc); `Loader.loadBytes` of null throws TypeError #2007 and of empty bytes
+  ArgumentError #2004 (1bc7932); `Namespace` takes `()`, `(uri)`, `(namespace)` or `(prefix, uri)` and is its URI as a
+  string (43f716e); the defaults of `LoaderContext` (82c3db0), `Microphone` (muted, `activityLevel` -1; 2dff278) and
+  `SoundLoaderContext` (1000, false; efeff46); while `hitArea` is set the sprite's own content and children take no hit
+  (our reading; 0203bc6).
+
+## Not yet verified (from commits since 2026-11-30)
+Each item below is in the code, but its commit names no Ruffle file, no Ruffle test, no Adobe document and no
+measurement, or says the value is ours. Read in Ruffle or measure before relying on it.
+- AVM1 names match without case below SWF 7 (plain object properties keep case); Flash's own case table is not copied (2663299).
+- AVM1 `keyPress:<code>` maps the SWF CondKeyPress codes to Flash key codes; a letter fires whatever its case (d8ef56b).
+- AVM1 number printing takes the exponent from the number rounded to 15 digits (599266a).
+- A bare `play()`, `stop()`, `gotoAndStop()` and the like is the SWF action on the current clip, never a name look-up (b44597f).
+- A frame with clip actions of its own for a depth places a new instance there (407f6d0).
+- A pop from an empty AVM1 stack is undefined (081614a).
+- AVM1 `Sound` plays nothing and completes one frame step after `start` (ours; 492d71d).
+- Text field `VARIABLE` binding: an undefined variable takes the field text first, then the field shows the variable (44cc7d2).
+- Typing: Enter adds `\r` only in a multiline field; key events still go out while a field has the typing (499b3de).
+- `SharedObject.getLocal` data kept per name and path, written on flush and on unload; invalid names give null (a7c162b).
+- AS2 `super.m()` in a class without `extends` is a look-up on `Object.prototype` (c34d887).
+- An AS2 cast `C(x)` of a class of the file gives `x` when it is a `C`, else null (CastOp, seen in one file's bytecode; 7f188d4).
+- A timeline call inside `with` goes to the first `with` object that has the method (one file's bytecode; 158ff07).
+- A call of a path string `"../:play"()` calls the function of that clip with the clip as `this` (7a44848).
+- `AsBroadcaster.initialize` takes a function (a class) as well as an object (18ea6ed).
+- `LoadVars` and `loadVariables`: delivery at a later frame step, `+` is a space, names newest first in `toString` (bef909a).
+- `DisplayObject.root` is null for a detached object; an object on the Stage outside the root gives null where Flash gives the Stage (e7732f1).
+- `root` and `stage` are set in a timeline child's constructor; `parent` stays null there (9f3bc17).
+- The movie's `loaderInfo.url` is `file:///movie.swf` (ours; a6e585a). `stage.loaderInfo` is the movie's (f59fa0d).
+- `flash.system.Capabilities` values are chosen by us (d9a7361).
+- `Matrix3D`, `Vector3D` and `transform.perspectiveProjection` layout, from the AS3 reference as remembered (72c352d).
+- `ByteArray` read and write rules, from the AS3 reference as remembered (44b2b48); `EOFError` extends `IOError`, bad zlib data is IOError #2058 (fb5c9e9).
+- Child-order methods throw RangeError for a bad index and ArgumentError for a non-child; `addChildAt` of a child already there sends no event (ours; 5f5d740).
+- `MovieClip.scenes` and `currentScene`: labels counted from the start of their scene (d98ae1b).
+- `ApplicationDomain`: every domain reads one registry; `currentDomain.parentDomain` is null where Flash gives the system domain (ed08811).
+- `MouseEvent.stageX` and `stageY` are the pointer at creation; `localX` and `localY` are read from the target (97310ce).
+- `textHeight` is lines times 1.2 of the font size; a script gradient is drawn in its first colour (ours; 92b44c7).
+- The AS3 constant classes (`StageQuality`, `BlendMode`, ...) hold "Flash's values", no source named (616741e).
+- Filter defaults, from the AS3 reference as remembered (4b52cbb).
+- `gotoAndStop(frame, null)` means no scene (3ce37c6).
+- `for..in` on a Shim display object lists only dynamic properties (3a95af2).
+- `Stage.stage` is the Stage (922b176); `Stage.localToGlobal` and `globalToLocal` give the same point (6d9c7ce).
+- `localToGlobal` and `globalToLocal` use the concatenated matrix; a zero scale gives (0, 0) (ours; 24ddc3d).
+- `startDrag` and `stopDrag`: one sprite at a time, position in the parent's space, held inside `bounds` (f302eeb).
+- `preventDefault` marks only a cancelable event (58f2d1d).
+- `Stage.invalidate`: one `render` pass before the next draw, a call inside a render listener is dropped; an object off the display list hears `render` too (343320a).
+- `currentFrameLabel` is the label on the current frame, else null (3d16953).
+- `DisplayObject.mask` clips to the mask's filled area; one owner per mask; a mask off the display list does not clip (def73a9).
+- Drawing and measuring use the stored scale, not an overridden `scaleX` getter (1841fb3).
+- A timeline shape is hit only where it has fill or stroke; caps and joins not modelled (ours; f76a802).
+- A clip the timeline creates after the first build runs its frame-1 script, parents first (ea99352).
+- `BitmapData`: size limits (#2015), `draw` ignores the source's own transform, alpha and visibility (b12a9b8, 2b6ea58).
+- `beginBitmapFill` ends the open fill; null bitmap is TypeError #2007; drawn as one averaged colour (ours; b699230).
+- `IOErrorEvent` and `SecurityErrorEvent` extend `ErrorEvent`; no `uncaughtError` is dispatched (b1e52c3).
+- `flash.utils.Proxy` base methods throw IllegalOperationError; the error numbers are from memory (65ec648).
+- Translation: `new Number()`, `new Boolean()`, `new String()`, `new int()`, `new uint()` give the primitive (3446c87).
+- Translation: a value stored into an `int` or `uint` slot is coerced (66591d8); `x is int` and `x is uint` test the integer range (f52a061).
+- Translation: `C(x)` casts in call form give the operand; the TypeError of a mismatch is not carried over (bcf5be6).
+- Translation: constant field initialisers exist before `super()` runs (57fd774, design D42).
+- Translation: a static initialiser runs when the class is first used (8a0ab80).
+- Translation: local function declarations are hoisted (9f25ee9); in static code a function expression's `this` is the receiver of the call (82c6189).
+- Translation: every `[Embed]` asset class is compiled into the movie whether or not code names it (f30339d).
