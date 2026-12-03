@@ -80,6 +80,11 @@ export function hasStackForms(text: string): boolean {
   return /\u00a7\u00a7[a-z]/.test(text);
 }
 
+/** True when deobfuscated ActionScript text holds FFDec's `//unpopped` mark: a pushed value its text lost. Pure. */
+export function hasUnpoppedValues(text: string): boolean {
+  return /\/\/\s*unpopped\b/.test(text);
+}
+
 /** The .as files under `dir`, as paths relative to it; none when it does not exist. */
 async function listScripts(dir: string): Promise<string[]> {
   let entries;
@@ -96,6 +101,10 @@ async function listScripts(dir: string): Promise<string[]> {
  * each one whose second text has no stack form replaces the first. Only those: on clean AS1/2 code the deobfuscation
  * is not neutral (it rewrites `x = x + 1` as `x++` and can move a loop's tail out of the loop), so the scripts it is
  * not needed for keep the plain export. A failed second export keeps the plain scripts. Returns how many were replaced.
+ *
+ * When any second text holds `//unpopped`, none is used, in the whole file: FFDec dropped a value the code pushed
+ * (gunblood: `_root.gotoAndStop(2)` prints as `2; //unpopped` and then a call with no argument), so the text says less
+ * than the bytecode, and the scripts of one file call each other.
  */
 async function deobfuscateStackFormScripts(scriptsDir: string, workDir: string, exportScripts: (outDir: string) => Promise<unknown>): Promise<number> {
   const obfuscated: string[] = [];
@@ -107,10 +116,16 @@ async function deobfuscateStackFormScripts(scriptsDir: string, workDir: string, 
   let replaced = 0;
   try {
     await exportScripts(sideDir);
+    const usable: string[] = [];
     for (const rel of obfuscated) {
       const second = join(sideDir, 'scripts', rel);
-      if (!(await exists(second)) || hasStackForms(await readFile(second, 'utf8'))) continue;
-      await copyFile(second, join(scriptsDir, rel));
+      if (!(await exists(second))) continue;
+      const text = await readFile(second, 'utf8');
+      if (hasUnpoppedValues(text)) return 0;
+      if (!hasStackForms(text)) usable.push(rel);
+    }
+    for (const rel of usable) {
+      await copyFile(join(sideDir, 'scripts', rel), join(scriptsDir, rel));
       replaced++;
     }
   } catch {
