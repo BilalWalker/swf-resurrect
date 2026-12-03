@@ -676,6 +676,7 @@ class ExprRewriter {
     const cutRef = this.classValue(i);
     if (cutRef !== null) return cutRef;
     if (t.text === 'this') this.noteExplicitThis(i);
+    else if (this.locals.has(t.text)) this.noteOwnTypedLocal(i);
     const dict = this.dictionaryIndex(i, hi);
     if (dict !== null) return dict;
     switch (t.text) {
@@ -758,6 +759,25 @@ class ExprRewriter {
     }
     if (!this.isValuePosition(i + 3)) return;
     const found = lookupInstance(this.opts.tables, selfKey(this.opts.self, member.className), nameTok.text);
+    if (found !== null && isBindableMethod(found)) this.methodValues.push(nameTok.text);
+  }
+
+  /**
+   * `local.name` used as a value, where the local is typed as the current class and `name` is one of its instance
+   * methods: an AS3 method closure stays bound to its object whatever reference it was read through, and
+   * obfuscated code reads methods through a `this` alias (`var screen:Self = this; o.f = screen.setupScreen`).
+   */
+  private noteOwnTypedLocal(i: number): void {
+    const member = this.member;
+    const nameTok = this.toks[i + 2];
+    if (member === null || !this.isP(i + 1, '.') || nameTok === undefined || nameTok.kind !== 'id') return;
+    if (!this.isValuePosition(i + 3) || !isReference(this.toks, i)) return;
+    const declared = this.localTypes.get(this.toks[i].text);
+    if (declared === undefined || declared === '') return;
+    const self = selfKey(this.opts.self, member.className);
+    const simple = declared.slice(declared.lastIndexOf('.') + 1);
+    if (declared !== self && (declared.includes('.') || simple !== member.className)) return;
+    const found = lookupInstance(this.opts.tables, self, nameTok.text);
     if (found !== null && isBindableMethod(found)) this.methodValues.push(nameTok.text);
   }
 
