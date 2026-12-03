@@ -462,6 +462,14 @@ Where a commit body says what it did not verify, the task repeats it. Those item
   - Tests: `test/unit/stringParamXml.test.ts` (new); `test/support/evalTranslated.ts` gives a stand-in Shim the Shim's `isXMLValue`
   - _Requirements: 18.4_
 
+- [x] 75. Translate: a loop that holds a `§§goto` is a statement gap
+  - papasfreezeria froze the tab in the first `enterFrame` of its document class, in `flipline.api.§_-4q§.§final catch§`. FFDec wrote the method as `loop0: while (true) { while (true) { ... §§goto(addr00e4); } ...; §§goto(addr00cf); }` with labels `addr00cf:` and `addr00e4:`, and guard registers `_loc10_`/`_loc11_` that are never written. Each `§§goto` was a statement gap (Requirement 19.2), so the jump that leaves the outer loop was lost and the loop never ended.
+  - FFDec cannot structure this method: with `-deobfuscate max` and `traps` FFDec 26.4.0 throws (`IndexOutOfBoundsException` in `DeobfuscatePopIns`); with `deadcode` it writes the file with about 4400 `ConvertException`s and the method keeps both `§§goto`s. The obfuscation verdict for papasfreezeria is "not detected" (461 of 10696 names invalid), so Recovery does not run.
+  - A `while`, `do`, `for` or `for in`/`for each` statement with a `§§goto` anywhere inside it is now itself the statement gap: the whole loop is left as `// AS3:` comments with one `unsupported-construct` Diagnostic (`LOOP_GOTO_REASON`). Statements before and after the loop, and loops without a jump, are translated as before. A `§§goto` outside any loop stays a statement gap of its own.
+  - Commits: this commit
+  - Tests: `test/unit/loopGotoGap.test.ts` (new; it runs the translated method, which returns, and fails without the change)
+  - _Requirements: 19.2_
+
 - [x] 73. Translate: an override of one half of an accessor keeps the inherited other half
   - mario_crossover_3 `CustomMovieClip` declares `override public function get width()` and `get height()` with no setters. AS3 keeps the inherited setters; a JavaScript accessor with only a getter hides the parent's setter, so `new MessageBoxBackground(...).width = this.bg.width` (`NotConnectedMessageBox.createGraphics`) threw "Cannot set property width of [object Object] which has only a getter".
   - For an `override` instance getter with no setter in its class, the translator writes `override set name(value: any) { super.name = value; }` after it; for an `override` setter with no getter, `override get name(): any { return super.name; }`. An accessor without `override` gets nothing. No half is written when the translated ancestors are known not to have it: the member tables now record which halves each instance accessor declares (`accessorHalves`, `inheritedAccessorHalf`), so a getter overriding a read-only accessor gets no setter. Through a Shim parent the halves are not recorded, so the half is written; if the Shim property has no such half, the delegation fails as the access did before.

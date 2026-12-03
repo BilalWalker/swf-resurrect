@@ -260,6 +260,10 @@ export function nameConstructs(reason: string, tokens: readonly Token[], range: 
   return words.length === 0 ? reason : `${reason} (names: ${words.join(', ')})`;
 }
 
+/** Diagnostic of a loop left out because it holds a `§§goto` (real-games Requirement 19.2). */
+export const LOOP_GOTO_REASON =
+  'FFDec could not decompile the jumps of this loop (§§goto); the loop is left out, since without the jump that leaves it the loop could run forever';
+
 class UnsupportedSignal extends Error {
   constructor(readonly reason: string) {
     super(reason);
@@ -540,6 +544,12 @@ class Emitter {
       else if (depth === 0 && t.text === ',') expectName = true;
       else if (depth === 0 && t.text === ';') break;
     }
+  }
+
+  /** True when a token of the range is a `§§goto` that FFDec wrote for a jump it could not decompile. */
+  private hasGoto(r: TokRange): boolean {
+    for (let i = r.from; i < r.to; i++) if (this.tokens[i].text.startsWith('§§goto')) return true;
+    return false;
   }
 
   private unsupported(n: Node, reason: string, d: number, prefix: string): void {
@@ -1288,6 +1298,11 @@ class Emitter {
 
   private statementInner(n: StatementNode, d: number, prefix: string): void {
     this.depth = d;
+    // A loop with a `§§goto` inside: FFDec could not decompile its jumps, and a jump that leaves the loop would be
+    // lost, so the loop could run forever (papasfreezeria). The whole loop is the statement gap.
+    if ((n.stmt === 'while' || n.stmt === 'do' || n.stmt === 'for' || n.stmt === 'forIn') && this.hasGoto(n.range)) {
+      throw new UnsupportedSignal(LOOP_GOTO_REASON);
+    }
     const p = n.label !== undefined && n.stmt !== 'break' && n.stmt !== 'continue' ? `${prefix}${n.label}: ` : prefix;
     const whole = (): void => this.span(n.startLine, n.endLine, 'translated');
     switch (n.stmt) {
