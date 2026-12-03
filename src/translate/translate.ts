@@ -143,6 +143,9 @@ function constructorHook(
     if (!hoisting && binds.length === 0 && (extendsBase ? superIdx === 0 : superIdx < 0) && nestedSuperToMove(tokens, ctor) === null && nestedDropped.length === 0) return null;
 
     const items: BodyItem[] = nestedDropped.map((node) => ({ kind: 'movedSuper', node, drop: true }));
+    // Statements AS3 runs before super(...), such as the locals its arguments read (bloons-tower-defense-5).
+    const preSuper = extendsBase && !hoisting && superIdx > 0;
+    if (preSuper) items.push({ kind: 'preSuper', nodes: body.slice(0, superIdx) });
     if (extendsBase) {
       const moved = superIdx < 0 ? nestedSuperToMove(tokens, ctor) : null;
       if (moved !== null) items.push({ kind: 'movedSuper', node: moved });
@@ -154,7 +157,7 @@ function constructorHook(
     }
     items.push(...binds);
     body.forEach((n, i) => {
-      if (i !== superIdx) items.push({ kind: 'node', node: n });
+      if (i !== superIdx && !(preSuper && i < superIdx)) items.push({ kind: 'node', node: n });
     });
     return items;
   };

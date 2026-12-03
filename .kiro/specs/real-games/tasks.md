@@ -184,6 +184,13 @@ Where a commit body says what it did not verify, the task repeats it. Those item
   - Tests: `test/unit/forEachNull.test.ts` (new), `test/unit/rewrite.test.ts`, `test/unit/forEachUntyped.test.ts`, `test/unit/labelsIntConstants.test.ts`, `test/unit/dictionarySubclass.test.ts`, `test/unit/vectorLiteralDictInc.test.ts`, `test/support/e4xHarness.ts`
   - _Requirements: 18.5_
 
+- [x] 50. Translate and Emit: statements before `super(...)` run before it
+  - AS3 lets a constructor compute the arguments of `super(...)` first. The emitter put every statement after the call, so a local the call reads was still null. bloons-tower-defense-5 then threw "RemoteAPI::RemoteAPI( ) - required argument was null" in `NK_LoginSystem` and `Kong_LoginSystem` (round 10).
+  - The statements before the call now stay before it when, with `this.f` read and written through `__pre_f` locals, no `this` or `super` is left. A written field is assigned after the call. Otherwise the old order is kept. A class whose super arguments read a field (D14) is unchanged.
+  - Commits: this commit
+  - Tests: `test/unit/preSuperStatements.test.ts` (new)
+  - _Requirements: 18.6_
+
 ### Block E: Runtime and Convert, drawing and input
 
 - [x] 27. Runtime and Convert: shapes

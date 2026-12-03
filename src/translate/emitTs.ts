@@ -167,7 +167,13 @@ export type BodyItem =
   | { kind: 'super'; node: Node; hoists: SuperHoist[] }
   /** A `super(...)` statement nested in the constructor body, emitted here; at its own place it becomes `;`. */
   | { kind: 'movedSuper'; node: Node; drop?: boolean }
-  | { kind: 'generated'; text: string };
+  | { kind: 'generated'; text: string }
+  /**
+   * Top-level statements that AS3 runs before `super(...)` (they compute its arguments). Emitted before the call
+   * when they need no `this` but field reads and writes (those go through `__pre_<f>` locals and are assigned
+   * after the call); else emitted after the binds, as before.
+   */
+  | { kind: 'preSuper'; nodes: Node[] };
 
 export interface EmitHooks {
   /** Lines emitted at the top of the file (the generated imports), in order. */
@@ -728,7 +734,27 @@ class Emitter {
   }
 
   private bodyItems(items: BodyItem[], d: number): void {
+    /** Pre-super statements that need `this`: emitted before the first body statement after the binds. */
+    let deferred: Node[] = [];
+    /** `this.f = __pre_f;` lines owed once the super call is emitted. */
+    let assignBack: string[] = [];
+    let superSeen = false;
     for (const it of items) {
+      if (it.kind === 'preSuper') {
+        const r = this.preSuper(it.nodes, d);
+        deferred = r.deferred;
+        assignBack = r.assignBack;
+        continue;
+      }
+      if (superSeen && assignBack.length > 0) {
+        for (const line of assignBack) this.push(d, line);
+        assignBack = [];
+      }
+      if (it.kind === 'node' && superSeen && deferred.length > 0) {
+        for (const n of deferred) this.node(n, d, null, '');
+        deferred = [];
+      }
+      if (it.kind === 'super' || it.kind === 'movedSuper' || (it.kind === 'node' && !superSeen)) superSeen = true;
       if (it.kind === 'generated') this.push(d, it.text);
       else if (it.kind === 'super') this.superItem(it, d);
       else if (it.kind === 'movedSuper') {
@@ -740,6 +766,40 @@ class Emitter {
       }
       else this.node(it.node, d, null, '');
     }
+    for (const line of assignBack) this.push(d, line);
+    for (const n of deferred) this.node(n, d, null, '');
+  }
+
+  /**
+   * Emits the statements AS3 runs before `super(...)` when, with `this.f` field accesses read through
+   * `__pre_f` locals, no `this` or `super` is left in them; else emits nothing and gives them back to be emitted
+   * after the call (the order before this rule).
+   */
+  private preSuper(nodes: Node[], d: number): { deferred: Node[]; assignBack: string[] } {
+    const mark = { l: this.lines.length, s: this.spans.length, dg: this.diags.length };
+    for (const n of nodes) this.node(n, d, null, '');
+    const emitted = this.lines.slice(mark.l);
+    const fields = new Set<string>();
+    const written = new Set<string>();
+    const field = /\bthis\.([A-Za-z_$][\w$]*)(?![\w$]*\s*\()/g;
+    const out = emitted.map((line) =>
+      line.replace(field, (_m, f: string, at: number) => {
+        fields.add(f);
+        const rest = line.slice(at + 5 + f.length);
+        if (/^\s*(=(?!=)|\+\+|--|[-+*\/%&|^]=|<<=|>>>?=)/.test(rest) || /(\+\+|--)\s*$/.test(line.slice(0, at))) written.add(f);
+        return `__pre_${f}`;
+      }),
+    );
+    if (out.some((line) => /\bthis\b|\bsuper\b/.test(line.replace(/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'/g, '""')))) {
+      this.lines.length = mark.l;
+      this.spans.length = mark.s;
+      this.diags.length = mark.dg;
+      return { deferred: nodes, assignBack: [] };
+    }
+    this.lines.length = mark.l;
+    for (const f of fields) this.push(d, `let __pre_${f}: any;`);
+    this.lines.push(...out);
+    return { deferred: [], assignBack: [...written].map((f) => `this.${f} = __pre_${f};`) };
   }
 
   /** D14: const __super_f = <init>;, the call with 	his.f replaced by the local, then 	his.f = __super_f;. */

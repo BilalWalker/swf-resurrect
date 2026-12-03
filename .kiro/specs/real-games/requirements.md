@@ -270,6 +270,7 @@ These are decisions of the project owner (the user). They are recorded, not open
 2. `for` and `for each` over a Dictionary, or over a class that extends Dictionary, SHALL walk its keys and values. `++` on a Dictionary index SHALL be translated.
 3. `for each` over an untyped value SHALL walk its values.
 5. `for each` over a typed value that is null or undefined (an Array, a Vector, a Dictionary) SHALL walk nothing and raise no error, as `for (k in d)` over a null Dictionary SHALL.
+6. Top-level constructor statements that come before `super(...)` in AS3 SHALL run before the call when, with field accesses read through locals, they need no `this`; a field they write SHALL be assigned after the call. When one needs `this` otherwise (a method call), they SHALL run after the call, as before.
 4. An E4X XML literal SHALL be one token. E4X in the first-version scope SHALL be translated (owner decision 5, translate D11). Each named gap SHALL raise the per-statement error, so the statement is left as a comment and the class is kept: user namespaces on XML and `ns::name` other than `public`, `internal`, `protected` and `private`; `describeType`; `xml += <b/>`; compound assignment or `++` on an attribute; and a store into a `..`, `.*` or filter result.
 
 ### Requirement 19: Code that FFDec writes for obfuscated files
