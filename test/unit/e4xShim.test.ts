@@ -179,6 +179,23 @@ describe('child and attribute access', () => {
     expect(seen).toEqual(['1', '2', '3', 'shop']);
   });
 
+  it('gives its items to Object.values, Object.keys and Object.entries (an untyped for each reads them so)', () => {
+    const x = new XML(DOC);
+    const values = Object.values(x.item) as XML[];
+    expect(values.length).toBe(3);
+    expect(values[1]).toBe(x.item[1]);
+    expect(Object.keys(x.item)).toEqual(['0', '1', '2']);
+    expect(Object.entries(x.item).map(([k, v]) => `${k}:${String((v as XML).$attr('id'))}`)).toEqual(['0:1', '1:2', '2:3']);
+    expect(Object.values(x.nothing)).toEqual([]);
+    const one = Object.values(x) as XML[];
+    expect(one.length).toBe(1);
+    expect(one[0]).toBe(x);
+    expect(Object.values(x.$attr('*')).map(String)).toEqual(['corner', 'true']);
+    expect(Object.getOwnPropertyDescriptor(x.item, '1')?.enumerable).toBe(true);
+    expect(Object.getOwnPropertyDescriptor(x.item, '3')).toBeUndefined();
+    expect(Object.getOwnPropertyDescriptor(x.item, 'name')).toBeUndefined();
+  });
+
   it('gives undefined for an unknown $ name, so a helper is never taken for a child', () => {
     const x = new XML('<a/>');
     expect(x.$nope).toBeUndefined();
