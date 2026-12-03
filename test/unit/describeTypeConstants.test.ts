@@ -126,6 +126,91 @@ describe('describeType, constants only', () => {
     takeNamedLimits();
   });
 
+  describe('public static accessors of a class (owner decision 12)', () => {
+    const SETTINGS = `package game
+{
+   import flash.utils.describeType;
+   public class Settings
+   {
+      private static const IND_VALUE:int = 0;
+      private static const IND_NAME:int = 1;
+      public static const PREFIX:String = "palette";
+      private static const _paletteAll:Array = [0, "all"];
+      private static const _palette8Bit:Array = [1, "8bit"];
+      public static const names:Object = {};
+      private static var _mode:Boolean;
+      public static function initiate():Boolean
+      {
+         var list:XMLList = describeType(Settings)..accessor;
+         var n:int = list.length();
+         if (!n) throw new Error("cannot initiate");
+         var name:String = null;
+         for (var i:int = 0; i < n; i++)
+         {
+            name = list[i].@name;
+            var v:Object = Settings["_" + name];
+            if (name.indexOf(PREFIX) != -1 && Boolean(v)) names[v[IND_NAME]] = v[IND_VALUE];
+         }
+         return true;
+      }
+      public static function get paletteAll():int { return _paletteAll[IND_VALUE]; }
+      public static function get palette8Bit():int { return _palette8Bit[IND_VALUE]; }
+      public static function get mode():Boolean { return _mode; }
+      public static function set mode(value:Boolean):void { _mode = value; }
+      public static function set sink(value:Settings):void { }
+      private static function get hidden():int { return 1; }
+      public function get instanceOnly():int { return 2; }
+      public static function listed():Array
+      {
+         var out:Array = [];
+         for each (var a:XML in describeType(Settings)..accessor) out.push(a.@name + ":" + a.@access + ":" + a.@type + ":" + a.@declaredBy);
+         return out;
+      }
+      public static function ofInstance():int { return describeType(new Settings()).accessor.length(); }
+   }
+}
+`;
+    const sScene = { formatVersion: 1, rootSymbolId: 0, symbols: { '0': { type: 'sprite', frames: [], labels: {}, className: 'game.Settings' } } } as unknown as SceneJson;
+    const settings = planTranslate([{ className: 'game.Settings', source: SETTINGS }], sScene, tsSyntaxCheck).classes.find((c) => c.className === 'game.Settings')!;
+
+    it('stores an indexed attribute into a String local as its text', () => {
+      expect(settings.text).toContain('name = String(list[i].$attr("name"));');
+    });
+
+    it('records each public static accessor once, get and set merged, after the constants', () => {
+      expect(settings.constants).toEqual([
+        { name: 'PREFIX', type: 'String', isStatic: true },
+        { name: 'names', type: 'Object', isStatic: true },
+        { name: 'paletteAll', type: 'int', isStatic: true, access: 'readonly' },
+        { name: 'palette8Bit', type: 'int', isStatic: true, access: 'readonly' },
+        { name: 'mode', type: 'Boolean', isStatic: true, access: 'readwrite' },
+        { name: 'sink', type: 'game::Settings', isStatic: true, access: 'writeonly' },
+      ]);
+    });
+
+    it('runs: a GameSettingsValues-style loop reads @name, and a get/set pair is listed once', () => {
+      const classesTs = buildClassesTs(sScene, ['game.Settings'], new Set(), new Map(), true, new Map(), [], new Map([['game.Settings', settings.constants ?? []]]));
+      expect(tsSyntaxCheck(classesTs)).toEqual([]);
+      const shim = {
+        XML, XMLList, toXML, toXMLList, xmlLiteral, isXMLValue, trace: () => undefined,
+        getDefinitionByName, getQualifiedClassName, getQualifiedSuperclassName, registerDefinitions,
+      };
+      const { Settings } = evalTranslated(settings.text, { '../../shim': shim });
+      evalTranslated(classesTs, { '../shim': shim, '../shim/errorSink': { namedLimit }, './game/Settings': { Settings } });
+      takeNamedLimits();
+      expect(Settings.initiate()).toBe(true);
+      expect(Settings.names).toEqual({ all: 0, '8bit': 1 });
+      expect(Settings.listed()).toEqual([
+        'paletteAll:readonly:int:game::Settings',
+        'palette8Bit:readonly:int:game::Settings',
+        'mode:readwrite:Boolean:game::Settings',
+        'sink:writeonly:game::Settings:game::Settings',
+      ]);
+      expect(Settings.ofInstance()).toBe(0);
+      expect(takeNamedLimits().map((l) => l.id)).toEqual(['describeType-constants-only']);
+    });
+  });
+
   it('leaves classes.ts without describeType when no class calls it', () => {
     const t = buildClassesTs(scene, ['game.Color'], new Set(), new Map(), true, new Map(), []);
     expect(t).not.toContain('describeType');

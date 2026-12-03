@@ -180,9 +180,9 @@ export function buildClassesTs(
 }
 
 /**
- * describeType, constants only (real-games D39): the `<type>` Flash gives for a class (its static constants) or an
- * instance (its instance constants, inherited ones included), as E4X XML. Every other part is left out, and the first
- * call records the Named_Limit describeType-constants-only.
+ * describeType, partial (real-games D39): the `<type>` Flash gives for a class (its static constants and public static
+ * accessors) or an instance (its instance constants, inherited ones included), as E4X XML. Every other part is left out,
+ * and the first call records the Named_Limit describeType-constants-only.
  */
 function describeTypeLines(
   imported: readonly string[], bindings: ReadonlyMap<string, string>, constants: ReadonlyMap<string, readonly ClassConstant[]>,
@@ -190,9 +190,10 @@ function describeTypeLines(
   const rows = imported.filter((n) => (constants.get(n)?.length ?? 0) > 0);
   return [
     '',
-    '// describeType, constants only (real-games D39): name, AS3 type and static flag of each public constant, in source order.',
-    'const describedConstants = new Map<Function, ReadonlyArray<readonly [string, string, boolean]>>([',
-    ...rows.map((n) => `  [${bindings.get(n)}, ${JSON.stringify((constants.get(n) ?? []).map((c) => [c.name, c.type, c.isStatic]))}],`),
+    '// describeType (real-games D39): name, AS3 type and static flag of each public constant, then name, AS3 type, static',
+    '// flag and access of each public static accessor, in source order.',
+    'const describedConstants = new Map<Function, ReadonlyArray<readonly [string, string, boolean, string?]>>([',
+    ...rows.map((n) => `  [${bindings.get(n)}, ${JSON.stringify((constants.get(n) ?? []).map((c) => (c.access === undefined ? [c.name, c.type, c.isStatic] : [c.name, c.type, c.isStatic, c.access])))}],`),
     ']);',
     ...DESCRIBE_TYPE_FUNCTION.split('\n'),
   ];
@@ -205,7 +206,7 @@ function xmlAttribute(text: string): string {
 }
 
 export function describeType(value: any): XML {
-  namedLimit('describeType-constants-only', 'describeType lists constants only: variables, methods, accessors, metadata and factory are left out');
+  namedLimit('describeType-constants-only', 'describeType lists constants and the public static accessors of a class only: variables, methods, instance accessors, the prototype accessor, metadata and factory are left out');
   const isClass = typeof value === 'function';
   const cls: unknown = isClass ? value : value?.constructor;
   const base = isClass ? 'Class' : getQualifiedSuperclassName(value);
@@ -214,8 +215,10 @@ export function describeType(value: any): XML {
   if (isClass) lines.push('<extendsClass type="Class"/>', '<extendsClass type="Object"/>');
   // A class lists its own static constants; an instance the instance constants of its class and of its bases.
   for (let c = cls; typeof c === 'function' && c !== Function.prototype; c = isClass ? null : Object.getPrototypeOf(c)) {
-    for (const [name, type, isStatic] of describedConstants.get(c) ?? []) {
-      if (isStatic === isClass) lines.push('<constant name="' + xmlAttribute(name) + '" type="' + xmlAttribute(type) + '"/>');
+    for (const [name, type, isStatic, access] of describedConstants.get(c) ?? []) {
+      if (isStatic !== isClass) continue;
+      if (access === undefined) lines.push('<constant name="' + xmlAttribute(name) + '" type="' + xmlAttribute(type) + '"/>');
+      else lines.push('<accessor name="' + xmlAttribute(name) + '" access="' + access + '" type="' + xmlAttribute(type) + '" declaredBy="' + xmlAttribute(getQualifiedClassName(c)) + '"/>');
     }
   }
   lines.push('</type>');

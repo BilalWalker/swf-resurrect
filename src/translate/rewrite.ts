@@ -1334,17 +1334,32 @@ class ExprRewriter {
 
   /**
    * `= x.@a` into a slot declared String: AVM2 stores the attribute's text, so the XMLList is converted (`String(...)`).
-   * Null for any other right side, which is left as it is.
+   * The receiver is a name followed by `.name` and `[index]` steps (`list[i].@name`, mario_crossover_3
+   * `GameSettingsValues`). Null for any other right side, which is left as it is.
    */
   private attributeToString(i: number, hi: number): Parsed | null {
     let end = i + 1;
-    while (end < hi && !(this.toks[end].kind === 'punct' && (this.toks[end].text === ';' || this.toks[end].text === ',' || this.toks[end].text === ')' || this.toks[end].text === ']' || this.toks[end].text === '}'))) end++;
-    // Exactly `name(.name)*.@name`.
-    const n = end - (i + 1);
-    if (n < 4 || !this.isP(end - 3, '.') || !this.isP(end - 2, '@') || this.toks[end - 1].kind !== 'id') return null;
-    for (let k = i + 1; k < end - 3; k++) {
-      const odd = (k - (i + 1)) % 2 === 1;
-      if (odd ? !this.isP(k, '.') : this.toks[k].kind !== 'id') return null;
+    let depth = 0;
+    for (; end < hi; end++) {
+      const t = this.toks[end];
+      if (t.kind !== 'punct') continue;
+      if (t.text === '(' || t.text === '[' || t.text === '{') depth++;
+      else if (t.text === ')' || t.text === ']' || t.text === '}') {
+        if (depth === 0) break;
+        depth--;
+      } else if (depth === 0 && (t.text === ';' || t.text === ',')) break;
+    }
+    // Exactly `name(.name | [index])*.@name`.
+    if (end - (i + 1) < 4 || !this.isP(end - 3, '.') || !this.isP(end - 2, '@') || this.toks[end - 1].kind !== 'id') return null;
+    if (this.toks[i + 1].kind !== 'id') return null;
+    let k = i + 2;
+    while (k < end - 3) {
+      if (this.isP(k, '.') && this.toks[k + 1]?.kind === 'id' && k + 1 < end - 3) k += 2;
+      else if (this.isP(k, '[')) {
+        const close = this.closeOf(k, end);
+        if (close <= k + 1 || close >= end - 3) return null;
+        k = close + 1;
+      } else return null;
     }
     return { text: `= String(${this.range(i + 1, end).trim()})`, next: end };
   }

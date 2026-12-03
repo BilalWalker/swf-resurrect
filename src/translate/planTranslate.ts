@@ -56,15 +56,22 @@ export interface TranslatedClass {
   flashApiGaps?: FlashApiGapUse[];
   /** The owner decided to cut this class: its file is a generated stand-in (real-games Requirement 24.4); absent otherwise. */
   classCut?: ClassCut;
-  /** Public constants of the class in source order, for describeType (real-games D39); absent when none. */
+  /**
+   * Public constants of the class, then its public static accessors, in source order, for describeType (real-games D39);
+   * absent when none.
+   */
   constants?: ClassConstant[];
 }
 
-/** One public constant as describeType lists it: `type` in the Flash form (`pkg::Name`) when it can be told. */
+/**
+ * One public constant as describeType lists it, or with `access` one public static accessor (a getter and a setter of
+ * one name are one entry): `type` in the Flash form (`pkg::Name`) when it can be told.
+ */
 export interface ClassConstant {
   name: string;
   type: string;
   isStatic: boolean;
+  access?: 'readonly' | 'writeonly' | 'readwrite';
 }
 
 const TOP_LEVEL_TYPES: ReadonlySet<string> = new Set([
@@ -78,11 +85,14 @@ function flashQualified(q: string): string {
 }
 
 /**
- * The public constants a class declares, in source order (real-games D39). A type names a class of the program through
- * its import or its package and is given as `pkg::Name`; a top-level type as written; any other as written too.
+ * The public constants a class declares, then its public static accessors, in source order (real-games D39, owner
+ * decisions 11 and 12). A type names a class of the program through its import or its package and is given as
+ * `pkg::Name`; a top-level type as written; any other as written too. An accessor's type is its getter's return type,
+ * else its setter's parameter type; `rangeText` reads a getter's return type (without it the type is `*`).
  */
 export function publicConstants(
   nodes: readonly Node[], simple: string, pkg: string, records: readonly ImportRecord[], classes: ReadonlySet<string>,
+  rangeText?: (from: number, to: number) => string,
 ): ClassConstant[] {
   const imported = new Map<string, string>();
   for (const r of records) if (r.kind === 'class' && r.target !== undefined) for (const n of r.names) imported.set(n.alias ?? n.name, r.target);
@@ -93,15 +103,27 @@ export function publicConstants(
     return target === null ? t : flashQualified(target);
   };
   const out: ClassConstant[] = [];
+  const accessors = new Map<string, { get: string | null; set: string | null }>();
   for (const n of nodes) {
     const body = n.kind === 'package' ? n.body : [n];
     for (const c of body) {
       if (c.kind !== 'class' || c.name !== simple) continue;
       for (const m of c.body.nodes) {
+        if (m.kind === 'accessor' && m.modifiers.includes('public') && m.modifiers.includes('static')) {
+          const a = accessors.get(m.name) ?? { get: null, set: null };
+          if (m.accessor === 'get') a.get = m.returnType === null || rangeText === undefined ? '*' : rangeText(m.returnType.from, m.returnType.to);
+          else a.set = m.params[0]?.typeText ?? '*';
+          accessors.set(m.name, a);
+          continue;
+        }
         if (m.kind !== 'field' || !m.decl.isConst || !m.modifiers.includes('public')) continue;
         for (const d of m.decl.declarators) out.push({ name: d.name, type: typeOf(d.typeText), isStatic: m.modifiers.includes('static') });
       }
     }
+  }
+  for (const [name, a] of accessors) {
+    const access = a.get === null ? 'writeonly' : a.set === null ? 'readonly' : 'readwrite';
+    out.push({ name, type: typeOf(a.get ?? a.set), isStatic: true, access });
   }
   return out;
 }
@@ -197,9 +219,14 @@ export function planTranslate(
   const siblingClasses: ReadonlySet<string> = new Set(sorted.map((s) => s.className));
 
   // First pass: scan every source and build the member tables once (design 18.6).
-  const scanned = sorted.map((s) => ({ qualified: s.className, nodes: scan(tokenize(normalizeNewlines(s.source))).nodes }));
+  const scanned = sorted.map((s) => {
+    const text = normalizeNewlines(s.source);
+    const tokens = tokenize(text);
+    return { qualified: s.className, nodes: scan(tokens).nodes, text, tokens };
+  });
   const tables = buildMemberTables(scanned, SHIM_MEMBER_TABLE);
   const nodesOf = new Map(scanned.map((f) => [f.qualified, f.nodes]));
+  const rangeTextOf = new Map(scanned.map((f) => [f.qualified, (from: number, to: number) => f.text.slice(f.tokens[from].start, f.tokens[to - 1].end)]));
 
   const sameClassBody = copiesBySource(sorted);
   const translated = new Map<string, TranslatedClass>();
@@ -230,7 +257,7 @@ export function planTranslate(
       diagnostics.sort((a, b) => a.line - b.line || compareCodeUnits(a.kind, b.kind) || compareCodeUnits(a.message, b.message));
     }
     const cut = cutOf.get(s.className);
-    const constants = publicConstants(nodesOf.get(s.className) ?? [], simple, pathPackage, r.importRecords, siblingClasses);
+    const constants = publicConstants(nodesOf.get(s.className) ?? [], simple, pathPackage, r.importRecords, siblingClasses, rangeTextOf.get(s.className));
     return {
       className: s.className,
       fileName: `${s.className}.ts`,
