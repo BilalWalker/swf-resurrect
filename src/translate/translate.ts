@@ -12,7 +12,7 @@ import type { BodyItem, EmitHooks, SuperHoist } from './emitTs';
 import { planFileImports } from './importPlan';
 import type { ImportPlanInput } from './importPlan';
 import { findFlashApiGaps } from './flashApiGaps';
-import { buildMemberTables, emittedMemberName, orderByDeclaration } from './memberTables';
+import { buildMemberTables, emittedMemberName, inheritedAccessorHalf, orderByDeclaration } from './memberTables';
 import { SHIM_MEMBER_TABLE } from './shimMembers.generated';
 import type { ImportPlan } from './importPlan';
 import { collectReferences, createImportLines, createRewriter } from './rewrite';
@@ -459,6 +459,7 @@ export function translateCore(source: string, options: TranslateOptions): Transl
         childFieldNames: () => options.childNames ?? null,
         memberName: (cls: ClassNode, name: string) => emittedMemberName(tables, classKey(cls.name), name),
         interfaceQualifiedName: () => options.selfQualified,
+        inheritedAccessorHalf: (cls: ClassNode, name: string, half: 'get' | 'set') => inheritedAccessorHalf(tables, classKey(cls.name), name, half),
       },
     });
 

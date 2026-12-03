@@ -464,8 +464,8 @@ Where a commit body says what it did not verify, the task repeats it. Those item
 
 - [x] 73. Translate: an override of one half of an accessor keeps the inherited other half
   - mario_crossover_3 `CustomMovieClip` declares `override public function get width()` and `get height()` with no setters. AS3 keeps the inherited setters; a JavaScript accessor with only a getter hides the parent's setter, so `new MessageBoxBackground(...).width = this.bg.width` (`NotConnectedMessageBox.createGraphics`) threw "Cannot set property width of [object Object] which has only a getter".
-  - For an `override` instance getter with no setter in its class, the translator writes `override set name(value: any) { super.name = value; }` after it; for an `override` setter with no getter, `override get name(): any { return super.name; }`. An accessor without `override` gets nothing. When the parent has no such half either, the delegation fails as the access did before.
-  - Commits: this commit
+  - For an `override` instance getter with no setter in its class, the translator writes `override set name(value: any) { super.name = value; }` after it; for an `override` setter with no getter, `override get name(): any { return super.name; }`. An accessor without `override` gets nothing. No half is written when the translated ancestors are known not to have it: the member tables now record which halves each instance accessor declares (`accessorHalves`, `inheritedAccessorHalf`), so a getter overriding a read-only accessor gets no setter. Through a Shim parent the halves are not recorded, so the half is written; if the Shim property has no such half, the delegation fails as the access did before.
+  - Commits: 242a515, this commit
   - Tests: `test/unit/accessorHalf.test.ts` (new)
   - _Requirements: 18.4_
 

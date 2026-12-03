@@ -29,6 +29,8 @@ export interface ClassMembers {
    * AS3 privates are per class; TypeScript privates clash across inheritance, so these get a distinct name.
    */
   privateRenames: ReadonlyMap<string, string>;
+  /** The halves (`get`, `set`) each instance accessor of the class declares. Absent: not recorded. */
+  accessorHalves?: ReadonlyMap<string, ReadonlySet<'get' | 'set'>>;
   base: BaseRef;
 }
 
@@ -85,12 +87,14 @@ function scanFile(nodes: readonly Node[], out: FileScan = { imports: [], classes
 function classTables(cls: ClassNode): {
   instance: Map<string, MemberKind>; statics: Map<string, MemberKind>;
   instanceTypes: Map<string, string>; staticTypes: Map<string, string>; privates: Set<string>;
+  accessorHalves: Map<string, Set<'get' | 'set'>>;
 } {
   const instance = new Map<string, MemberKind>();
   const statics = new Map<string, MemberKind>();
   const instanceTypes = new Map<string, string>();
   const staticTypes = new Map<string, string>();
   const privates = new Set<string>();
+  const accessorHalves = new Map<string, Set<'get' | 'set'>>();
   const add = (mods: readonly string[], name: string, kind: MemberKind): void => {
     const target = mods.includes('static') ? statics : instance;
     if (mods.includes('private') && !mods.includes('static')) privates.add(name);
@@ -108,9 +112,14 @@ function classTables(cls: ClassNode): {
       if (!m.isConstructor) add(m.modifiers, m.name, 'method');
     } else if (m.kind === 'accessor') {
       add(m.modifiers, m.name, 'accessor');
+      if (!m.modifiers.includes('static')) {
+        const halves = accessorHalves.get(m.name) ?? new Set<'get' | 'set'>();
+        halves.add(m.accessor);
+        accessorHalves.set(m.name, halves);
+      }
     }
   }
-  return { instance, statics, instanceTypes, staticTypes, privates };
+  return { instance, statics, instanceTypes, staticTypes, privates, accessorHalves };
 }
 
 /** True when a translated ancestor of m declares an instance member name (whatever its access). */
@@ -173,9 +182,9 @@ export function buildMemberTables(files: readonly FileForTables[], shim: ShimMem
     for (const c of scan.classes) {
       const qualified = keyOf(file, c);
       if (classes.has(qualified)) continue;
-      const { instance, statics, instanceTypes, staticTypes, privates } = classTables(c);
+      const { instance, statics, instanceTypes, staticTypes, privates, accessorHalves } = classTables(c);
       const base: BaseRef = c.extendsName === null ? { kind: 'none' } : resolveBase(pkg, scan.imports, c.extendsName);
-      classes.set(qualified, { qualified, simpleName: c.name, instance, statics, instanceTypes, staticTypes, privateRenames: new Map(), base });
+      classes.set(qualified, { qualified, simpleName: c.name, instance, statics, instanceTypes, staticTypes, privateRenames: new Map(), accessorHalves, base });
       privateNames.set(qualified, privates);
     }
   }
@@ -204,6 +213,31 @@ function walkChain(t: MemberTables, cls: QualifiedName, visit: (q: QualifiedName
     if (m.base.kind !== 'translated') return m.base;
     cur = m.base.qualified;
   }
+}
+
+/**
+ * Whether an ancestor of `cls` gives instances of `cls` the `half` (get or set) of `name`: the nearest translated
+ * ancestor that declares the name decides (a field has both halves, a method neither, an accessor the halves it
+ * declares). Null when no translated ancestor declares it and the chain goes on into the Shim or an unknown class.
+ */
+export function inheritedAccessorHalf(t: MemberTables, cls: QualifiedName, name: string, half: 'get' | 'set'): boolean | null {
+  const self = t.classes.get(cls);
+  if (self === undefined) return null;
+  if (self.base.kind !== 'translated') return self.base.kind === 'none' ? false : null;
+  let found: boolean | null = null;
+  let hit = false;
+  const end = walkChain(t, self.base.qualified, (_q, m) => {
+    const kind = m.instance.get(name);
+    if (kind === undefined) return false;
+    hit = true;
+    if (kind === 'field') found = true;
+    else if (kind === 'constant') found = half === 'get';
+    else if (kind === 'method') found = false;
+    else found = m.accessorHalves === undefined ? null : (m.accessorHalves.get(name)?.has(half) ?? false);
+    return true;
+  });
+  if (hit) return found;
+  return end.kind === 'none' ? false : null;
 }
 
 export function chainEnd(t: MemberTables, cls: QualifiedName): BaseRef {

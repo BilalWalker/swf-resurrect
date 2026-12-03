@@ -197,6 +197,11 @@ export interface EmitHooks {
   memberName?(cls: ClassNode, name: string): string;
   /** Qualified_Name written into the token of an interface (design 21.5). Default: the simple name. */
   interfaceQualifiedName?(simple: string): string;
+  /**
+   * Whether an ancestor gives instances of the class the `half` of accessor `name`: false when no ancestor does,
+   * null when it cannot be told (the Shim). Default: null.
+   */
+  inheritedAccessorHalf?(cls: ClassNode, name: string, half: 'get' | 'set'): boolean | null;
 }
 
 export interface EmitInput {
@@ -1134,13 +1139,15 @@ class Emitter {
   /**
    * An `override` getter without a setter in its class (or a setter without a getter): AS3 keeps the inherited other
    * half, but a JavaScript accessor with one half hides the parent's other half (`o.width = 5` then throws "has only a
-   * getter"; mario_crossover_3 `CustomMovieClip`). The missing half is written to delegate to `super`. When the parent
-   * has no such half either, the delegation fails as the access did before.
+   * getter"; mario_crossover_3 `CustomMovieClip`). The missing half is written to delegate to `super`, unless the
+   * translated ancestors are known not to have it (a read-only accessor overridden by a getter). Through a Shim
+   * parent that has no such half, the delegation fails as the access did before.
    */
   private inheritedAccessorHalf(n: AccessorNode, members: readonly Node[], d: number): void {
-    if (n.modifiers.indexOf('override') < 0 || n.modifiers.indexOf('static') >= 0) return;
+    if (n.modifiers.indexOf('override') < 0 || n.modifiers.indexOf('static') >= 0 || this.curClass === null) return;
     const other = n.accessor === 'get' ? 'set' : 'get';
     if (members.some((m) => m.kind === 'accessor' && m.name === n.name && m.accessor === other && m.modifiers.indexOf('static') < 0)) return;
+    if (this.hooks.inheritedAccessorHalf?.(this.curClass, n.name, other) === false) return;
     const name = this.emitName(false, n.name);
     const mods = this.modifiers(n.modifiers, false);
     this.blankBefore();

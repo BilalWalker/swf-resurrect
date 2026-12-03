@@ -21,8 +21,13 @@ const child =
   '      override public function get width() : Number\n      {\n         return super.width * 10;\n      }\n' +
   '      override public function set height(v:Number) : void\n      {\n         super.height = v + 1;\n      }\n' +
   '      public function get own() : int\n      {\n         return 3;\n      }\n' +
+  '      override public function get ro() : int\n      {\n         return 8;\n      }\n' +
   '   }\n}\n';
-const main = 'package\n{\n   import a.Child;\n   public class Main\n   {\n      public var c:Child = new Child();\n   }\n}\n';
+const sprite =
+  'package a\n{\n   import flash.display.Sprite;\n   public class Box extends Sprite\n   {\n' +
+  '      override public function get width() : Number\n      {\n         return 4;\n      }\n' +
+  '   }\n}\n';
+const main = 'package\n{\n   import a.Box;\n   import a.Child;\n   public class Main\n   {\n      public var c:Child = new Child();\n      public var b:Box = new Box();\n   }\n}\n';
 
 function run() {
   const out = planTranslate(
@@ -30,12 +35,13 @@ function run() {
       { className: 'Main', source: main },
       { className: 'a.Base', source: base },
       { className: 'a.Child', source: child },
+      { className: 'a.Box', source: sprite },
     ],
     sc,
     tsSyntaxCheck,
   );
   const text = (name: string) => out.classes.find((c) => c.className === name)?.text ?? '';
-  return { base: text('a.Base'), child: text('a.Child') };
+  return { base: text('a.Base'), child: text('a.Child'), box: text('a.Box') };
 }
 
 describe('an override of one half of an accessor', () => {
@@ -50,6 +56,17 @@ describe('an override of one half of an accessor', () => {
   it('adds nothing for an accessor that overrides nothing', () => {
     const { child } = run();
     expect(child).not.toContain('set own(');
+  });
+
+  it('adds no setter when the translated parent accessor is read-only', () => {
+    const { child } = run();
+    expect(child).toContain('get ro()');
+    expect(child).not.toContain('set ro(');
+  });
+
+  it('delegates through a Shim parent, whose halves are not recorded', () => {
+    const { box } = run();
+    expect(box).toContain('public override set width(value: any) {');
   });
 
   it('keeps the inherited setter and getter working', () => {
