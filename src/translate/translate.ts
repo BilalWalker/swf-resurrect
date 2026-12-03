@@ -7,7 +7,7 @@
 
 import { stripUserNamespaces } from './userNamespaces';
 import { canonicalClassPath } from '../convert/qualifiedName';
-import { emitTs, escapeComment } from './emitTs';
+import { emitTs, escapeComment, PROXY_SHIM_NAME } from './emitTs';
 import type { BodyItem, EmitHooks, SuperHoist } from './emitTs';
 import { planFileImports } from './importPlan';
 import type { ImportPlanInput } from './importPlan';
@@ -247,20 +247,16 @@ function resolveHeritage(name: string, plan: ImportPlan): string | null {
 }
 
 const UNSUPPORTED_PROXY = 'flash.utils.Proxy';
-/**
- * The base is flash.utils.Proxy (written bare or qualified), no emitted class stands for the name, and the Shim has no
- * `Proxy` class. With the Shim class (the user's decision of 2026-12-03, as3-coverage D21) the base binds to it like
- * any Shim class.
- */
-function isProxyBase(name: string, plan: ImportPlan, shimNames: ReadonlySet<string>): boolean {
-  if (shimNames.has('Proxy')) return false;
+/** The base is flash.utils.Proxy (written bare or qualified) and no emitted class stands for the name. */
+function isProxyBase(name: string, plan: ImportPlan): boolean {
   return (name === 'Proxy' || name === UNSUPPORTED_PROXY) && resolveHeritage(name, plan) === null;
 }
 function collectClasses(nodes: readonly Node[], out: ClassInfo[], plan: ImportPlan, shimNames: ReadonlySet<string>): void {
   for (const n of nodes) {
     if (n.kind === 'package') collectClasses(n.body, out, plan, shimNames);
     else if (n.kind === 'class') {
-      const unsupported = n.extendsName !== null && isProxyBase(n.extendsName, plan, shimNames);
+      // With the Shim class (the user's decision of 2026-12-03, as3-coverage D21) the base is supported.
+      const unsupported = n.extendsName !== null && !shimNames.has(PROXY_SHIM_NAME) && isProxyBase(n.extendsName, plan);
       out.push({
         name: n.name,
         extendsName: n.extendsName,
@@ -283,8 +279,8 @@ function bindHeritage(nodes: readonly Node[], plan: ImportPlan, shimNames: Reado
   for (const n of nodes) {
     if (n.kind === 'package') bindHeritage(n.body, plan, shimNames);
     else if (n.kind === 'class') {
-      // Without a Shim Proxy the name must never resolve to the JavaScript global (Requirement 20.2).
-      if (n.extendsName !== null && isProxyBase(n.extendsName, plan, shimNames)) n.extendsName = 'flash_utils_Proxy';
+      // The Shim class (or, without it, an unbound name): never the JavaScript global (Requirement 20.2).
+      if (n.extendsName !== null && isProxyBase(n.extendsName, plan)) n.extendsName = PROXY_SHIM_NAME;
       else if (n.extendsName !== null) n.extendsName = plan.bindingOfChain.get(n.extendsName) ?? shimHeritage(n.extendsName, shimNames);
       // A name with no source file (a Flash API interface such as IEventDispatcher) has no token: it stays in
       // the TypeScript clause as a type and is left out of declareImplements, always, so the output is stable.
@@ -296,6 +292,16 @@ function bindHeritage(nodes: readonly Node[], plan: ImportPlan, shimNames: Reado
       n.extendsNames = n.extendsNames.map((x) => plan.bindingOfChain.get(x) ?? x);
     }
   }
+}
+
+/** Shim functions the output can name without the source naming them. */
+const LATE_SHIM_CALLS: readonly string[] = ['isInstanceOf', 'isFlashProxy', 'proxyValues'];
+
+/** A class of the file extends flash.utils.Proxy (read before bindHeritage). */
+function extendsShimProxy(nodes: readonly Node[], plan: ImportPlan): boolean {
+  return nodes.some((n) =>
+    n.kind === 'package' ? extendsShimProxy(n.body, plan) : n.kind === 'class' && n.extendsName !== null && isProxyBase(n.extendsName, plan),
+  );
 }
 
 function hasImplementedToken(nodes: readonly Node[], plan: ImportPlan): boolean {
@@ -417,6 +423,8 @@ export function translateCore(source: string, options: TranslateOptions): Transl
   }
   // A class that implements an interface with a source file calls declareImplements after its declaration.
   if (hasImplementedToken(nodes, plan) && !shimUsed.includes('declareImplements')) shimUsed.push('declareImplements');
+  // A class that extends flash.utils.Proxy extends the Shim's flash_utils_Proxy (as3-coverage D21).
+  if (options.shimNames.has(PROXY_SHIM_NAME) && !shimUsed.includes(PROXY_SHIM_NAME) && extendsShimProxy(nodes, plan)) shimUsed.push(PROXY_SHIM_NAME);
   // Heritage uses are load-time uses: never cuttable (Requirement 37.2).
   const fixedTargets = new Set<string>();
   collectHeritageTargets(nodes, plan, fixedTargets);
@@ -472,9 +480,11 @@ export function translateCore(source: string, options: TranslateOptions): Transl
       out = emitOnce(imports);
     }
   }
-  // The rewriter emits `isInstanceOf(` for `x is cls` with cls in a local (a Shim call it adds itself).
-  if (out.text.indexOf('isInstanceOf(') >= 0 && !shimUsed.includes('isInstanceOf') && options.shimNames.has('isInstanceOf')) {
-    shimUsed.push('isInstanceOf');
+  // Shim calls the rewriter and the emitter write themselves: `isInstanceOf(` for `x is cls` with cls in a local,
+  // `isFlashProxy(` and `proxyValues(` in the for-each values helper (FOR_EACH_VALUES).
+  const late = LATE_SHIM_CALLS.filter((n) => out.text.indexOf(`${n}(`) >= 0 && !shimUsed.includes(n) && options.shimNames.has(n));
+  if (late.length > 0) {
+    shimUsed.push(...late);
     if (cutActive.size > 0) {
       const typed = new Map<string, 'drop' | 'type'>();
       const remaining = identifiersOf(out.text);

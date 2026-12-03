@@ -38,7 +38,7 @@ export interface TranslatedClass {
   extendsName: string | null;
   /** Resolved through the import plan; null when the base has no source. */
   extendsQualified: string | null;
-  /** lash.utils.Proxy when the class extends it (Requirement 20.1); absent otherwise. */
+  /** lash.utils.Proxy when the class extends it and the Shim has no flash_utils_Proxy (Requirement 20.1). */
   unsupportedBase?: string;
   importRecords: ImportRecord[];
   /** The source declares an AS3 interface that could not be translated: nothing is emitted for it but comments. */

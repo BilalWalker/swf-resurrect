@@ -362,11 +362,11 @@ This requirement records a starting condition that is already met on `wip/as3-co
 
 #### Acceptance Criteria
 
-1. WHEN a class extends `flash.utils.Proxy` (written bare or qualified) and the Shim exports `Proxy`, THE Translator SHALL bind the base to the Shim `Proxy` like any Shim class, and its `flash_proxy` methods (`getProperty`, `setProperty`, `callProperty`, `deleteProperty`, `hasProperty`, `nextNameIndex`, `nextName`, `nextValue`, `getDescendants`, `isAttribute`) SHALL be public methods of the same names. WHILE the Shim exports no `Proxy`, THE Translator SHALL name the base class as unsupported and SHALL leave the class out of the registry, as for any unresolved base.
+1. WHEN a class extends `flash.utils.Proxy` (written bare or qualified) and the Shim exports `flash_utils_Proxy`, THE Translator SHALL bind the base to `flash_utils_Proxy` and import it from the Shim; its `flash_proxy` methods (`getProperty`, `setProperty`, `callProperty`, `deleteProperty`, `hasProperty`, `nextNameIndex`, `nextName`, `nextValue`, `getDescendants`, `isAttribute`) SHALL be public methods of the same names; the class SHALL list its instance fields in a static `_proxyFixedNames` array, so that a field that is only declared is a member of the object and its first assignment does not reach `setProperty`; and `for each` over an untyped value SHALL walk a Proxy through `proxyValues`. WHILE the Shim exports no `flash_utils_Proxy`, THE Translator SHALL name the base class as unsupported and SHALL leave the class out of the registry, as for any unresolved base.
 2. THE Translator SHALL NOT bind the name `Proxy` to the JavaScript global.
 3. WHERE a Hand_Written_Class replaces the class, THE Translation_Report SHALL name the class as hand-written.
 4. THE `spacer` class `KeyObject` SHALL be a Hand_Written_Class of the Handwritten_Set, with the reason that it extends `flash.utils.Proxy`. (Its reason text, that the Shim has no `Proxy`, dates from before D21.)
-5. THE Shim SHALL provide a `Proxy` class (`flash.utils.Proxy`, exported as `Proxy`) whose instances route property reads, writes, calls, deletes, `in` tests and enumeration to those methods (D21).
+5. THE Shim SHALL provide the class `flash.utils.Proxy`, exported as `flash_utils_Proxy` (never as `Proxy`, so the JavaScript global is not shadowed), with `isFlashProxy` and `proxyValues`; its instances route property reads, writes, calls, deletes, `in` tests and enumeration to those methods, and a name a class lists in `_proxyFixedNames` is a member of the object (D21).
 
 ### Requirement 21: MovieClip.currentLabel and scenes
 

@@ -82,7 +82,12 @@ function hoistFunctions(nodes: readonly Node[]): readonly Node[] {
 
 /** Members of an AS3 Array (and of Object); any other `a.name` read makes `a` a bag of named values. */
 /** The values `for each` walks in a value of unknown type: a Map's (Dictionary), an array's elements, an object's own values. */
-export const FOR_EACH_VALUES = '((o: any): any[] => o instanceof Map ? [...o.values()] : Array.isArray(o) ? o : Object.values(o ?? {}))';
+/** The Shim class for flash.utils.Proxy (as3-coverage D21). */
+export const PROXY_SHIM_NAME = 'flash_utils_Proxy';
+
+/** The values `for each (v in o)` walks for an untyped o; a flash.utils.Proxy answers through nextValue (D21). */
+export const FOR_EACH_VALUES =
+  '((o: any): any[] => o instanceof Map ? [...o.values()] : Array.isArray(o) ? o : isFlashProxy(o) ? proxyValues(o) : Object.values(o ?? {}))';
 
 const ARRAY_MEMBERS: ReadonlySet<string> = new Set([
   'length', 'push', 'pop', 'shift', 'unshift', 'slice', 'splice', 'concat', 'join', 'reverse', 'sort', 'sortOn',
@@ -538,6 +543,7 @@ class Emitter {
     const savedClass = this.curClass;
     this.curClass = n;
     try {
+      this.proxyFixedNames(n, d);
       this.classBody(n, d);
     } finally {
       this.curClass = savedClass;
@@ -622,6 +628,21 @@ class Emitter {
       t = p === undefined ? 'any' : this.type(p.type, p.line, 'param');
     }
     return `${getter !== undefined && setter === undefined ? 'readonly ' : ''}${m.name}: ${t};`;
+  }
+
+  /**
+   * A class that extends the Shim's flash_utils_Proxy lists its instance fields in `_proxyFixedNames`: the Shim sends
+   * every name that is not a member of the object to getProperty and setProperty, and a `declare` field does not
+   * exist until it is assigned, so `this.f = x` in the constructor would reach setProperty (as3-coverage D21).
+   */
+  private proxyFixedNames(n: ClassNode, d: number): void {
+    if (n.extendsName !== PROXY_SHIM_NAME) return;
+    const names: string[] = [];
+    for (const m of n.body.nodes) {
+      if (m.kind !== 'field' || m.modifiers.indexOf('static') >= 0) continue;
+      for (const dc of m.decl.declarators) names.push(JSON.stringify(this.emitName(false, dc.name)));
+    }
+    if (names.length > 0) this.push(d + 1, `static readonly _proxyFixedNames: readonly string[] = [${names.join(', ')}];`);
   }
 
   private classBody(n: ClassNode, d: number): void {
