@@ -264,7 +264,8 @@ Rule for the policy, applied when adding an entry:
 | `stub` | `Loader` | `load` does nothing; `content` is null; `contentLoaderInfo` is a non-null stub object whose events never fire | Yes (No_Event_Stub): a preloader that waits for `complete` waits forever |
 | `stub` | `SharedObject` | `getLocal` returns a non-null object whose `data` is an in-memory `Object` for the life of the page; `flush` returns the empty string; no browser storage | No |
 | `real` | `flash.geom.Point` | As Flash | No |
-| `gap` | `ByteArray`, `BitmapData` and `Bitmap` data calls, `XML` and `XMLList` (E4X), `Matrix`, `ColorTransform`, `ApplicationDomain`, `getDefinitionByName`, `Capabilities`, `NetConnection`, `NetStream`, `Video`, `Socket`, `XMLSocket`, `FileReference`, `Camera`, `Microphone`, `Context3D` | Not stubbed. The unresolved name stays a visible type error and the Translation_Report names class and member as `flash-api-gap` | Not applicable |
+| `real` | `XML` and `XMLList` (E4X, first-version scope of translate D11, user decision 2026-12-03) | As Flash for the supported forms. Remaining named gaps: custom namespaces on XML, `describeType` as XML, `xml += <b/>`, a child named like an XML method read on an untyped value | No |
+| `gap` | `ByteArray`, `BitmapData` and `Bitmap` data calls, `Matrix`, `ColorTransform`, `ApplicationDomain`, `getDefinitionByName`, `Capabilities`, `NetConnection`, `NetStream`, `Video`, `Socket`, `XMLSocket`, `FileReference`, `Camera`, `Microphone`, `Context3D` | Not stubbed. The unresolved name stays a visible type error and the Translation_Report names class and member as `flash-api-gap` | Not applicable |
 
 Why `gap`: a neutral value would be silently wrong (bytes, geometry, parsed XML, pixels, reflection results, a device value), or the class is in the out-of-scope list of `product.md`. Members of a `stub` class that are not in its table entry are `absent` and stay visible gaps (Requirement 17.5).
 
