@@ -13,7 +13,7 @@ import { scan } from './scanner';
 import type { Node } from './scanner';
 import { SHIM_MEMBER_TABLE } from './shimMembers.generated';
 import { SHIM_IMPORT_NAMES } from './shimNames';
-import { normalizeNewlines, tokenize } from './tokenizer';
+import { normalizeNewlines, tokenize, type Token } from './tokenizer';
 import { as3InterfaceName } from './interfaceDecl';
 import { translate } from './translate';
 import { hasEmbedMetadata, namedClasses } from './classNameLiterals';
@@ -225,6 +225,7 @@ export function planTranslate(
     return { qualified: s.className, nodes: scan(tokens).nodes, text, tokens };
   });
   const tables = buildMemberTables(scanned, SHIM_MEMBER_TABLE);
+  const programUsesXml = scanned.some((f) => f.tokens.some(makesXml));
   const nodesOf = new Map(scanned.map((f) => [f.qualified, f.nodes]));
   const rangeTextOf = new Map(scanned.map((f) => [f.qualified, (from: number, to: number) => f.text.slice(f.tokens[from].start, f.tokens[to - 1].end)]));
 
@@ -239,6 +240,7 @@ export function planTranslate(
       tables,
       selfQualified: s.className,
       siblingClasses,
+      programUsesXml,
       childNames: childNamesByClass?.get(s.className),
       sameClassBody,
       syntaxCheck,
@@ -366,4 +368,14 @@ export function copiesBySource(sources: readonly ScriptSource[]): (a: string, b:
     const x = body.get(a);
     return x !== undefined && x !== null && x === body.get(b);
   };
+}
+
+/**
+ * A token through which a program can make an XML value: the names XML, XMLList and describeType, an XML literal, and
+ * the E4X operators `@` and `..`.
+ */
+function makesXml(t: Token): boolean {
+  if (t.kind === 'xml') return true;
+  if (t.kind === 'id') return t.text === 'XML' || t.text === 'XMLList' || t.text === 'describeType';
+  return t.kind === 'punct' && (t.text === '@' || t.text === '..');
 }

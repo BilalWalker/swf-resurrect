@@ -50,6 +50,21 @@ describe('a String parameter given an XML value', () => {
     expect(text).not.toContain('isXMLValue(x)');
   });
 
+  it('adds no check, and no import, in a program that can make no XML value', () => {
+    const plain = 'package\n{\n   import a.Ids;\n   public class Main\n   {\n      public function f(s:String) : int\n      {\n         return Ids.world(s);\n      }\n   }\n}\n';
+    const out = planTranslate(
+      [
+        { className: 'Main', source: plain },
+        { className: 'a.Ids', source: ids.replace(', x:XML', '') },
+      ],
+      sc,
+      tsSyntaxCheck,
+    );
+    const text = out.classes.find((c) => c.className === 'a.Ids')?.text ?? '';
+    expect(text).toContain('class Ids');
+    expect(text).not.toContain('isXMLValue');
+  });
+
   it('gives the attribute text that String methods work on', () => {
     const level = new XML('<LEVEL ID="3-2"/>');
     let id: unknown = (level as unknown as { $attr(n: string): unknown }).$attr('ID');

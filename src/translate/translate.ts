@@ -449,6 +449,7 @@ export function translateCore(source: string, options: TranslateOptions): Transl
       source: src,
       tokens,
       rewriter,
+      xmlValues: options.programUsesXml ?? true,
       hooks: {
         importLines: () => imports.lines,
         constructorBody: constructorHook(tokens, constructorBinds, (c, n) => emittedMemberName(tables, classKey(c), n)),

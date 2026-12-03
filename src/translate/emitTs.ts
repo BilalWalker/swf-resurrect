@@ -205,6 +205,11 @@ export interface EmitInput {
   tokens: readonly Token[];
   rewriter?: Rewriter;
   hooks?: EmitHooks;
+  /**
+   * The program can make an XML value (it uses E4X or describeType): String parameters then convert an XML argument
+   * to its text on entry. Absent: true.
+   */
+  xmlValues?: boolean;
 }
 
 export interface EmitOutput {
@@ -281,6 +286,7 @@ class Emitter {
   private readonly source: string;
   private readonly tokens: readonly Token[];
   private readonly rw: Rewriter;
+  private readonly xmlValues: boolean;
   private readonly hooks: EmitHooks;
   /** Facts about the function being emitted, passed to the Rewriter. */
   private fn: { locals: ReadonlySet<string>; localTypes: ReadonlyMap<string, string>; hasValueReturn: boolean } | null = null;
@@ -310,6 +316,7 @@ class Emitter {
     this.source = input.source;
     this.tokens = input.tokens;
     this.rw = input.rewriter ?? identityRewriter;
+    this.xmlValues = input.xmlValues ?? true;
     this.hooks = input.hooks ?? {};
   }
 
@@ -1101,10 +1108,10 @@ class Emitter {
       this.span(n.startLine, n.body.openLine, 'translated');
       // An int or uint parameter holds the coerced argument (AVM2 coerces on the call). A String parameter given an
       // XML or XMLList holds its text (`f(x.@id)`, mario_crossover_3 `LevelID.getWorldNumber`); other values pass as
-      // they are.
+      // they are. A program that can make no XML value has no such check.
       for (const p of n.params) {
         if (!p.rest && (p.typeText === 'int' || p.typeText === 'uint')) this.push(d + 1, `${p.name} = ${coerceToDeclared(p.typeText, p.name)};`);
-        else if (!p.rest && p.typeText === 'String') this.push(d + 1, `if (isXMLValue(${p.name})) ${p.name} = String(${p.name});`);
+        else if (this.xmlValues && !p.rest && p.typeText === 'String') this.push(d + 1, `if (isXMLValue(${p.name})) ${p.name} = String(${p.name});`);
       }
       if (plan !== null) this.bodyItems(plan, d + 1);
       else this.nodeList(hoistFunctions(n.body.nodes), d + 1, cls);

@@ -40,6 +40,11 @@ export interface TranslateOptions {
    * wildcard imports leave ambiguous between copies is bound to the first (importPlan). Absent: never.
    */
   sameClassBody?: (a: string, b: string) => boolean;
+  /**
+   * Some class of the program can make an XML value: it names XML or XMLList, uses E4X syntax or calls describeType.
+   * Absent: true.
+   */
+  programUsesXml?: boolean;
   /** Injected parser (decision D4). */
   syntaxCheck: SyntaxCheck;
 }
