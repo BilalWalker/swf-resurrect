@@ -124,6 +124,37 @@ export const FLASH_API_TABLE: readonly FlashApiEntry[] = [
     ],
   },
   {
+    qualified: 'flash.media.Microphone', policy: 'stub', canStall: true, extends: 'EventDispatcher',
+    reason: `no microphone in the page: getMicrophone() returns a Microphone stub that is muted, as when the user denies access; activity, status and sampleData are never dispatched`,
+    members: [
+      method('getMicrophone', 'Microphone', stubObject('Microphone'), { static: true, params: [['index', 'int', '-1']] }),
+      method('getEnhancedMicrophone', 'Microphone', stubObject('Microphone'), { static: true, params: [['index', 'int', '-1']] }),
+      getter('names', 'Array', [], { static: true }),
+      getter('isSupported', 'Boolean', false, { static: true }),
+      // A muted microphone reports activityLevel -1 (AS3 documentation, not measured).
+      getter('activityLevel', 'Number', -1),
+      getter('muted', 'Boolean', true),
+      getter('name', 'String', ''),
+      getter('index', 'int', 0),
+      // AS3 documentation defaults (silenceLevel 10, silenceTimeout 2000 ms, echo suppression off), not measured.
+      getter('silenceLevel', 'Number', 10),
+      getter('silenceTimeout', 'int', 2000),
+      getter('useEchoSuppression', 'Boolean', false),
+      method('setSilenceLevel', 'void', null, { params: [['silenceLevel', 'Number'], ['timeout', 'int', '-1']] }),
+      method('setUseEchoSuppression', 'void', null, { params: [['useEchoSuppression', 'Boolean']] }),
+      method('setLoopBack', 'void', null, { params: [['state', 'Boolean', 'true']] }),
+      // AS3 documentation defaults (gain 50, rate 8 kHz, codec Nellymoser), not measured. Stored and read back.
+      field('gain', 'Number', 50),
+      field('rate', 'int', 8),
+      field('codec', 'String', 'NellyMoser'),
+      field('encodeQuality', 'int', 6),
+      field('framesPerPacket', 'int', 2),
+      field('noiseSuppressionLevel', 'int', -30),
+      field('enableVAD', 'Boolean', false),
+      ...prop('soundTransform', 'SoundTransform', stubObject('SoundTransform')),
+    ],
+  },
+  {
     qualified: 'flash.media.SoundMixer', policy: 'stub',
     reason: NO_EFFECT,
     members: [
@@ -374,7 +405,6 @@ export const FLASH_API_TABLE: readonly FlashApiEntry[] = [
     ['flash.net.XMLSocket', 'networking is out of scope'],
     ['flash.net.FileReference', 'file access is a host call whose result feeds computation'],
     ['flash.media.Camera', 'a device value feeds computation'],
-    ['flash.media.Microphone', 'a device value feeds computation'],
     ['flash.display3D.Context3D', 'Stage3D is out of scope'],
   ]),
 ];

@@ -22,6 +22,7 @@ export interface RenderedStub {
 const NO_EVENT_TEXT: Readonly<Record<string, string>> = {
   Sound: 'Sound dispatches no soundComplete event: a game that waits for it keeps waiting',
   SoundChannel: 'SoundChannel dispatches no soundComplete event: a game that waits for it keeps waiting',
+  Microphone: 'Microphone dispatches no activity, status or sampleData event: a game that waits for sound from it keeps waiting',
   LocalConnection: 'LocalConnection delivers no message and dispatches no event: a game that waits for one keeps waiting',
 };
 

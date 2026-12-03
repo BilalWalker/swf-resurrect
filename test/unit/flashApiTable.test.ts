@@ -6,6 +6,8 @@ const STUB = [
   'flash.net.navigateToURL',
   'flash.net.LocalConnection', 'flash.system.Security', 'flash.system.System', 'flash.system.LoaderContext', 'flash.system.SecurityDomain', 'flash.external.ExternalInterface',
   'flash.net.SharedObject',
+  // Microphone left the gap list (2026-12-03): a stub that is muted, as when the user denies access.
+  'flash.media.Microphone',
   // The right-click menu is the browser's: the three classes are silent stubs.
   'flash.ui.ContextMenu', 'flash.ui.ContextMenuBuiltInItems', 'flash.ui.ContextMenuItem',
 ];
@@ -21,9 +23,9 @@ const GAP = [
   'XML', 'XMLList',
   'flash.utils.getDefinitionByName', 'flash.net.NetConnection',
   'flash.net.NetStream', 'flash.media.Video', 'flash.net.Socket', 'flash.net.XMLSocket',
-  'flash.net.FileReference', 'flash.media.Camera', 'flash.media.Microphone', 'flash.display3D.Context3D',
+  'flash.net.FileReference', 'flash.media.Camera', 'flash.display3D.Context3D',
 ];
-const CAN_STALL = ['flash.media.Sound', 'flash.media.SoundChannel', 'flash.net.LocalConnection'];
+const CAN_STALL = ['flash.media.Sound', 'flash.media.SoundChannel', 'flash.media.Microphone', 'flash.net.LocalConnection'];
 
 describe('Flash_API_Table', () => {
   it('gives each listed class its policy and a reason', () => {

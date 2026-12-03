@@ -4,7 +4,7 @@ import { FLASH_API_TABLE, stubClasses } from '../../src/translate/flashApiTable'
 import { renderAllStubs } from '../../src/translate/renderApiStubs';
 import * as shim from '../../template/shim/index';
 import {
-  ExternalInterface, LocalConnection, Loader, LoaderInfo, Security, SharedObject, Sound, SoundChannel,
+  ExternalInterface, LocalConnection, Loader, LoaderInfo, Microphone, Security, SharedObject, Sound, SoundChannel,
   SoundMixer, SoundTransform, URLLoader, URLRequest, URLVariables, navigateToURL,
 } from '../../template/shim/index';
 import { takeNamedLimits } from '../../template/shim/errorSink';
@@ -84,6 +84,7 @@ describe('generated stubs (task 14.2)', () => {
     const made: Record<string, () => unknown> = {
       Sound: () => new Sound(), SoundChannel: () => new SoundChannel(), URLLoader: () => new URLLoader(),
       Loader: () => new Loader(), LocalConnection: () => new LocalConnection(),
+      Microphone: () => Microphone.getMicrophone(),
     };
     for (const e of FLASH_API_TABLE.filter((x) => x.policy === 'stub')) {
       const name = e.qualified.split('.').pop()!;

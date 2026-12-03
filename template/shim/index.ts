@@ -53,6 +53,7 @@ export { Timer, TimerEvent } from './Timer';
 // Generated API stubs (npm run gen:api-stubs, from src/translate/flashApiTable.ts). They ship in every project.
 export { ExternalInterface } from './stubs/ExternalInterface';
 export { LocalConnection } from './stubs/LocalConnection';
+export { Microphone } from './stubs/Microphone';
 export { ContextMenu } from './stubs/ContextMenu';
 export { ContextMenuBuiltInItems } from './stubs/ContextMenuBuiltInItems';
 export { ContextMenuItem } from './stubs/ContextMenuItem';
@@ -74,6 +75,7 @@ export { URLLoader, URLLoaderDataFormat } from './URLLoader';
 export { URLRequest, URLRequestMethod } from './URLRequest';
 export { URLVariables } from './URLVariables';
 export { IOErrorEvent, ProgressEvent, SecurityErrorEvent } from './netEvents';
+export { ActivityEvent, SampleDataEvent, StatusEvent } from './mediaEvents';
 export { ContextMenuEvent } from './ContextMenuEvent';
 export { Font, FontStyle, FontType } from './Font';
 export { flash_utils_Proxy, isFlashProxy, proxyValues } from './FlashProxy';
