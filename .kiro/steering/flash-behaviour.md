@@ -61,6 +61,12 @@ say which you did. The spec that holds the evidence is named with each item.
   them is drawn from Shape_JSON with the Graphics API instead (breadth design).
 - A SWF may have no SymbolClass tag at all, and text, button and bitmap tags define character ids
   that placements refer to.
+- One bitmap character can be linked to several classes: the compiler shares a character among `[Embed]` classes of
+  the same image, and the SymbolClass tag lists one (id, name) pair for each. FFDec's image export then names the
+  file `<id>.png`, without a class; with one class it writes `<id>_<qualified.Class>.png`. Each linked class takes
+  the image. Evidence: mario_crossover_3's SymbolClass links character 1032 (DefineBitsLossless2, 501×332) to
+  `BmdInfo_Enemy011` and `BmdInfo_Enemy000`, and FFDec writes `1032.png`. 101 of its character ids have more than one
+  class (real-games Task 56).
 - FFDec's XML names marked `UNVERIFIED` in `src/convert/ffdecXml.ts` must not be trusted without a
   dump that shows them. Use the `swf_find_tags` tool of the swf-inspector MCP server to look.
 

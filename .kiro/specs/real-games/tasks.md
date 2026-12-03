@@ -232,6 +232,14 @@ Where a commit body says what it did not verify, the task repeats it. Those item
   - Tests: `test/unit/describeTypeConstants.test.ts` (new), `test/unit/droppedDeclUses.test.ts`, `test/unit/memberTables.test.ts`
   - _Requirements: 18.8, 18.9_
 
+- [x] 56. Convert: classes that share a bitmap character all take its image
+  - mario_crossover_3 threw "Cannot read properties of null (reading 'clone')" from `BmdInfo.__clinit`: `BmdInfo_Enemy000` had no entry in the `embeddedBitmaps` of `src/classes.ts`, so its `bitmapData` was null. No off-by-one and no id clash: the SymbolClass tag links character 1032 to both `BmdInfo_Enemy011` and `BmdInfo_Enemy000`. FFDec then writes the image as `1032.png`, with no class in the name, and Convert read the class only from the file name. Every class of a shared character was left out: 101 character ids in this game.
+  - `embeddedBitmapFiles` now also takes the SymbolClass pairs and links every class of the character's id to the image, besides the class in the file name. Each class is listed once.
+  - mario_crossover_3: `embeddedBitmaps` goes from 475 to 755 entries, `BmdInfo_Enemy000` and `BmdInfo_Enemy011` both take `images/1032.png`, and the game gets past `BmdInfo`. It is still BLANK. It now throws "Cannot create property '1' on boolean 'true'" in `GraphicsManager.__clinit`: `new Vector.<Array>(n, true)` is translated as `new Array<any[]>(n, true)`, which makes the two-element array `[n, true]`. That is a separate Translate gap.
+  - Commits: this commit
+  - Tests: `test/unit/embeddedBitmapFiles.test.ts`
+  - _Requirements: 9.3_
+
 ### Block E: Runtime and Convert, drawing and input
 
 - [x] 27. Runtime and Convert: shapes

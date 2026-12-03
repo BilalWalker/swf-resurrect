@@ -11,6 +11,21 @@ describe('embedded bitmaps', () => {
     ]);
   });
 
+  it('links every class of a character that several classes share (FFDec then writes `<id>.png`)', () => {
+    // mario_crossover_3: character 1032 is linked to BmdInfo_Enemy011 and BmdInfo_Enemy000; FFDec writes 1032.png.
+    const pairs = [
+      { id: 1032, className: 'g.Enemy011' },
+      { id: 1032, className: 'g.Enemy000' },
+      { id: 1057, className: 'g.Enemy001' },
+      { id: 5, className: 'g.Sprite5' },
+    ];
+    expect(embeddedBitmapFiles(['1032.png', '1057_g.Enemy001.png', '7.png'], pairs)).toEqual([
+      { file: '1032.png', id: 1032, className: 'g.Enemy000', ext: 'png' },
+      { file: '1057_g.Enemy001.png', id: 1057, className: 'g.Enemy001', ext: 'png' },
+      { file: '1032.png', id: 1032, className: 'g.Enemy011', ext: 'png' },
+    ]);
+  });
+
   it('classes.ts lists each present class with its image, imported, and only when there is one', () => {
     const scene = { formatVersion: 1, rootSymbolId: 0, symbols: { '0': { type: 'sprite', frames: [], labels: {} } } } as unknown as SceneJson;
     const ts = buildClassesTs(scene, ['a.b.Title', 'Other'], new Set(), new Map(), false, new Map(), [
