@@ -170,6 +170,16 @@ Where a commit body says what it did not verify, the task repeats it. Those item
   - Tests: `test/unit/hitTestObject.test.ts`
   - _Requirements: 12.10_
 
+- [x] 68. Shim: `getBounds` gives edges on whole twips
+  - mario_crossover_3 `CustomMovieClip.draw` reads `r = mc.getBounds(bitmap)` and builds `new BitmapData(r.width, r.height)`. The rectangle came back as 148, 217, 1.000061, 0.99988: the drift of the matrix product. BitmapData truncates 0.99988 to 0 and throws Error #2015. The clip is 1 by 1 pixel.
+  - `contentBounds` (`template/shim/bounds.ts`, the routine behind `getBounds`) now rounds the four edges to whole twips (1/20 of a pixel) and takes the size from the rounded edges, so the size is a whole number of twips as well. An edge that rounds to zero from below is 0, not -0.
+  - Not changed: `width` and `height` of a display object, `hitTestObject` and `hitTestPoint` (they use the same content routine and are not rounded), and `getRect`, which is not a Shim member.
+  - Not checked against Flash or read in Ruffle: that Flash rounds to the nearest twip here (and not down or up), and whether it rounds at each level of the parent chain. The line is under "Not yet verified" in `flash-behaviour.md`.
+  - Converted games with this Shim, Play_Check v4: bloonstd4 0 errors, idle change 50.84, input change 52.62, 2140 colours (as before). mario_crossover_3 still stops earlier, at the `STAT_VEC[i][obj]` Dictionary read (Translate), so `CustomMovieClip.draw` was not reached in this build and the #2015 fix is shown by the unit test only.
+  - Commits: this commit
+  - Tests: `test/unit/getBounds.test.ts` (three cases added)
+  - _Requirements: 12.11_
+
 ### Block D: Translate fixes
 
 - [x] 21. Translate: casts, type tests and primitive constructors

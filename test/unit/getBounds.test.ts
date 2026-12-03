@@ -98,4 +98,40 @@ describe("container width and height (as3-coverage task 31)", () => {
     s.scaleX = 3;
     expect([s.width, s.height]).toEqual([30, 20]);
   });
+  // The edges are kept on whole twips (1/20 px), the unit Flash stores bounds in.
+  it("keeps a one-pixel box at exactly 1 x 1 through a scaled, rotated parent chain", () => {
+    const root = new Sprite();
+    const holder = new Sprite();
+    const target = new Sprite();
+    root.addChild(holder);
+    root.addChild(target);
+    holder.scaleX = 1.000061;
+    holder.scaleY = 0.99987795;
+    holder.x = 148;
+    holder.y = 217;
+    holder.addChild(shape(0, 0, 1, 1));
+    const r = holder.getBounds(target);
+    expect([r.x, r.y, r.width, r.height]).toEqual([148, 217, 1, 1]);
+    expect(Math.trunc(r.width) * Math.trunc(r.height)).toBe(1);
+  });
+
+  it("rounds each edge to the nearest twentieth of a pixel and sizes from the rounded edges", () => {
+    const parent = new Sprite();
+    const s = shape(0, 0, 10, 10);
+    s.x = 0.33;
+    s.y = -0.33;
+    s.scaleX = 1 / 3;
+    parent.addChild(s);
+    const r = s.getBounds(parent);
+    // left 0.33 -> 0.35, right 3.6633 -> 3.65, top -0.33 -> -0.35, bottom 9.67 -> 9.65.
+    expect([r.x, r.y, r.width, r.height]).toEqual([0.35, -0.35, 66 / 20, 200 / 20]);
+  });
+
+  it("gives 0, not -0, for an edge that rounds to zero from below", () => {
+    const parent = new Sprite();
+    const s = shape(0, 0, 10, 10);
+    s.x = -0.001;
+    parent.addChild(s);
+    expect(Object.is(s.getBounds(parent).x, 0)).toBe(true);
+  });
 });

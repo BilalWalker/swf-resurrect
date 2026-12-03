@@ -79,13 +79,26 @@ export function concatenatedAffine(obj: DisplayObject | Stage | null): Affine {
  * own space (its content without its own transform); the Stage_Object is the stage space; another object gives the
  * axis-aligned box of the transformed local box. Empty content gives the zero rectangle (Ruffle `get_dobj_bounds`
  * returns `Rectangle::ZERO` for invalid bounds: read earlier, not read again; Open_Item for task 30).
+ *
+ * The four edges are rounded to whole twips (1/20 of a pixel), the unit Flash keeps bounds in, and the size is the
+ * difference of the rounded edges. Without it the floating-point drift of the matrix product turns an edge of
+ * exactly 1 pixel into 0.99988, and code that sizes a BitmapData from the rectangle gets 0.
  */
 export function contentBounds(obj: DisplayObject, space: DisplayObject | Stage | null): Rectangle {
   const local = localContent(obj);
   if (local === null) return new Rectangle(0, 0, 0, 0);
-  if (space === null || space === obj) return new Rectangle(local.x, local.y, local.width, local.height);
+  if (space === null || space === obj) return twipRectangle(local);
   const into = invert(concatenatedAffine(space));
   if (into === null) return new Rectangle(0, 0, 0, 0);
   const b = transformBox(multiply(into, concatenatedAffine(obj)), local);
-  return new Rectangle(b.x, b.y, b.width, b.height);
+  return twipRectangle(b);
+}
+
+/** The box with its edges on whole twips. Whole numbers of twips are divided once, so 149 - 148 is exactly 1. */
+function twipRectangle(box: Box): Rectangle {
+  const left = Math.round(box.x * 20);
+  const top = Math.round(box.y * 20);
+  const right = Math.round((box.x + box.width) * 20);
+  const bottom = Math.round((box.y + box.height) * 20);
+  return new Rectangle(left / 20 + 0, top / 20 + 0, (right - left) / 20, (bottom - top) / 20);
 }
