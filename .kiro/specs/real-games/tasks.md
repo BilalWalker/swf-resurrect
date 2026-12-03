@@ -296,6 +296,15 @@ Where a commit body says what it did not verify, the task repeats it. Those item
   - Tests: `test/unit/describeTypeConstants.test.ts`
   - _Requirements: 18.8_
 
+- [x] 62. Translate: an E4X child stored into a String local is its text; the three mario_crossover_3 leads traced
+  - `_loc2_ = _loc9_.MAP` (`_loc9_` declared XML, `_loc2_` String) was stored as an XMLList; `LevelData.getCurrentLevel` then calls `_loc2_.split("],")`. The rewriter now writes `String(...)` for `= local.child` (with `.name` and `[index]` steps) when the local is declared XML or XMLList and the slot is String, as AVM2 stores the text. A store into an untyped or Object slot is unchanged.
+  - Lead "MAP is null" (the error the game shows now): `LevelData.xml` is empty. `SmbXml` is `XML(new LevelData_SmbXmlData())`, a `ByteArrayAsset` linked to `DefineBinaryData` 963, and no part of the pipeline carries embedded binary data: the ByteArray is empty. 444 classes of the game extend `ByteArrayAsset` (three level XMLs; most of the rest are music data for the cut GameMusicEmu). Convert, Emit and the Shim need a way to fill them, as `embeddedBitmaps` does for bitmaps. Not done here.
+  - Leads "getChildAt(0) out of range" and "Error #2015: Invalid BitmapData": a `FontChar` builds its frames from `MovieClipInfo_FontCharMenuMc` (symbol 217), whose `skin` child (sprite 128) places bitmap character 127 directly (PlaceObject3 with `placeFlagHasImage`). Convert drops such placements ("placement dropped: DefineBits character placed directly", 45 in this game), so sprite 128 is empty, `CustomMovieClip.draw` makes no Bitmap, every font character has no child, and a message box measures 0 by 0 and asks for `new BitmapData(0, 0)`. Placing a bitmap needs a Scene_JSON symbol for it and a Bitmap built by the Player. Not done here.
+  - mario_crossover_3: `LevelData` now has `_loc2_ = String(_loc9_.MAP)` and `_loc3_ = String(_loc9_.PICKUPS)`. The game is still BLANK with the same first errors, which wait for the two gaps above.
+  - Commits: this commit
+  - Tests: `test/unit/xmlStringStore.test.ts` (new)
+  - _Requirements: 18.4_
+
 ### Block E: Runtime and Convert, drawing and input
 
 - [x] 27. Runtime and Convert: shapes

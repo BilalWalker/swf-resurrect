@@ -1335,7 +1335,8 @@ class ExprRewriter {
   /**
    * `= x.@a` into a slot declared String: AVM2 stores the attribute's text, so the XMLList is converted (`String(...)`).
    * The receiver is a name followed by `.name` and `[index]` steps (`list[i].@name`, mario_crossover_3
-   * `GameSettingsValues`). Null for any other right side, which is left as it is.
+   * `GameSettingsValues`). `= x.child` with `x` a local declared XML or XMLList is converted the same way
+   * (`_loc2_ = _loc9_.MAP`, mario_crossover_3 `LevelData`). Null for any other right side, which is left as it is.
    */
   private attributeToString(i: number, hi: number): Parsed | null {
     let end = i + 1;
@@ -1349,15 +1350,20 @@ class ExprRewriter {
         depth--;
       } else if (depth === 0 && (t.text === ';' || t.text === ',')) break;
     }
-    // Exactly `name(.name | [index])*.@name`.
-    if (end - (i + 1) < 4 || !this.isP(end - 3, '.') || !this.isP(end - 2, '@') || this.toks[end - 1].kind !== 'id') return null;
-    if (this.toks[i + 1].kind !== 'id') return null;
+    if (this.toks[i + 1]?.kind !== 'id') return null;
+    // `name(.name | [index])*.@name`, or `local(.name | [index])*.name` with the local declared XML or XMLList (a child
+    // element, such as `_loc9_.MAP`, stored as its text).
+    const attribute = end - (i + 1) >= 4 && this.isP(end - 3, '.') && this.isP(end - 2, '@') && this.toks[end - 1].kind === 'id';
+    const rootType = this.locals.has(this.toks[i + 1].text) ? (this.localTypes.get(this.toks[i + 1].text) ?? null) : null;
+    const child = !attribute && (rootType === 'XML' || rootType === 'XMLList') && end - (i + 1) >= 3 && this.isP(end - 2, '.') && this.toks[end - 1].kind === 'id';
+    if (!attribute && !child) return null;
+    const stepsEnd = attribute ? end - 3 : end - 2;
     let k = i + 2;
-    while (k < end - 3) {
-      if (this.isP(k, '.') && this.toks[k + 1]?.kind === 'id' && k + 1 < end - 3) k += 2;
+    while (k < stepsEnd) {
+      if (this.isP(k, '.') && this.toks[k + 1]?.kind === 'id' && k + 1 < stepsEnd) k += 2;
       else if (this.isP(k, '[')) {
         const close = this.closeOf(k, end);
-        if (close <= k + 1 || close >= end - 3) return null;
+        if (close <= k + 1 || close >= stepsEnd) return null;
         k = close + 1;
       } else return null;
     }
