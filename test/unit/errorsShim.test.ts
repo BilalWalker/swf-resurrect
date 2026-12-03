@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { ArgumentError, IllegalOperationError, getQualifiedClassName } from '../../template/shim';
+import {
+  ArgumentError, DefinitionError, IllegalOperationError, SecurityError, UninitializedError, VerifyError, getQualifiedClassName,
+} from '../../template/shim';
 import { registerClassName } from '../../template/shim/internal';
 
 describe('error classes', () => {
@@ -12,6 +14,15 @@ describe('error classes', () => {
     expect(a.message).toBe('bad');
     expect(i.name).toBe('IllegalOperationError');
     expect(i).toBeInstanceOf(Error);
+  });
+  it('the other top-level AS3 errors keep their name, message and errorID', () => {
+    for (const C of [DefinitionError, SecurityError, UninitializedError, VerifyError]) {
+      const e = new C('why', 666);
+      expect(e).toBeInstanceOf(Error);
+      expect(e).toBeInstanceOf(C);
+      expect([e.name, e.message, e.errorID]).toEqual([C.name, 'why', 666]);
+    }
+    expect(new UninitializedError().message).toBe('');
   });
 });
 
