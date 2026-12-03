@@ -679,10 +679,19 @@ class ExprRewriter {
       this.noE4xStore(i + 2, '.*');
       return { text: '.$children()', next: i + 2 };
     }
-    // E4X forms not translated yet: the statement is left untranslated, not the file broken.
-    if (t.kind === 'punct' && t.text === '.' && this.isP(i + 1, '(')) throw new ExprError('E4X ".(" is not supported');
-    if (t.kind === 'punct' && t.text === '@') throw new ExprError('E4X "@" is not supported');
+    // E4X filter `x.(pred)` (translate D11): the predicate runs once per item, named `__e`.
+    if (t.kind === 'punct' && t.text === '.' && this.isP(i + 1, '(')) return this.e4xFilter(i, hi);
+    if (t.kind === 'punct' && t.text === '@') {
+      if (!this.inE4xFilter) throw new ExprError('E4X "@" is not supported');
+      const a = this.e4xAttributeName(i, hi);
+      this.noE4xStore(a.next, '@');
+      return { text: `__e.$attr(${a.arg})`, next: a.next };
+    }
     if (t.kind !== 'id') return this.raw(i);
+    if (this.inE4xFilter) {
+      const item = this.e4xFilterName(i);
+      if (item !== null) return item;
+    }
     if (i > 0 && (this.isP(i - 1, '.') || this.isP(i - 1, '::'))) {
       // `this.name` where name is a renamed private of the class (per-class AS3 privates, see memberTables).
       const m = this.member;
@@ -1281,6 +1290,48 @@ class ExprRewriter {
     if (name === null || next > hi) throw new ExprError(`E4X "..${n?.text ?? ''}" is not supported`);
     this.noE4xStore(next, '..');
     return { text: `.$descendants(${JSON.stringify(name)})`, next };
+  }
+
+  /** True while the tokens of an E4X filter predicate are rewritten (bare names may be the item's). */
+  private inE4xFilter = false;
+
+  /** `.(pred)` at `i` becomes `.$filter((__e: any) => pred')`; see e4xFilterName and the bare `@` in step. */
+  private e4xFilter(i: number, hi: number): Parsed {
+    const close = this.closeOf(i + 1, hi);
+    if (close <= i + 2) throw new ExprError('E4X ".()" without a predicate');
+    const saved = this.inE4xFilter;
+    this.inE4xFilter = true;
+    let pred: string;
+    try {
+      pred = this.range(i + 2, close).trim();
+    } finally {
+      this.inE4xFilter = saved;
+    }
+    this.noE4xStore(close + 1, '.(');
+    return { text: `.$filter((__e: any) => ${pred})`, next: close + 1 };
+  }
+
+  /**
+   * A bare name inside a filter predicate: E4X looks it up in the item first. A called XML method (`name()`) is the
+   * item's; a name that is no local, member, class or global is the item's child. Locals and members win (a limit).
+   */
+  private e4xFilterName(i: number): Parsed | null {
+    const t = this.toks[i];
+    if (!isReference(this.toks, i) || this.locals.has(t.text)) return null;
+    if (XML_METHOD_NAMES.has(t.text) && this.isP(i + 1, '(')) return { text: `__e.${t.text}`, next: i + 1 };
+    const member = this.member;
+    if (member === null || this.env.bareRename.has(t.text)) return null;
+    const r = resolveIdentifier(t.text, t.line, {
+      tables: this.opts.tables,
+      self: selfKey(this.opts.self, member.className),
+      className: member.className,
+      isStatic: member.isStatic,
+      locals: this.locals,
+      classNames: this.env.classNames,
+      bindingOf: this.env.bindingOf,
+    });
+    if (r.kind !== 'diagnose' || this.isP(i + 1, '(')) return null;
+    return { text: `__e.$child(${JSON.stringify(t.text)})`, next: i + 1 };
   }
 
   /** Throws when the token at `k` stores into the E4X query just read: the result is a new XMLList, not a place. */

@@ -472,15 +472,20 @@ class Scanner {
 
   /** Reason the own tokens in `[a, b)` cannot be translated, or null. */
   private ownUnsupported(a: number, b: number): string | null {
+    /** One entry per open `(`: true when it opens an E4X filter predicate `.(…)`. */
+    const parens: boolean[] = [];
     for (let q = a; q < b; q++) {
       const t = this.tk(q) as Token;
       if (t.kind === 'bad') return 'unrecognised or unterminated token';
       if (t.kind === 'xml') return 'E4X (XML) is not supported';
       if (t.kind === 'punct') {
-        // `.@a` and `..@a` are translated (D11); a bare `@` outside a filter predicate is not.
-        if (t.text === '@' && !this.isP(this.tk(q - 1), '.') && !this.isP(this.tk(q - 1), '..')) return 'E4X or namespace syntax';
+        if (t.text === '(') parens.push(this.isP(this.tk(q - 1), '.'));
+        else if (t.text === ')') parens.pop();
+        // `.@a` and `..@a` are translated (D11), and a bare `@a` inside a filter predicate; any other `@` is not.
+        if (t.text === '@' && !this.isP(this.tk(q - 1), '.') && !this.isP(this.tk(q - 1), '..') && !parens.includes(true)) {
+          return 'E4X or namespace syntax';
+        }
         if (t.text === '::') return 'E4X or namespace syntax';
-        if (t.text === '.' && this.isP(this.tk(q + 1), '(')) return 'E4X filter expression';
       } else if (t.kind === 'id') {
         // describeType gives XML that describes a class; the Shim has no such reflection (translate D11, a named gap).
         if (t.text === 'describeType' && this.isP(this.tk(q + 1), '(')) return 'describeType (reflection as XML) is not supported';
