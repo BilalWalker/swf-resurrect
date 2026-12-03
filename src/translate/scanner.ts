@@ -492,8 +492,6 @@ class Scanner {
           return 'E4X or namespace syntax';
         }
       } else if (t.kind === 'id') {
-        // describeType gives XML that describes a class; the Shim has no such reflection (translate D11, a named gap).
-        if (t.text === 'describeType' && this.isP(this.tk(q + 1), '(')) return 'describeType (reflection as XML) is not supported';
         if (t.text === 'function') {
           // A function expression is read on its own (functionExprsOf); the emitter writes it as an arrow function.
           const end = this.functionExpr(q);

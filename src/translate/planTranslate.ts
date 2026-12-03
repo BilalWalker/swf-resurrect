@@ -10,6 +10,7 @@ import { findImportCuts } from './initHazards';
 import type { ImportCycleProblem } from './initHazards';
 import { buildMemberTables } from './memberTables';
 import { scan } from './scanner';
+import type { Node } from './scanner';
 import { SHIM_MEMBER_TABLE } from './shimMembers.generated';
 import { SHIM_IMPORT_NAMES } from './shimNames';
 import { normalizeNewlines, tokenize } from './tokenizer';
@@ -55,6 +56,54 @@ export interface TranslatedClass {
   flashApiGaps?: FlashApiGapUse[];
   /** The owner decided to cut this class: its file is a generated stand-in (real-games Requirement 24.4); absent otherwise. */
   classCut?: ClassCut;
+  /** Public constants of the class in source order, for describeType (real-games D39); absent when none. */
+  constants?: ClassConstant[];
+}
+
+/** One public constant as describeType lists it: `type` in the Flash form (`pkg::Name`) when it can be told. */
+export interface ClassConstant {
+  name: string;
+  type: string;
+  isStatic: boolean;
+}
+
+const TOP_LEVEL_TYPES: ReadonlySet<string> = new Set([
+  'int', 'uint', 'Number', 'String', 'Boolean', 'Object', 'Array', 'Class', 'Function', 'XML', 'XMLList', 'Date', 'RegExp', 'Error', 'Namespace', 'QName', '*',
+]);
+
+/** `pkg.Name` in the form getQualifiedClassName gives it: `pkg::Name`. */
+function flashQualified(q: string): string {
+  const at = q.lastIndexOf('.');
+  return at < 0 ? q : `${q.slice(0, at)}::${q.slice(at + 1)}`;
+}
+
+/**
+ * The public constants a class declares, in source order (real-games D39). A type names a class of the program through
+ * its import or its package and is given as `pkg::Name`; a top-level type as written; any other as written too.
+ */
+export function publicConstants(
+  nodes: readonly Node[], simple: string, pkg: string, records: readonly ImportRecord[], classes: ReadonlySet<string>,
+): ClassConstant[] {
+  const imported = new Map<string, string>();
+  for (const r of records) if (r.kind === 'class' && r.target !== undefined) for (const n of r.names) imported.set(n.alias ?? n.name, r.target);
+  const typeOf = (t: string | null): string => {
+    if (t === null) return '*';
+    if (TOP_LEVEL_TYPES.has(t)) return t;
+    const target = imported.get(t) ?? (classes.has(pkg === '' ? t : `${pkg}.${t}`) ? (pkg === '' ? t : `${pkg}.${t}`) : null);
+    return target === null ? t : flashQualified(target);
+  };
+  const out: ClassConstant[] = [];
+  for (const n of nodes) {
+    const body = n.kind === 'package' ? n.body : [n];
+    for (const c of body) {
+      if (c.kind !== 'class' || c.name !== simple) continue;
+      for (const m of c.body.nodes) {
+        if (m.kind !== 'field' || !m.decl.isConst || !m.modifiers.includes('public')) continue;
+        for (const d of m.decl.declarators) out.push({ name: d.name, type: typeOf(d.typeText), isStatic: m.modifiers.includes('static') });
+      }
+    }
+  }
+  return out;
 }
 
 export interface TranslateArtifact {
@@ -148,10 +197,9 @@ export function planTranslate(
   const siblingClasses: ReadonlySet<string> = new Set(sorted.map((s) => s.className));
 
   // First pass: scan every source and build the member tables once (design 18.6).
-  const tables = buildMemberTables(
-    sorted.map((s) => ({ qualified: s.className, nodes: scan(tokenize(normalizeNewlines(s.source))).nodes })),
-    SHIM_MEMBER_TABLE,
-  );
+  const scanned = sorted.map((s) => ({ qualified: s.className, nodes: scan(tokenize(normalizeNewlines(s.source))).nodes }));
+  const tables = buildMemberTables(scanned, SHIM_MEMBER_TABLE);
+  const nodesOf = new Map(scanned.map((f) => [f.qualified, f.nodes]));
 
   const sameClassBody = copiesBySource(sorted);
   const translated = new Map<string, TranslatedClass>();
@@ -182,6 +230,7 @@ export function planTranslate(
       diagnostics.sort((a, b) => a.line - b.line || compareCodeUnits(a.kind, b.kind) || compareCodeUnits(a.message, b.message));
     }
     const cut = cutOf.get(s.className);
+    const constants = publicConstants(nodesOf.get(s.className) ?? [], simple, pathPackage, r.importRecords, siblingClasses);
     return {
       className: s.className,
       fileName: `${s.className}.ts`,
@@ -198,6 +247,7 @@ export function planTranslate(
       ...(r.valueImports !== undefined ? { valueImports: r.valueImports } : {}),
       ...(r.flashApiGaps !== undefined ? { flashApiGaps: r.flashApiGaps } : {}),
       ...(cut !== undefined ? { classCut: cut } : {}),
+      ...(constants.length > 0 ? { constants } : {}),
     };
   };
   for (const s of sorted) translated.set(s.className, translateOne(s));

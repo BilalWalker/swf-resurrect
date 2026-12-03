@@ -539,6 +539,9 @@ interface ExprEnv {
   bareRename: ReadonlyMap<string, { text: string; target: QualifiedName | null }>;
 }
 
+/** The registry read of describeType, which Emit writes into src/classes.ts (real-games D39). */
+export const DESCRIBE_TYPE_READ = "(getDefinitionByName('flash.utils.describeType'))";
+
 /** The registry read of a cut class; parenthesised so `new` and member access keep their meaning. */
 function cutRead(target: QualifiedName): string {
   return `(getDefinitionByName('${target}'))`;
@@ -799,6 +802,11 @@ class ExprRewriter {
     if (renamed !== undefined && !this.locals.has(t.text) && isReference(this.toks, i)) {
       if (renamed.target !== null) this.noteUse(renamed.target);
       return { text: renamed.text, next: i + 1 };
+    }
+    // `describeType(v)`: the function Emit writes into src/classes.ts and registers under its Flash name; it lists
+    // constants only (real-games D39).
+    if (t.text === 'describeType' && this.isP(i + 1, '(') && !this.locals.has(t.text) && !this.isP(i - 1, '.') && !this.isId(i - 1, 'new')) {
+      return { text: DESCRIBE_TYPE_READ, next: i + 1 };
     }
     // `XML(v)` and `XMLList(v)` convert (an XML stays itself, a string is parsed); the Shim classes are not callable.
     if ((t.text === 'XML' || t.text === 'XMLList') && this.isP(i + 1, '(') && !this.isId(i - 1, 'new') && !this.locals.has(t.text)) {
@@ -1242,7 +1250,16 @@ class ExprRewriter {
     if (nameTok === undefined || nameTok.kind !== 'id') return null;
     let declared: string | null = null;
     const member = this.member;
-    if (from - 2 >= lo && this.isP(from - 1, '.') && this.isId(from - 2, 'this')) {
+    /** `local.f` with a local typed as a class of the program: only an E4X attribute stored into a String field. */
+    let viaLocal = false;
+    if (from - 2 >= lo && this.isP(from - 1, '.') && this.locals.has(this.toks[from - 2]?.text ?? '') && !(from - 3 >= lo && this.isP(from - 3, '.'))) {
+      const localType = this.localTypes.get(this.toks[from - 2].text) ?? null;
+      const owner = localType === null ? null : (this.env.targetOfBinding.get(localType) ?? (member !== null && localType === member.className ? selfKey(this.opts.self, localType) : null));
+      if (owner === null) return null;
+      declared = instanceFieldType(this.opts.tables, owner, nameTok.text);
+      viaLocal = true;
+      from -= 2;
+    } else if (from - 2 >= lo && this.isP(from - 1, '.') && this.isId(from - 2, 'this')) {
       from -= 2;
       if (from - 1 >= lo && this.isP(from - 1, '.')) return null;
       if (member === null || member.isStatic) return null;
@@ -1257,7 +1274,8 @@ class ExprRewriter {
           : (instanceFieldType(this.opts.tables, self, nameTok.text) ?? staticFieldType(this.opts.tables, self, nameTok.text));
       }
     }
-    if (declared !== 'int' && declared !== 'uint') return null;
+    if (declared === 'String') return op === '=' ? this.attributeToString(i, hi) : null;
+    if (viaLocal || (declared !== 'int' && declared !== 'uint')) return null;
     if (declared === 'int' && (op === '&=' || op === '|=' || op === '^=' || op === '<<=' || op === '>>=')) return null;
     // The right side runs to a depth-0 `,` or the bracket that closes around the assignment.
     let end = i + 1;
@@ -1277,6 +1295,23 @@ class ExprRewriter {
     if (op === '=') return { text: `= ${coerceToDeclared(declared, rhs, single ? this.localTypes.get(this.toks[i + 1].text) : null)}`, next: end };
     const lhs = this.range(from, i).trim();
     return { text: `= ${coerceToDeclared(declared, `${lhs} ${op.slice(0, -1)} (${rhs.trim()})`)}`, next: end };
+  }
+
+  /**
+   * `= x.@a` into a slot declared String: AVM2 stores the attribute's text, so the XMLList is converted (`String(...)`).
+   * Null for any other right side, which is left as it is.
+   */
+  private attributeToString(i: number, hi: number): Parsed | null {
+    let end = i + 1;
+    while (end < hi && !(this.toks[end].kind === 'punct' && (this.toks[end].text === ';' || this.toks[end].text === ',' || this.toks[end].text === ')' || this.toks[end].text === ']' || this.toks[end].text === '}'))) end++;
+    // Exactly `name(.name)*.@name`.
+    const n = end - (i + 1);
+    if (n < 4 || !this.isP(end - 3, '.') || !this.isP(end - 2, '@') || this.toks[end - 1].kind !== 'id') return null;
+    for (let k = i + 1; k < end - 3; k++) {
+      const odd = (k - (i + 1)) % 2 === 1;
+      if (odd ? !this.isP(k, '.') : this.toks[k].kind !== 'id') return null;
+    }
+    return { text: `= String(${this.range(i + 1, end).trim()})`, next: end };
   }
 
   /** True when the tokens are one name whose declared type is `*`, `Object` or none. */

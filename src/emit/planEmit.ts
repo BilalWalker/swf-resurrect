@@ -4,7 +4,8 @@ import { symbolClassNames } from '../../template/runtime/scene';
 import type { ShapeFile } from '../convert/convertModel';
 import { patchMainForAvm1, renderAvm1Index, renderAvm1UnitFile } from './avm1Files';
 import type { Avm1EmitInput } from './avm1Files';
-import type { TranslatedClass } from '../translate/planTranslate';
+import type { ClassConstant, TranslatedClass } from '../translate/planTranslate';
+import { DESCRIBE_TYPE_READ } from '../translate/rewrite';
 import { canonicalClassPath, parseQualifiedName, relativeSpecifier, shimSpecifier } from '../convert/qualifiedName';
 import type { QualifiedName } from '../convert/qualifiedName';
 import { buildBindings, planClassPaths, resolveImportLines } from './classPaths';
@@ -126,6 +127,8 @@ export function buildClassesTs(
   shimDefinitions: ReadonlyMap<string, string> = new Map(),
   /** Bitmap characters linked to a class: the class takes the image (a Bitmap or BitmapData subclass). */
   embeddedBitmaps: ReadonlyArray<{ className: string; image: string }> = [],
+  /** With registerAll: the public constants of each class, when some class calls describeType (real-games D39); null otherwise. */
+  describedConstants: ReadonlyMap<string, readonly ClassConstant[]> | null = null,
 ): string {
   const linked = linkedClassNames(scene);
   const present = [...new Set(classNames)].filter((n) => !omitted.has(n)).sort(byCodeUnit);
@@ -138,9 +141,11 @@ export function buildClassesTs(
   ];
   const bindings = buildBindings(imported);
   const shimClasses = registerAll ? [...new Set(shimDefinitions.values())].sort(byCodeUnit) : [];
+  const describe = registerAll && describedConstants !== null;
   if (registerAll) {
-    const names = ['registerDefinitions', ...shimClasses.map((c) => `${c} as Shim_${c}`)];
+    const names = ['registerDefinitions', ...(describe ? ['XML', 'getQualifiedClassName', 'getQualifiedSuperclassName'] : []), ...shimClasses.map((c) => `${c} as Shim_${c}`)];
     lines.push(`import { ${names.join(', ')} } from '${shimSpecifier(CLASSES_PATH)}';`);
+    if (describe) lines.push(`import { namedLimit } from '${shimSpecifier(CLASSES_PATH)}/errorSink';`);
   }
   for (const n of imported) {
     const { simple } = parseQualifiedName(n);
@@ -154,8 +159,10 @@ export function buildClassesTs(
     for (const n of imported) lines.push(`  ${JSON.stringify(n)}: ${bindings.get(n)},`);
     // Flash classes of the Shim that code looks up by name (for example "flash.events.Event").
     for (const [q, c] of shimDefinitions) if (!imported.includes(q)) lines.push(`  ${JSON.stringify(q)}: Shim_${c},`);
+    if (describe) lines.push('  "flash.utils.describeType": describeType,');
     lines.push('});');
   }
+  if (describe) lines.push(...describeTypeLines(imported, bindings, describedConstants as ReadonlyMap<string, readonly ClassConstant[]>));
   if (embedded.length > 0) {
     lines.push('', '// Classes linked to a bitmap character, with its image under assets/ (main.ts decodes them before the Player starts).');
     lines.push('export const embeddedBitmaps: ReadonlyArray<readonly [Function, string]> = [');
@@ -171,6 +178,49 @@ export function buildClassesTs(
   }
   return lines.join('\n') + '\n';
 }
+
+/**
+ * describeType, constants only (real-games D39): the `<type>` Flash gives for a class (its static constants) or an
+ * instance (its instance constants, inherited ones included), as E4X XML. Every other part is left out, and the first
+ * call records the Named_Limit describeType-constants-only.
+ */
+function describeTypeLines(
+  imported: readonly string[], bindings: ReadonlyMap<string, string>, constants: ReadonlyMap<string, readonly ClassConstant[]>,
+): string[] {
+  const rows = imported.filter((n) => (constants.get(n)?.length ?? 0) > 0);
+  return [
+    '',
+    '// describeType, constants only (real-games D39): name, AS3 type and static flag of each public constant, in source order.',
+    'const describedConstants = new Map<Function, ReadonlyArray<readonly [string, string, boolean]>>([',
+    ...rows.map((n) => `  [${bindings.get(n)}, ${JSON.stringify((constants.get(n) ?? []).map((c) => [c.name, c.type, c.isStatic]))}],`),
+    ']);',
+    ...DESCRIBE_TYPE_FUNCTION.split('\n'),
+  ];
+}
+
+/** The describeType function of classes.ts; it reads describedConstants. */
+const DESCRIBE_TYPE_FUNCTION = String.raw`
+function xmlAttribute(text: string): string {
+  return text.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+}
+
+export function describeType(value: any): XML {
+  namedLimit('describeType-constants-only', 'describeType lists constants only: variables, methods, accessors, metadata and factory are left out');
+  const isClass = typeof value === 'function';
+  const cls: unknown = isClass ? value : value?.constructor;
+  const base = isClass ? 'Class' : getQualifiedSuperclassName(value);
+  const head = '<type name="' + xmlAttribute(getQualifiedClassName(value)) + '"' + (base === null ? '' : ' base="' + xmlAttribute(base) + '"');
+  const lines = [head + ' isDynamic="' + isClass + '" isFinal="' + isClass + '" isStatic="' + isClass + '">'];
+  if (isClass) lines.push('<extendsClass type="Class"/>', '<extendsClass type="Object"/>');
+  // A class lists its own static constants; an instance the instance constants of its class and of its bases.
+  for (let c = cls; typeof c === 'function' && c !== Function.prototype; c = isClass ? null : Object.getPrototypeOf(c)) {
+    for (const [name, type, isStatic] of describedConstants.get(c) ?? []) {
+      if (isStatic === isClass) lines.push('<constant name="' + xmlAttribute(name) + '" type="' + xmlAttribute(type) + '"/>');
+    }
+  }
+  lines.push('</type>');
+  return new XML(lines.join(''));
+}`;
 
 export function planEmitDetailed(
   input: EmitInput,
@@ -234,7 +284,10 @@ export function planEmitDetailed(
     })
     .map((c) => c.className);
   const shimDefinitions = lookup ? flashDefinitionNames(names.map((n) => sources.get(n) as string)) : new Map<string, string>();
-  files.set(CLASSES_PATH, buildClassesTs(input.scene, names, noExport.length === 0 ? omitted : new Set([...omitted, ...noExport]), chosen, lookup, shimDefinitions, input.embeddedBitmaps ?? []));
+  // describeType is written into classes.ts when some class calls it (real-games D39).
+  const describes = names.some((n) => (sources.get(n) as string).includes(DESCRIBE_TYPE_READ));
+  const describedConstants = describes ? new Map(input.translated.map((c) => [c.className, c.constants ?? []] as const)) : null;
+  files.set(CLASSES_PATH, buildClassesTs(input.scene, names, noExport.length === 0 ? omitted : new Set([...omitted, ...noExport]), chosen, lookup, shimDefinitions, input.embeddedBitmaps ?? [], describedConstants));
 
   // AVM1: one file per translated unit, the index that registers them, and main.ts started with them.
   if (input.avm1 !== undefined) {

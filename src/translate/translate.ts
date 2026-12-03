@@ -298,7 +298,7 @@ function bindHeritage(nodes: readonly Node[], plan: ImportPlan, shimNames: Reado
 }
 
 /** Shim functions the output can name without the source naming them. */
-const LATE_SHIM_CALLS: readonly string[] = ['isInstanceOf', 'isFlashProxy', 'proxyValues', 'toXML', 'toXMLList', 'xmlLiteral'];
+const LATE_SHIM_CALLS: readonly string[] = ['isInstanceOf', 'isFlashProxy', 'proxyValues', 'toXML', 'toXMLList', 'xmlLiteral', 'getDefinitionByName'];
 
 /** A class of the file extends flash.utils.Proxy (read before bindHeritage). */
 function extendsShimProxy(nodes: readonly Node[], plan: ImportPlan): boolean {

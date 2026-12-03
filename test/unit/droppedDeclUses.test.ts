@@ -5,13 +5,12 @@ import { planTranslate } from '../../src/translate/planTranslate';
 import { tsSyntaxCheck } from '../../src/translate/tsSyntaxCheck';
 
 const SRC = `package {
- import flash.utils.describeType;
  public class K {
   public var n:int = 0;
   public function init(o:Object):void {
    var constant:XML = null;
    var name:String = null;
-   var foleyType:XML = describeType(K);
+   var foleyType:XML = o.data.sounds::foley;
    for each(constant in foleyType.constant) {
     name = constant.@name;
     n++;

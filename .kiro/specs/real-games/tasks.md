@@ -222,10 +222,15 @@ Where a commit body says what it did not verify, the task repeats it. Those item
   - Tests: `test/unit/classBodyStatements.test.ts` (new)
   - _Requirements: 18.7_
 
-- [ ] 55. Translate and Emit: `describeType` lists constants
+- [x] 55. Translate and Emit: `describeType` lists constants
   - Owner decision 11 ("Yes, build it"). mario_crossover_3's `Enum.initEnum` names each enum constant from `describeType(cls).constant`. The loop was left untranslated, so every constant's `Name` stayed null and `EnumConstants` threw "Cannot read properties of null (reading 'toLowerCase')".
-  - Design D39.
-  - _Requirements: 18.8_
+  - Design D39. The scanner no longer refuses `describeType`. The rewriter writes `describeType(v)` as `(getDefinitionByName('flash.utils.describeType'))(v)`. The Translator records each class's public constants (name, `pkg::Name` type, static flag) in source order. When a class calls `describeType`, Emit writes the function and the constant table into `src/classes.ts` and registers it under `flash.utils.describeType`. The first call records the Named_Limit `describeType-constants-only`. No Shim or Runtime change.
+  - `x.@a` stored with `=` into a field or local declared String, including `local.f` through a local typed as a class of the program, is written `String(x.@a)`, as AVM2 stores its text. `Enum` does `_loc6_._name = _loc5_.@name`. Other stores are unchanged.
+  - mario_crossover_3: 2020 of 2020 classes translated (9 with untranslated code). The enums get their names, and the game gets past `EnumConstants`. It is still BLANK. It now throws "Cannot read properties of null (reading 'clone')" in `BmdSkinCont.clone` from `BmdInfo.__clinit`: `BmdInfo_Enemy000` has no entry in the `embeddedBitmaps` of `src/classes.ts` (Enemy001 onwards have one), so its `bitmapData` is null. That is a separate Convert/Emit gap.
+  - Two older tests used `describeType` as their example of an unsupported construct. They now use a user namespace (`x.ns::name`), which is still a gap.
+  - Commits: this commit
+  - Tests: `test/unit/describeTypeConstants.test.ts` (new), `test/unit/droppedDeclUses.test.ts`, `test/unit/memberTables.test.ts`
+  - _Requirements: 18.8, 18.9_
 
 ### Block E: Runtime and Convert, drawing and input
 
