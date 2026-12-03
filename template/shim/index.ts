@@ -28,6 +28,8 @@ export {
 } from './constants';
 export { FrameLabel, MovieClip, Scene } from './MovieClip';
 export { Dictionary } from './Dictionary';
+// Adds Array.sortOn and the sort option constants to the JavaScript Array.
+import './arrayExt';
 export { Namespace } from './Namespace';
 export { XML, XMLList, isXMLValue, toXML, toXMLList, xmlLiteral } from './XML';
 export { Shape } from './Shape';

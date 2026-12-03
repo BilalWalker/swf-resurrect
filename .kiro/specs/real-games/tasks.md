@@ -140,6 +140,13 @@ Where a commit body says what it did not verify, the task repeats it. Those item
   - Tests: `test/unit/importCutRewrite.test.ts`, `test/unit/qualifiedNames.test.ts`, `test/unit/shimMovieClip.test.ts`
   - _Requirements: 13.1, 13.2_
 
+- [x] 58. Shim: `Array.sortOn` and the sort option constants
+  - mario_crossover_3 threw "_loc5_.sortOn is not a function" in `Games.generateGamesList`; `Level` calls `sortOn("yPenAmt", Array.NUMERIC)`. `template/shim/arrayExt.ts` adds `sortOn` to the JavaScript Array prototype (not enumerable) and the five constants to `Array`. One name or an array of names; one option value or an array with one per field.
+  - From the AS3 documentation, not measured: the constant values, the ignored options array of another length, the `0` of `UNIQUESORT`, the index array of `RETURNINDEXEDARRAY`. Ours: with an options array those two flags are read from its first value; equal elements keep their order. `array.sort(Array.NUMERIC)` (the option form of `sort`) is not part of this task.
+  - Commits: this commit
+  - Tests: `test/unit/arraySortOn.test.ts` (new)
+  - _Requirements: 18.10_
+
 ### Block D: Translate fixes
 
 - [x] 21. Translate: casts, type tests and primitive constructors
