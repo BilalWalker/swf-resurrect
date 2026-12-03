@@ -299,6 +299,8 @@ class Emitter {
   private readonly movedSupers = new Set<Node>();
   /** Lazy static initialisers of the class being emitted: `Cls.__s_name = <init>;`, in declaration order. */
   private lazyStatics: string[] = [];
+  /** The class being emitted has statements in its body: every static is then set in `__clinit`, with them. */
+  private classStatements = false;
   /** Instance fields of the class being emitted whose constant value lives on the prototype: [emitted name, value]. */
   private protoDefaults: Array<[string, string]> = [];
   /** Nested `super(...)` statements of a class without a base (no TypeScript there); emitted as `;`. */
@@ -671,6 +673,8 @@ class Emitter {
     this.lazyStatics = [];
     const savedProto = this.protoDefaults;
     this.protoDefaults = [];
+    const savedStatements = this.classStatements;
+    this.classStatements = members.some((m) => m.kind === 'statement');
     this.hoisted = new Set((plan ?? []).flatMap((it) => (it.kind === 'super' ? it.hoists.map((h) => h.decl.name) : [])));
     const first = this.hooks.firstInstanceMember?.(n) ?? null;
     if (first !== null) this.push(d + 1, first);
@@ -679,9 +683,11 @@ class Emitter {
       if (i === members.length) break;
       const m = members[i];
       if (m === ctor && plan !== null) this.node2(m, d + 1, n, plan);
+      else if (m.kind === 'statement') this.classStatement(m, d + 1, n);
       else this.node(m, d + 1, n, '');
     }
     this.hoisted = savedHoisted;
+
     if (this.lazyStatics.length > 0) {
       // AS3 initialises a class's statics when the class is first used; JavaScript at module evaluation, before the
       // classes it uses may be defined. Statics with a computed initialiser run here, together and in order, on the
@@ -693,8 +699,13 @@ class Emitter {
       this.push(d + 2, `${n.name}.__clinitDone = true;`);
       for (const line of this.lazyStatics) this.push(d + 2, line);
       this.push(d + 1, '}');
+      if (this.classStatements && !members.some((m) => m.kind === 'field' && m.modifiers.includes('static'))) {
+        // No static field runs `__clinit` on first use: the statements run when the module is evaluated.
+        this.push(d + 1, `static { ${n.name}.__clinit(); }`);
+      }
     }
     this.lazyStatics = savedLazy;
+    this.classStatements = savedStatements;
     if (this.protoDefaults.length > 0) {
       // AS3 sets every field initialiser before the constructor runs, so a base constructor that calls an override
       // already sees them. A derived TypeScript field is defined only after super() returns, too late, and would also
@@ -709,6 +720,27 @@ class Emitter {
     this.protoDefaults = savedProto;
     this.push(d, '}');
     this.span(n.body.closeLine, n.body.closeLine, 'structural');
+  }
+
+  /**
+   * A statement in the class body. AS3 runs it with the static initialisers, in source order, when the class is first
+   * used, so its lines go into `__clinit` after the statics declared before it. It is read as code of a static method.
+   */
+  private classStatement(m: StatementNode, d: number, cls: ClassNode): void {
+    const saved = { fn: this.fn, member: this.member, labels: this.labels, dropped: this.dropped, declaredOk: this.declaredOk };
+    this.fn = { locals: collectFunctionLocals([], [m]), localTypes: collectFunctionLocalTypes([], [m]), hasValueReturn: false };
+    this.member = { isStatic: true, className: cls.name };
+    this.labels = [];
+    this.dropped = new Set<string>();
+    this.declaredOk = new Set<string>();
+    const mark = this.lines.length;
+    try {
+      this.node(m, d, null, '');
+    } finally {
+      Object.assign(this, saved);
+    }
+    const ind = this.ind(d);
+    for (const line of this.lines.splice(mark)) this.lazyStatics.push(line.startsWith(ind) ? line.slice(ind.length) : line);
   }
 
   /** Emit the constructor with a replaced body, with the same rollback rule as `node`. */
@@ -853,7 +885,7 @@ class Emitter {
     const savedMember = this.member;
     this.member = this.curClass === null ? null : { isStatic, fieldInit: !isStatic, className: this.curClass.name };
     try {
-      if (isStatic && n.decl.declarators.some((dc) => dc.init !== null && !this.isLiteralInit(dc.init))) {
+      if (isStatic && (this.classStatements || n.decl.declarators.some((dc) => dc.init !== null && !this.isLiteralInit(dc.init)))) {
         this.member = { isStatic: true, className: (this.curClass as ClassNode).name };
         this.lazyStaticDeclarators(n, d);
         this.span(n.startLine, n.endLine, 'translated');

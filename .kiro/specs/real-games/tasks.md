@@ -214,6 +214,14 @@ Where a commit body says what it did not verify, the task repeats it. Those item
   - Tests: `test/unit/classCuts.test.ts` (new)
   - _Requirements: 24.4_
 
+- [x] 54. Translate: statements in a class body run in the static initialiser
+  - FFDec writes code that the compiler put in the class initialiser as statements in the class body, between the static fields: in mario_crossover_3 `BmdInfo`, `BMC_VEC.push(new BmdSkinCont(...))` before `drawingBoardEnemyBmc = BMC_VEC[BMC_VEC.length - 1].clone()`. The scanner refused each one ("unsupported declaration"), so the list stayed empty and the game threw "Cannot read properties of undefined (reading 'clone')" in `BmdInfo.__clinit`.
+  - The scanner now reads a class-body item with no modifiers that is not a declaration as a statement. The emitter moves its lines into `__clinit`, in source order with the static initialisers, and reads it as code of a static method. A class with such statements sets all its statics there, literal ones included, so any static read runs them. A class with no static field calls `__clinit` from a `static {}` block.
+  - mario_crossover_3: 1999 of 1999 classes translated (9 with untranslated code, was 12). `BmdInfo` has no untranslated line. The game gets past BmdInfo and is still BLANK: `MapPack`'s class-body `Enum.initEnum(MapPack)` now runs, and `Enum.initEnum` names its constants through `describeType`, a named gap. `EnumConstants` then throws "Cannot read properties of null (reading 'toLowerCase')".
+  - Commits: this commit
+  - Tests: `test/unit/classBodyStatements.test.ts` (new)
+  - _Requirements: 18.7_
+
 ### Block E: Runtime and Convert, drawing and input
 
 - [x] 27. Runtime and Convert: shapes

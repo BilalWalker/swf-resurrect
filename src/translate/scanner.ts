@@ -923,6 +923,9 @@ class Scanner {
     const k = this.peek();
     if (this.isId(k, 'var') || this.isId(k, 'const')) return this.fieldNode(startP, modifiers);
     if (this.isId(k, 'function')) return this.functionNode(startP, modifiers);
+    // A statement in the class body (`VEC.push(x);` between static fields): AS3 runs it with the static initialisers,
+    // in source order, when the class is first used. The emitter moves it into the class's static initialiser.
+    if (modifiers.length === 0) return this.statement();
     throw new Bail(this.describe(startP));
   }
 
