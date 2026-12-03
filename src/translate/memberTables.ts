@@ -7,6 +7,7 @@
 import type { QualifiedName } from '../convert/qualifiedName';
 import type { ClassNode, Node } from './scanner';
 import type { ShimClassMembers, ShimMemberTable } from './shimMembers';
+import type { Token } from './tokenizer';
 
 export type MemberKind = 'field' | 'constant' | 'method' | 'accessor';
 
@@ -29,6 +30,11 @@ export interface ClassMembers {
    * AS3 privates are per class; TypeScript privates clash across inheritance, so these get a distinct name.
    */
   privateRenames: ReadonlyMap<string, string>;
+  /**
+   * Constructing the class runs nothing of its own: it declares no constructor, or one whose only statement is
+   * `super(...)`, and no instance field initialiser other than a literal (design D42, amended). Absent: not recorded.
+   */
+  plainConstruction?: boolean;
   /** The halves (`get`, `set`) each instance accessor of the class declares. Absent: not recorded. */
   accessorHalves?: ReadonlyMap<string, ReadonlySet<'get' | 'set'>>;
   base: BaseRef;
@@ -42,6 +48,8 @@ export interface MemberTables {
 export interface FileForTables {
   qualified: QualifiedName;
   nodes: readonly Node[];
+  /** The file's tokens; with them, `plainConstruction` is recorded. */
+  tokens?: readonly Token[];
 }
 
 export type Found =
@@ -122,6 +130,56 @@ function classTables(cls: ClassNode): {
   return { instance, statics, instanceTypes, staticTypes, privates, accessorHalves };
 }
 
+/** True when every token of the range is a literal: numbers, strings, true/false/null/undefined/NaN/Infinity, signs, array brackets and commas. */
+export function isLiteralTokens(tokens: readonly Token[], from: number, to: number): boolean {
+  for (let i = from; i < to; i++) {
+    const t = tokens[i];
+    if (t.kind === 'comment' || t.kind === 'num' || t.kind === 'str') continue;
+    if (t.kind === 'id' && (t.text === 'true' || t.text === 'false' || t.text === 'null' || t.text === 'undefined' || t.text === 'NaN' || t.text === 'Infinity')) continue;
+    if (t.kind === 'punct' && (t.text === '-' || t.text === '+' || t.text === '[' || t.text === ']' || t.text === ',')) continue;
+    return false;
+  }
+  return true;
+}
+
+/** See ClassMembers.plainConstruction. */
+function plainConstruction(cls: ClassNode, tokens: readonly Token[]): boolean {
+  for (const m of cls.body.nodes) {
+    if (m.kind === 'statement') return false;
+    if (m.kind === 'field' && !m.modifiers.includes('static')) {
+      for (const d of m.decl.declarators) if (d.init !== null && !isLiteralTokens(tokens, d.init.from, d.init.to)) return false;
+    }
+    if (m.kind === 'method' && m.isConstructor) {
+      const body = m.body.nodes.filter((x) => x.kind !== 'comment');
+      if (body.length === 0) continue;
+      if (body.length > 1) return false;
+      const only = body[0];
+      if (only.kind !== 'statement' || only.stmt !== 'expr' || only.expr === null) return false;
+      const sig = tokens.slice(only.expr.from, only.expr.to).filter((t) => t.kind !== 'comment');
+      if (sig.length < 3 || sig[0].text !== 'super' || sig[1].text !== '(' || sig[sig.length - 1].text !== ')') return false;
+      // super(a, b) with the constructor's own parameters or literals only.
+      const params = new Set(m.params.map((p) => p.name));
+      for (const t of sig.slice(2, -1)) {
+        if (t.kind === 'punct' && t.text === ',') continue;
+        if (t.kind === 'id' && params.has(t.text)) continue;
+        if (!isLiteralTokens([t], 0, 1)) return false;
+      }
+    }
+  }
+  return true;
+}
+
+/** True when `cls` is a translated class whose chain reaches the Shim Dictionary through classes that construct plainly. */
+export function isPlainDictionaryClass(t: MemberTables, cls: QualifiedName): boolean {
+  if (!t.classes.has(cls)) return false;
+  let plain = true;
+  const end = walkChain(t, cls, (_q, m) => {
+    if (m.plainConstruction !== true) plain = false;
+    return false;
+  });
+  return plain && end.kind === 'shim' && end.name === 'Dictionary';
+}
+
 /** True when a translated ancestor of m declares an instance member name (whatever its access). */
 function ancestorDeclares(t: MemberTables, m: ClassMembers, name: string): boolean {
   const seen = new Set<QualifiedName>([m.qualified]);
@@ -183,8 +241,9 @@ export function buildMemberTables(files: readonly FileForTables[], shim: ShimMem
       const qualified = keyOf(file, c);
       if (classes.has(qualified)) continue;
       const { instance, statics, instanceTypes, staticTypes, privates, accessorHalves } = classTables(c);
+      const plain = file.tokens === undefined ? undefined : plainConstruction(c, file.tokens);
       const base: BaseRef = c.extendsName === null ? { kind: 'none' } : resolveBase(pkg, scan.imports, c.extendsName);
-      classes.set(qualified, { qualified, simpleName: c.name, instance, statics, instanceTypes, staticTypes, privateRenames: new Map(), accessorHalves, base });
+      classes.set(qualified, { qualified, simpleName: c.name, instance, statics, instanceTypes, staticTypes, privateRenames: new Map(), accessorHalves, ...(plain === undefined ? {} : { plainConstruction: plain }), base });
       privateNames.set(qualified, privates);
     }
   }

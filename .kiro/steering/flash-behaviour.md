@@ -523,6 +523,7 @@ measurement, or says the value is ours. Read in Ruffle or measure before relying
 - Translation: a value stored into an `int` or `uint` slot is coerced (66591d8); `x is int` and `x is uint` test the integer range (f52a061).
 - Translation: `C(x)` casts in call form give the operand; the TypeError of a mismatch is not carried over (bcf5be6).
 - Translation: constant field initialisers exist before `super()` runs (57fd774, design D42).
+- Translation: AS3 runs every instance field initialiser before the class's `super()` call. A fresh-collection initialiser (`= new Dictionary()`, `= []`, `= {}`, `new Array`, `new Vector.<T>`, a plain Dictionary subclass) is now created on the first read or write through a prototype accessor, so a base constructor that calls an override sees it (design D42 as amended, owner decision 14, real-games Task 76). Other computed initialisers still run after `super()` returns.
 - Translation: a static initialiser runs when the class is first used (8a0ab80).
 - Translation: local function declarations are hoisted (9f25ee9); in static code a function expression's `this` is the receiver of the call (82c6189).
 - Translation: every `[Embed]` asset class is compiled into the movie whether or not code names it (f30339d).

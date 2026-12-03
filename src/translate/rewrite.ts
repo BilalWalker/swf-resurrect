@@ -16,7 +16,7 @@ import { tokenize } from './tokenizer';
 import type { Token } from './tokenizer';
 import type { MemberContext, RewriteContext, RewriteResult, Rewriter, TokenSlice } from './emitTs';
 import { isReference, resolveIdentifier } from './implicitThis';
-import { chainEnd, emittedMemberName, instanceFieldType, lookupInstance, staticFieldType } from './memberTables';
+import { chainEnd, emittedMemberName, instanceFieldType, isPlainDictionaryClass, lookupInstance, staticFieldType } from './memberTables';
 import { coerceToDeclared } from './intCoerce';
 import { moduleSafeName } from './moduleReserved';
 import type { MemberKindFound, MemberTables } from './memberTables';
@@ -216,6 +216,15 @@ export function createRewriter(nodes: readonly Node[], options: RewriteOptions):
     },
     forcedTargets: () => log.flatMap((e) => ('forced' in e ? [e.forced] : [])),
     classUses: () => log.flatMap((e) => ('use' in e ? [e.use] : [])),
+    isPlainDictionaryClass(name: string): boolean {
+      const tables = options.tables;
+      const local = selfKey(options.self, name);
+      const target =
+        targetOfBinding.get(name) ??
+        options.plan.bindingOfBare.get(name) ??
+        (tables.classes.has(name) ? name : tables.classes.has(local) ? local : null);
+      return target !== null && isPlainDictionaryClass(tables, target);
+    },
     isDictionary(slice: TokenSlice, ctx: RewriteContext): boolean {
       const toks = sigTokens(slice);
       if (toks.length === 0) return false;

@@ -72,13 +72,15 @@ describe("constant field initialisers before super() (D42)", () => {
     expect(a._editable).toBe(false);
   });
 
-  it("emits declare plus a static block for constants, and keeps array and computed initialisers as fields", () => {
+  it("emits declare plus a static block for constants, and makes collection literals on first use (D42, amended)", () => {
     const { text } = build();
     expect(text).toContain("protected declare _editable: boolean;");
     expect(text).toContain('Object.defineProperty(this.prototype, "_editable", { value: true, writable: true, configurable: true });');
     expect(text).toContain('Object.defineProperty(this.prototype, "later", { value: NaN, writable: true, configurable: true });');
-    expect(text).toMatch(/list: [^;]*= \[1, 2\];/);
-    expect(text).toMatch(/made: [^;]*= \{/);
+    expect(text).toMatch(/protected declare list: /);
+    expect(text).toContain("get() { const v = [1, 2];");
+    expect(text).toMatch(/protected declare made: /);
+    expect(text).toContain("get() { const v = { a: 1 };");
     expect(text).toContain("static shared: number = 5;");
     expect(new (build().Kid)().listLength).toBe(2);
   });

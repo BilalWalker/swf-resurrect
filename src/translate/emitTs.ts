@@ -114,6 +114,11 @@ export interface Rewriter {
   forcedMark?(): number;
   /** Truncate the forced-import list to a length from `forcedMark`. */
   forcedRollback?(mark: number): void;
+  /**
+   * True when the name is a translated subclass of the Shim Dictionary whose construction runs nothing of its own
+   * (design D42, amended). Absent: false.
+   */
+  isPlainDictionaryClass?(name: string): boolean;
   /** True when the expression is a whole receiver typed Dictionary (a local, a field, `this.f`). */
   isDictionary?(slice: TokenSlice, ctx: RewriteContext): boolean;
   /** True when the slice is one name declared `*`, `Object` or untyped. */
@@ -264,6 +269,9 @@ export function nameConstructs(reason: string, tokens: readonly Token[], range: 
 export const LOOP_GOTO_REASON =
   'FFDec could not decompile the jumps of this loop (§§goto); the loop is left out, since without the jump that leaves it the loop could run forever';
 
+const LITERAL_WORDS: ReadonlySet<string> = new Set(['true', 'false', 'null', 'undefined', 'NaN', 'Infinity']);
+const LITERAL_PUNCT: ReadonlySet<string> = new Set(['-', '+', '[', ']', '{', '}', ',', ':']);
+
 class UnsupportedSignal extends Error {
   constructor(readonly reason: string) {
     super(reason);
@@ -318,6 +326,8 @@ class Emitter {
   private classStatements = false;
   /** Instance fields of the class being emitted whose constant value lives on the prototype: [emitted name, value]. */
   private protoDefaults: Array<[string, string]> = [];
+  /** Collection fields created on first use (D42, amended): emitted name and initialiser text. */
+  private protoLazy: Array<[string, string]> = [];
   /** Nested `super(...)` statements of a class without a base (no TypeScript there); emitted as `;`. */
   private readonly droppedSupers = new Set<Node>();
 
@@ -695,6 +705,8 @@ class Emitter {
     this.lazyStatics = [];
     const savedProto = this.protoDefaults;
     this.protoDefaults = [];
+    const savedLazy2 = this.protoLazy;
+    this.protoLazy = [];
     const savedStatements = this.classStatements;
     this.classStatements = members.some((m) => m.kind === 'statement');
     this.hoisted = new Set((plan ?? []).flatMap((it) => (it.kind === 'super' ? it.hoists.map((h) => h.decl.name) : [])));
@@ -729,18 +741,28 @@ class Emitter {
     }
     this.lazyStatics = savedLazy;
     this.classStatements = savedStatements;
-    if (this.protoDefaults.length > 0) {
+    if (this.protoDefaults.length > 0 || this.protoLazy.length > 0) {
       // AS3 sets every field initialiser before the constructor runs, so a base constructor that calls an override
       // already sees them. A derived TypeScript field is defined only after super() returns, too late, and would also
-      // overwrite what the base constructor wrote. A constant value is therefore put on the prototype instead.
+      // overwrite what the base constructor wrote. A constant value is therefore put on the prototype instead; a fresh
+      // collection is made by a prototype accessor on the first read or write, as the instance's own property (D42).
       this.blankBefore();
       this.push(d + 1, 'static {');
       for (const [name, value] of this.protoDefaults) {
         this.push(d + 2, `Object.defineProperty(this.prototype, ${JSON.stringify(name)}, { value: ${value}, writable: true, configurable: true });`);
       }
+      for (const [name, value] of this.protoLazy) {
+        const own = (v: string): string => `Object.defineProperty(this, ${JSON.stringify(name)}, { value: ${v}, writable: true, enumerable: true, configurable: true })`;
+        this.push(d + 2, `Object.defineProperty(this.prototype, ${JSON.stringify(name)}, {`);
+        this.push(d + 3, `get() { const v = ${value}; ${own('v')}; return v; },`);
+        this.push(d + 3, `set(v: any) { ${own('v')}; },`);
+        this.push(d + 3, 'configurable: true,');
+        this.push(d + 2, '});');
+      }
       this.push(d + 1, '}');
     }
     this.protoDefaults = savedProto;
+    this.protoLazy = savedLazy2;
     this.push(d, '}');
     this.span(n.body.closeLine, n.body.closeLine, 'structural');
   }
@@ -956,6 +978,14 @@ class Emitter {
         this.protoDefaults.push([name, value]);
         continue;
       }
+      if (dc.init !== null && this.usesProtoDefaults(isStatic) && !(childNames !== null && childNames.has(dc.name)) && this.isCollectionInit(dc.init)) {
+        const name = this.emitName(isStatic, dc.name);
+        const readonly = mods.indexOf('readonly ') >= 0;
+        const access = readonly ? mods.replace('readonly ', '') : mods;
+        this.push(d, `${access}declare ${readonly ? 'readonly ' : ''}${this.declaratorText(dc, 'field', null, true, name)};`);
+        this.protoLazy.push([name, this.expr(dc.init)]);
+        continue;
+      }
       let text = this.declaratorText(dc, 'field', dflt, false, this.emitName(isStatic, dc.name));
       if (declare) text = 'declare ' + text;
       this.push(d, `${mods}${text};`);
@@ -1005,6 +1035,56 @@ class Emitter {
       }
       this.lazyStatics.push(`${cls}.__s_${dc.name} = ${init};`);
     }
+  }
+
+  /**
+   * An initialiser that makes a fresh collection and does nothing else (design D42, amended): an array or object
+   * literal of constants; `new Array(...)`, `new Object()`, `new Dictionary(...)` or `new Vector.<T>(...)` with constant
+   * arguments; `new X(...)` with constant arguments where X is a translated Dictionary subclass that constructs plainly.
+   */
+  private isCollectionInit(r: TokRange): boolean {
+    const sig: Token[] = [];
+    for (let i = r.from; i < r.to; i++) if (this.tokens[i].kind !== 'comment') sig.push(this.tokens[i]);
+    if (sig.length === 0) return false;
+    const constant = (from: number, to: number): boolean => {
+      for (let i = from; i < to; i++) {
+        const t = sig[i];
+        if (t.kind === 'num' || t.kind === 'str') continue;
+        if (t.kind === 'id' && LITERAL_WORDS.has(t.text)) continue;
+        if (t.kind === 'id' && sig[i + 1]?.kind === 'punct' && sig[i + 1].text === ':' && i + 1 < to) continue;
+        if (t.kind === 'punct' && LITERAL_PUNCT.has(t.text)) continue;
+        return false;
+      }
+      return true;
+    };
+    const first = sig[0];
+    if (first.kind === 'punct' && (first.text === '[' || first.text === '{')) return constant(0, sig.length);
+    if (first.kind !== 'id' || first.text !== 'new' || sig[1]?.kind !== 'id') return false;
+    const name = sig[1].text;
+    let k = 2;
+    if (name === 'Vector') {
+      if (sig[2]?.text !== '.<') return false;
+      let depth = 1;
+      for (k = 3; k < sig.length && depth > 0; k++) {
+        const x = sig[k].text;
+        if (x === '.<' || x === '<') depth++;
+        else if (x === '>') depth--;
+        else if (x === '>>') depth -= 2;
+        else if (x === '>>>') depth -= 3;
+      }
+      if (depth !== 0) return false;
+    }
+    // Optional `( constant args )` running to the end.
+    let empty = true;
+    if (k < sig.length) {
+      if (sig[k].text !== '(' || sig[sig.length - 1].text !== ')') return false;
+      for (let q = k + 1; q < sig.length - 1; q++) if (sig[q].text === '(' || sig[q].text === ')') return false;
+      if (!constant(k + 1, sig.length - 1)) return false;
+      empty = k + 1 === sig.length - 1;
+    }
+    if (name === 'Array' || name === 'Dictionary' || name === 'Vector') return true;
+    if (name === 'Object') return empty;
+    return this.rw.isPlainDictionaryClass?.(name) === true;
   }
 
   /** A literal initialiser that is not an array: one value every instance can share. */

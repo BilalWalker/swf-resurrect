@@ -378,7 +378,7 @@ export function translateCore(source: string, options: TranslateOptions): Transl
   };
   // Member tables are built from the unrewritten nodes: base names are read as written.
   const tables =
-    options.tables ?? buildMemberTables([{ qualified: options.selfQualified, nodes }], SHIM_MEMBER_TABLE);
+    options.tables ?? buildMemberTables([{ qualified: options.selfQualified, nodes, tokens }], SHIM_MEMBER_TABLE);
   let plan = planFileImports(planInput);
 
   // Forced imports (design 18.5): a dry resolution pass collects the classes the rules want
