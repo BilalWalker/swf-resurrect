@@ -1,0 +1,211 @@
+# Design Document
+
+## Overview
+
+This design records how SWF_Resurrect was made to run real Flash web games, and why each rule is as it is. It was written on 2026-12-03, after the work, from the commit messages on `main` (up to `752792e`) and from `../swf-test-games/PROGRESS.md`. It describes code that exists. Terms are those of `requirements.md`.
+
+The method was a loop, not a plan:
+
+1. Convert a Batch of real games with the current `main`, build each project, run the Play_Check, and write one Verdict per game.
+2. For each game that is not `ALIVE`, read the first error of the page or of the conversion.
+3. Fix the cause with a general rule, with tests that use synthetic inputs or Fixture_Classes. No rule is keyed on a game.
+4. Run the next Round and compare totals with the Baseline.
+
+From round r6 on, up to three sessions fixed failures in parallel: the main session on `main`, and two Debug_Sessions (`debug-as2`, `debug-as3`) on their own branches, merged into `main` by merge commits (`57d2ebf`, `976a9ce`, `ee3bb5e`, `2d9dc37`, `0d67c9b`). The ActionScript 1/2 fixes of that loop are in `.kiro/specs/avm1/`.
+
+Evidence comes from three sources: the commit bodies (each names how it was verified and what was not), the test files named below, and the Round results in `../swf-test-games/harness/results/`. Where a commit body says a behaviour was taken from the AS3 documentation and not measured, this design says so too.
+
+### Result at a glance
+
+| Measure | Value | Source |
+|---|---|---|
+| Baseline, Play_Check v3, 100 games | 55/100 `ALIVE` | `PROGRESS.md`, `results/r0-v3.tsv` |
+| Round r7 (`aa587c3`), v3 | 77/100 | `PROGRESS.md` |
+| Round r8 (`726bf6f`), v3 | 80/100 (1.45x Baseline) | `PROGRESS.md` |
+| Round r9 (`879f2c8`), v3 | 79/100 | `PROGRESS.md` |
+| Same rounds, after the 2 adult games were removed (98 games) | Baseline 53, r7 75, r8 78, r9 77 | rows of `results/*.tsv`, counted on 2026-12-03 |
+| Fresh 5 (games never tested before), `b699230` and `879f2c8` | 5/5 `ALIVE` | `PROGRESS.md` |
+
+The `/100` figures are as `PROGRESS.md` records them. The results files were edited on 2026-12-03 to drop the two removed games, and both were `ALIVE` in each of these Rounds, so the `/98` totals are 2 lower. Future Rounds count out of 98.
+
+## Architecture
+
+```
+upload or CLI input
+  |
+  v
+Facts (src/facts/)                     Block A
+  readFacts: FWS, CWS, ZWS (LZMA, src/facts/lzma.ts)
+  unwrap: plain inner SWF | MochiCrypt (mochiCrypt.ts) | LZMA-alone
+          <= 3 levels, inner SWF <= 64 MiB (MAX_DECODED_BYTES)
+  |
+  v
+Unpack (FFDec, -Xss64m, optional -Xmx)  Block A
+  AS3: autoDeobfuscate=1, images exported
+  |
+  v
+Convert (src/convert/)                  Block E
+  shapes, edit text, blend mode per placement, ffdecNames
+  |
+  v
+Translate (src/translate/)              Block D
+  casts, statements, load order, names, collections, obfuscator forms
+  |
+  v
+Emit + gate, then side files copied     Block B
+  public/files/ <- --side-files or zip entries; child SWFs named
+  |
+  v
+Emitted_Project
+  template/shim/     Blocks B, C (loading, value classes, stubs, members)
+  template/runtime/  Block E (drawing, hit testing, typing, blend, mask)
+
+../swf-test-games/harness (outside the repo)   Block G
+  run-batch.sh / run-par.sh / run-par2.sh -> convert + vite build
+  playcheck{,2,3,4}.mjs -> Verdict -> results/<round>.tsv
+  recheck.sh -> new Play_Check on already-built projects
+```
+
+The web app (`web/`) shows the same Outcome_File. Block F changed how it takes zips, settles refusals, polls a silent job and labels unmeasured results.
+
+## Decisions
+
+### Block A: wrappers and packed files
+
+| # | Decision | Reason | Source |
+|---|---|---|---|
+| D1 | The Inner_SWF is converted when there is exactly one embedded SWF at the top level, it is at least half of the Wrapper's uncompressed length, and it passes the Facts_Reader with the upload limits. Applied again inside, at most 3 levels. | With two or more embedded SWFs the tool does not guess. The half rule keeps a file that has its own timeline and carries a small SWF as an asset from being unwrapped. The half and the 3 are chosen, not measured. | `26582fa`, `docs/outcome.md` "Wrapper files" |
+| D2 | The Inner_SWF is written to the work directory. The input file is never changed, and the web app's original player still plays the uploaded file. | The comparison with the original must show what the user gave. | `26582fa`, `4ae9758` |
+| D3 | MochiCrypt and LZMA-alone payloads are decoded in the Facts stage, as the preloader would decode them at run time. | The unwrap rule knew only a `DefineBinaryData` that is a SWF as it stands, so the preloader was converted and the movie was not (two files of the test set drew a black stage at 100 % match). The project converts one SWF; the preloader's own decode at run time has nothing to load. | `10a6756`, `f839654` |
+| D4 | The LZMA decoder is written in the repository. | Node's zlib has no LZMA, and the project rule is no new dependency. | `d95c090` |
+| D5 | The upload limit (20 MiB) is for the uploaded file. Each SWF taken out has its own 64 MiB limit. Above it the run is refused `too-large` with its own sentence. | A 7.6 MB loader held a 42.7 MB movie. A silent fall-back to the loader would hide the reason. The 64 MiB is chosen, not measured. | `851973f` |
+| D6 | FFDec exports ActionScript 3 with `autoDeobfuscate=1`. | One local file had 7618 `§§push`, 7697 `§§pop` and 2860 `§§goto` without it. For ActionScript 1/2 the option is not neutral on clean code; that case is handled in `.kiro/specs/avm1/`. | `e4823cf`, `b23d4d8` |
+| D7 | Every FFDec run gets `-Xss64m`. `-Xmx` is added only when `SWF_RESURRECT_FFDEC_HEAP` holds a valid size, and the image sets it for prewarm only. | A deep function made FFDec overflow its stack on some runs, so a file was refused as damaged in some Rounds and not others. On the 4 GB host a 9.8 MB file's dump ran out of the default heap. | `ed1cfce`, `6191118` |
+
+### Block B: side files and loading
+
+| # | Decision | Reason | Source |
+|---|---|---|---|
+| D8 | Side files are checked before any stage and copied after Emit to `public/files/`. The rules live in the pure `src/sidefiles/sidePaths.ts`, shared by the CLI and the zip reader `web/server/unzip.ts`. | One rule set for both entries. The limits are chosen, not measured. | `727427a`, `685c701` |
+| D9 | A Child_SWF is not converted and not copied. It is a `child-swf` gap. | Converting several SWFs into one project is out of scope. | `727427a`, `e043ae1` |
+| D10 | The loading classes read only `files/` of the project (`template/runtime/localUrl.ts`). No network, no credentials, a redirect is an error. `Loader.loadBytes` takes images; SWF bytes give `ioError` #2124. | The project must not reach outside itself. | `9e4c2d7`, `1bc7932` |
+| D11 | A refused URL gives `ioError` when nobody listens for `securityError`. | A game that listens for `complete` and `ioError` only, retries on `ioError` and then starts, waited for ever on `securityError` alone. | `32de787` |
+| D12 | The movie's `loaderInfo` sends `progress` (all bytes), `init` and `complete` once after the first frame step. `url` is `file:///movie.swf`. | Preloaders wait for those events. A Sitelock that splits the URL threw on the empty string. The name `movie.swf` is ours; the original file name is not kept. No other host is given (owner decision 6). | `53df637`, `a6e585a`, `f59fa0d` |
+
+### Block C: Shim breadth
+
+| # | Decision | Reason | Source |
+|---|---|---|---|
+| D13 | `Matrix`, `ColorTransform`, `Matrix3D`, `Vector3D`, `ByteArray`, `BitmapData`, `Bitmap` and `ApplicationDomain` move from `gap` to `real`. | They were gaps because a neutral stub value would be silently wrong. Real results remove that reason. `ByteArray` and `BitmapData` were moved by the owner. | `6163c11`, `72c352d`, `44b2b48`, `b12a9b8`, `ed08811` |
+| D14 | `BitmapData` keeps RGBA bytes, not premultiplied. `draw()` of a display object goes to a rasterizer that the Player installs; the Pixi backend renders the node into a render texture and unpremultiplies. | PixiJS returns premultiplied pixels. The pixels a real `draw()` gives in a browser were not verified. | `b12a9b8`, `2b6ea58` |
+| D15 | `beginBitmapFill` fills with the alpha-weighted average colour of up to 16 by 16 pixels; under half alpha, no fill. Named_Limit `bitmap-fill-solid`. | A missing method stopped a screen from being built. A mostly transparent bitmap must not become a solid block. | `b699230` |
+| D16 | `flash.utils.Proxy` is exported as `flash_utils_Proxy`. | Owner decision 2; `.kiro/specs/as3-coverage/design.md` D21 holds the full rule. | `65ec648`, `b93895a`, `5dce959` |
+| D17 | `Capabilities` answers `version` "WIN 32,0,0,0", `playerType` "PlugIn", `os` "Windows 10". `language` and screen size come from the browser. | Chosen by us: the answer most games were written for. | `d9a7361` |
+| D18 | `Microphone` is a muted stub, as when the user denies access. | Owner decision 4. The page has no microphone. Defaults are the AS3 documentation values, not measured. | `2dff278` |
+| D19 | Filter classes, `StyleSheet`, `Font`, `TextFormat` beyond font, size, colour and align, and `Stage.quality` keep their values and are not drawn. Each records a Named_Limit. | A game that only builds them must not stop. Drawing them is not in scope. | `4b52cbb`, `726bf6f`, `aa587c3`, `92b44c7`, `ba489fc` |
+| D20 | The 38 instance fields of the display classes are `#private` fields behind getters and setters. | A TypeScript field is enumerable, so `for (k in mc) delete mc[k]` deleted the Shim's own state. | `3a95af2` |
+
+### Block D: Translate
+
+| # | Decision | Reason | Source |
+|---|---|---|---|
+| D21 | `x as C` is `null` when `x` is no `C`. Primitives, `Class`, `Function`, `Vector`, `XML` and a class in a local keep the plain cast. | Owner decision 1; `.kiro/specs/breadth/design.md` D33. | `b8eedbc`, `f6625c3`, `d090236` |
+| D22 | A function expression is an arrow in instance code and `function (this: any, ...)` in static code or a package function. An explicit `this` in an arrow gets a Diagnostic. | The arrow matches AS3 for bare member names. In static code AS3 `this` is the receiver of the call. | `2df2ae4`, `2fdebd0`, `82c6189`, `3309f4e` |
+| D23 | Static fields with a non-literal initialiser are lazy. | AS3 runs static initialisers when the class is first used; JavaScript runs them when the module is evaluated, in import order. | `8a0ab80` |
+| D24 | In a class that extends another, constant instance field initialisers are set on the prototype in a static block. | AS3 sets them before the constructor; a derived TypeScript field exists only after `super()`. Recorded as D42 in the breadth design. | `57fd774` |
+| D25 | A name with no import binds to the only class of that simple name. Copies of one class bind the first. | AS3 does not compile such a file, so the import was dropped by the decompiler. FFDec's import list can be wider than the source's. | `a043880`, `844e73d`, `879f2c8` |
+| D26 | E4X fails per statement on `main`. An XML literal is one token. | In one game two files did not parse, one of them because of E4X forms, and the omission cost 206 classes. Full E4X is open (Requirement 25.1). | `48da7e4`, `69912af` |
+| D27 | Obfuscator forms are handled where they are: escaped names become identifiers, `§§` forms are statement gaps, unwritten guard registers are declared, `_temp_1.super.x` is `super.x`. | Each made a whole class fall back or throw at run time. | `fd9e187`, `1a609a8`, `e93add4`, `12e9154` |
+
+### Block E: drawing and input
+
+| # | Decision | Reason | Source |
+|---|---|---|---|
+| D28 | Blend modes `multiply`, `screen` and `add` are drawn with Pixi's WebGL blend functions. All others are drawn as normal with the Named_Limit `blend-mode-as-normal:<mode>`. A timeline placement sets the mode only when it has one or it changed, so a mode set by script is kept. | A paper texture laid over the art with `multiply` was drawn opaque. The Pixi picture was not checked in the commit. | `8eb5b30`, `e06885d` |
+| D29 | `mask` clips through the backend's `setMask`. A mask has one owner. A mask that is not on the display list does not clip and records `mask-not-on-display-list`. | A mask shape was drawn as art over the picture. | `def73a9` |
+| D30 | A timeline shape is hit inside its painted outline. The bounding box stays as the fast reject. | A large border shape with a hole over the play area took every press. | `f76a802` |
+| D31 | Drawing and measuring read the stored scale (`_scaleX`, `_scaleY`), not the `scaleX` getter. | A component that overrides `scaleX` gave NaN and was never drawn. | `1841fb3` |
+| D32 | Pixi's `cut()` is called so that a hole goes to its own fill only. | `cut()` adds a hole to the instruction before as well when the last already has one. | `0799dff`, `ab9edef` |
+
+### Block G: the rounds
+
+| # | Decision | Reason | Source |
+|---|---|---|---|
+| D33 | `ALIVE` means a change of at least 1 % of the picture, idle or after input. `BLANK` means 4 colours or fewer in the final frame. | Caveat recorded in `PROGRESS.md`: a game with an idle animation and dead buttons still counts `ALIVE`. | `PROGRESS.md` "Method" |
+| D34 | Rounds run alone. Totals are compared, not single games. | In r2 four apparent regressions gave the same Verdict on r1 code when rerun alone. Timing under load changes what the Play_Check sees. | `PROGRESS.md` r2 notes |
+| D35 | Each new Play_Check re-measures the Baseline on the same built projects. | v2 and v3 click more spots and wait longer, so their counts are higher on unchanged code (v1 Baseline 44 or 45, v3 Baseline 55). | `PROGRESS.md` v2 and v3 sections |
+| D36 | Conversion runs P at a time (P = 2 or 3); Play_Checks run one at a time. | The Play_Check is timing-sensitive. | `run-par.sh`, `run-par2.sh`, `PROGRESS.md` r8 |
+| D37 | The harness and results stay outside the repository. | The games are third-party works and are not committed. | `../swf-test-games/` |
+
+## The Play_Check versions
+
+| Version | File | What it does | From |
+|---|---|---|---|
+| v1 | `harness/playcheck.mjs` | 4 s idle, 4 s more, 7 clicks over the stage, Space, Enter, 5 s | r0 to r5 |
+| v2 | `harness/playcheck2.mjs` | 6 by 6 click grid with edges, two passes (about 8 s and 22 s) | r6 |
+| v3 | `harness/playcheck3.mjs` | Waits up to 30 s for the canvas, samples frames during the click passes, denser grid | r7 to r9 |
+| v4 | `harness/playcheck4.mjs` | Clicks the centres of visible button-sized Pixi containers first (top-most first, at most 25, collected again every 5 clicks), then the v3 grid with an extra top row and left column | not yet a full Round (open) |
+
+v4 reads PixiJS's devtools hook `__PIXI_APP_INIT__`, which every build has. It cannot see which objects listen to the mouse (comment at the top of `playcheck4.mjs`).
+
+## Round results
+
+From `PROGRESS.md`. Per-Batch values are percent of the Batch.
+
+| Round | `main` commit | Play_Check | Batches | `ALIVE` |
+|---|---|---|---|---|
+| r0 Baseline | `2eb1b3b` | v1 | 1 to 10 | 44 or 45 of 100 (the file gives both) |
+| r1 | `d423271` | v1 | 1, 2 | 12/20 |
+| r2 | `7f4066e` | v1 | 1 to 3 | 15/30 |
+| r3 | `57d9e1b` | v1 | 1 to 4 | 26/40 (Baseline 16/40) |
+| r4 | `0799dff` | v1 | 1 to 5 | 31/50 (Baseline 21/50) |
+| r5 | `492d71d` | v1 | 1 to 10 | 66/100 |
+| r6 | `5246b92` | v2 | 1 to 10 | 70/100 |
+| r0 Baseline | `2eb1b3b` | v3 | 1 to 10 | 55/100 |
+| r7 | `aa587c3` | v3 | 1 to 10 | 77/100 |
+| r8 | `726bf6f` | v3 | 1 to 10 | 80/100 |
+| r9 | `879f2c8` | v3 | 1 to 10 | 79/100 |
+
+`5246b92` (r6) is on Debug_Session branches, not on `main`.
+
+| Batch | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | Total |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Baseline (v3) | 50 | 70 | 40 | 70 | 50 | 60 | 60 | 70 | 20 | 60 | 55 |
+| r7 | 80 | 80 | 70 | 80 | 80 | 70 | 80 | 90 | 50 | 90 | 77 |
+| r8 | 80 | 90 | 80 | 80 | 80 | 70 | 80 | 100 | 50 | 90 | 80 |
+| r9 | 80 | 90 | 60 | 90 | 80 | 70 | 80 | 100 | 50 | 90 | 79 |
+
+Changes between r8 and r9 recorded in `PROGRESS.md`: one game fixed; two regressed. One stopped on `hitArea is not defined` (fixed after r9 by `0203bc6`, not re-measured). One stuck on its preloader (ActionScript 1/2; fixed after r9 by `35eda9c` and `752792e`, `.kiro/specs/avm1/`, not re-measured).
+
+Games that the test log names as stopped by a limit of the tool: one game whose Sitelock now runs and stops it (r7 note, "Left as sitelock limit"); one file of 35 MB, above the 20 MB upload limit ("too-large by design"). The r7 open list also names one game that needs its embedded SWFs (a Child_SWF is not converted) and one that needs the `Video` class (a gap by owner decision 7). Known Play_Check misses (the game plays but the v3 grid misses its start button) are listed in `PROGRESS.md` for r9 and are the reason for v4.
+
+## Testing Strategy
+
+The fixes are tested in this repository with synthetic inputs built in the test (SWF bytes, zips, wrappers) and with Fixture_Classes. No game of the Game_Test_Set is committed. Some test names and comments name the game that showed the fault.
+
+| Layer | What | Where |
+|---|---|---|
+| Unit, Facts and Unpack | Unwrap rule cases, MochiCrypt, LZMA, ZWS facts, 64 MiB limit, FFDec options | `test/unit/unwrap.test.ts`, `test/unit/unwrapPipeline.test.ts`, `test/unit/mochiCrypt.test.ts`, `test/unit/lzma.test.ts`, `test/unit/readFacts.test.ts`, `test/unit/embeddedSwf.test.ts`, `test/unit/embeddedGap.test.ts`, `test/unit/pipelineObfuscated.test.ts`, `test/unit/unpack.test.ts`, `test/unit/pipelineFacts.test.ts`, `test/unit/spawnFfdecOptions.test.ts` |
+| Property | Wrapper chains, side-file paths, zip round trip, local URLs, import hazards, import plan | `test/property/unwrap.property.test.ts`, `test/property/sidePaths.property.test.ts`, `test/property/unzip.property.test.ts`, `test/property/localUrl.property.test.ts`, `test/property/initHazards.property.test.ts`, `test/property/importPlan.property.test.ts` |
+| Unit, side files and loading | Side-file rules and copy, URL loaders, `loadBytes`, loader info, preloader events | `test/unit/sideFiles.test.ts`, `test/unit/netShim.test.ts`, `test/unit/loaderLoadBytes.test.ts`, `test/unit/loaderContextStub.test.ts`, `test/unit/stage.test.ts`, `test/unit/movieLoadEvents.test.ts`, `test/unit/uncaughtErrorEvents.test.ts` |
+| Unit, Shim | One file per class or member group, for example `test/unit/matrix.test.ts`, `test/unit/matrix3D.test.ts`, `test/unit/byteArray.test.ts`, `test/unit/zlib.test.ts`, `test/unit/bitmapData.test.ts`, `test/unit/bitmapFill.test.ts`, `test/unit/flashProxy.test.ts`, `test/unit/microphoneStub.test.ts`, `test/unit/capabilities.test.ts`, `test/unit/applicationDomain.test.ts`, `test/unit/qualifiedNames.test.ts`; table pins in `test/unit/flashApiTable.test.ts`, `test/unit/flashApiGap.test.ts`, `test/unit/shimMembers.test.ts`, `test/unit/shimMovieClip.test.ts` | `test/unit/` |
+| Unit, Translate | One file per rule, for example `test/unit/interfaces.test.ts`, `test/unit/isPrimitive.test.ts`, `test/unit/switchTry.test.ts`, `test/unit/functionExpr.test.ts`, `test/unit/functionExprThis.test.ts`, `test/unit/fieldInitOrder.test.ts`, `test/unit/importPlan.test.ts`, `test/unit/ambiguousCopies.test.ts`, `test/unit/vectorValueE4x.test.ts`, `test/unit/xmlLiteralToken.test.ts`, `test/unit/obfuscatorGuards.test.ts` | `test/unit/` |
+| Unit, Runtime and Convert | FakeBackend and pure geometry: `test/unit/pixiBackend.test.ts`, `test/unit/curveDetail.test.ts`, `test/unit/evenOddCurves.test.ts`, `test/unit/blendModeRuntime.test.ts`, `test/unit/blendModePlacement.test.ts`, `test/unit/displayObjectMask.test.ts`, `test/unit/shapeOutlineHit.test.ts`, `test/unit/spriteHitArea.test.ts`, `test/unit/spriteDrag.test.ts`, `test/unit/storedScale.test.ts`, `test/unit/scriptFocusTyping.test.ts`, `test/unit/convertEditText.test.ts` | `test/unit/` |
+| E2E with real FFDec | A synthetic wrapper around `clickgoto`; side files with a junction refused; kill-tree on timeout | `test/e2e/unwrap.e2e.test.ts`, `test/e2e/sideFiles.e2e.test.ts`, `test/e2e/killTree.e2e.test.ts` |
+| Web | Zip upload, unwrap and side-file texts, refusal without a process, measured text, prewarm | `test/web/zipUpload.test.ts`, `test/web/unzip.test.ts`, `test/web/unwrapText.test.ts`, `test/web/sideFilesText.test.ts`, `test/web/factsRefusal.test.ts`, `test/web/measuredText.test.ts`, `test/web/prewarm.test.ts`, `test/web/resultStates.chromium.test.ts` |
+| Regression floors | Existing score floors, unchanged by this work | `test/unit/clickgotoReplay.test.ts`, `test/e2e/overallMatch.e2e.test.ts` |
+| Real games | The Rounds | `../swf-test-games/harness/` (outside the repository) |
+
+Two cases failed in several full-suite runs of this period and are named in the merge commits as known: "2 known click_block failures only" (`976a9ce`, `ee3bb5e`, `0d67c9b`). This spec does not say whether they pass today.
+
+## Open_Items
+
+| # | Item | State |
+|---|---|---|
+| O1 | E4X, first-version scope (owner decision 5) | On the local E4X branch, 10 commits on top of `main` (`a7f58ea` spec, then Translate, Shim and Test commits up to `20315be`). Not merged. |
+| O2 | Re-measure r9 and the Baseline with Play_Check v4 | `results/r9-v4.tsv` has 18 of 98 rows. `PROGRESS.md` resume notes give the commands. |
+| O3 | Round 10 with v4 on current `main`, then a deploy of the live host | Not started. |
+| O4 | Cut the GameMusicEmu (Alchemy) value import so one game runs without music | Waits for an owner decision (`PROGRESS.md`). |
+| O5 | Checks that commit bodies name as not done | Pixels of `BitmapData.draw` in a browser (`2b6ea58`); the Pixi picture of blend modes (`e06885d`); a real game loading side files in a browser (`9e4c2d7`, `727427a`); a real zip upload in a browser (`685c701`); the full suite after several Shim and Runtime commits of 2026-12-03 (their bodies say "Not run: full suite"). |
+| O6 | A class that extends a translated Proxy subclass does not list its own declared fields | Known limit of as3-coverage D21. |
+| O7 | Sitelock as a Named_Limit id in code | Today recorded only in the test log (Requirement 24.1). |

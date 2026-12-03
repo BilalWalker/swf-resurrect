@@ -1,0 +1,304 @@
+# Implementation Plan: real-games
+
+Written on 2026-12-03 after the work, from the commit history; each task names the commits that did it.
+
+## Overview
+
+Language: TypeScript (strict), as in the rest of the repository. This plan is a record, not a plan for new work. No spec existed while the work was done. The commits are on `main` up to `752792e`, from 2026-11-30 to 2026-12-03. The game test harness and its results are in `../swf-test-games/`, outside this repository; tasks of Block G name files there and have no commits here.
+
+The work did not follow the order below. It followed the Rounds: each Round of real games showed the next failures, and each failure became a general fix. The tasks group the fixes by kind: A wrappers and packed files, B side files and loading, C Shim breadth, D Translate fixes, E Runtime and Convert drawing and input, F web and hosting, G the test rounds, H open items.
+
+Every task marked `- [x]` names the commits that did it and the test files those commits added or changed. A task marked `- [ ]` is not done on `main`. ActionScript 1/2 work (all `AVM1:` commits and the commits of the AVM1 path) is in `.kiro/specs/avm1/tasks.md` and is not repeated here. Where a commit of this plan touches both, it is listed here and the overlap is named.
+
+Where a commit body says what it did not verify, the task repeats it. Those items are collected in Task 48.
+
+## Tasks
+
+### Block A: wrappers and packed files
+
+- [x] 1. Pipeline: convert the SWF inside a wrapper
+  - The Unwrap_Rule in `src/facts/unwrap.ts`: exactly one embedded SWF at the top level, at least half of the Wrapper, passes the Facts_Reader; at most 3 levels. The Inner_SWF is written to the work directory; the input is never changed. The Outcome_File gains `unwrapped`. The web result page and the refused view say which SWF was converted. `docs/outcome.md` and the README name the rule. An ActionScript 1/2 Inner_SWF is now unwrapped too (`2f2f363`, overlap with the AVM1 spec). `ff00d5b` gathers ActionScript 1/2, wrappers and several files into one README section (overlap with the AVM1 spec).
+  - Commits: `26582fa`, `4ae9758`, `4ed0df3`, `a82d364`, `2f2f363`, `ff00d5b`
+  - Tests: `test/unit/unwrap.test.ts`, `test/property/unwrap.property.test.ts`, `test/unit/unwrapPipeline.test.ts`, `test/e2e/unwrap.e2e.test.ts` (a CWS wrapper around `clickgoto` built in the test, real FFDec), `test/web/unwrapText.test.ts`, `test/web/resultStates.chromium.test.ts`, `test/unit/breadthCorePurity.test.ts`
+  - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7_
+
+- [x] 2. Unpack: convert the SWF inside a MochiCrypt preloader
+  - `decodeMochiCrypt` (`src/facts/mochiCrypt.ts`): RC4 key in the last 32 bytes, the first 131072 bytes XORed, then zlib. Checks the zlib header before and the SWF signature and version after. The commit body reports that over the 100 local test files the rule opened exactly two more files; neither played yet at that commit.
+  - Commits: `10a6756`
+  - Tests: `test/unit/mochiCrypt.test.ts`
+  - _Requirements: 2.1, 2.2, 2.3_
+
+- [x] 3. Facts: an LZMA decoder written in the repository, and ZWS files read whole
+  - `src/facts/lzma.ts`: range decoder, literal, match and rep coding, end marker; `decodeLzma` and `decodeLzmaAlone`, pure. A `ZWS` file is decoded and goes through the same steps as `FWS` and `CWS`; a stream that does not decode to the declared length is `damaged`. The pipeline's two ZWS exceptions are removed.
+  - Commits: `d95c090`, `10552c8`
+  - Tests: `test/unit/lzma.test.ts`, `test/unit/readFacts.test.ts`, `test/unit/embeddedSwf.test.ts`, `test/unit/embeddedGap.test.ts`, `test/unit/pipelineObfuscated.test.ts`, `test/unit/unwrap.test.ts`; support `test/support/lzmaLiterals.ts`, `test/support/hostileSwf.ts`
+  - _Requirements: 3.1, 3.2_
+
+- [x] 4. Facts: unwrap apparat's Matryoshka loader
+  - `lzmaAloneCandidate`, a third wrapper form: a `DefineBinaryData` of at least half of the file with an LZMA-alone header, whose first 8 decoded bytes start like a SWF, and that decodes whole.
+  - Commits: `f839654`
+  - Tests: `test/unit/unwrap.test.ts`
+  - _Requirements: 3.3_
+
+- [x] 5. Pipeline: a SWF taken out of a wrapper has its own 64 MiB limit
+  - The upload limit applies to the uploaded file only. `MAX_DECODED_BYTES` (64 MiB) bounds each Inner_SWF and the MochiCrypt and LZMA decoders. Above it the run is refused `too-large` with its own sentence; no silent fall-back to the loader.
+  - Commits: `851973f`
+  - Tests: `test/unit/unwrap.test.ts`, `test/unit/unwrapPipeline.test.ts`
+  - _Requirements: 4.1, 4.2, 4.3, 4.4_
+
+- [x] 6. Unpack: export ActionScript 3 with FFDec's deobfuscation on
+  - `-config autoDeobfuscate=1` for an ActionScript 3 file. The ActionScript 1/2 case passes no `deobfuscate` key; its own handling of obfuscated scripts is in the AVM1 spec (`6658390`, `752792e`).
+  - Commits: `e4823cf`, `b23d4d8`
+  - Tests: `test/unit/unpack.test.ts`, `test/unit/pipelineFacts.test.ts`
+  - _Requirements: 5.1, 5.2_
+
+### Block B: side files and loading
+
+- [x] 7. Pipeline: copy side files given with `--side-files` into the project
+  - Checks before any stage (usage error, exit 2, naming the file); copies after Emit to `public/files/`, journalled; a Child_SWF is a `child-swf` gap. Pure rules in `src/sidefiles/sidePaths.ts`. The e2e test notes that `clickgoto` loads no files, so the loading classes are covered by unit tests only. Not verified in the commit: a real game.
+  - Commits: `727427a`, `e043ae1`
+  - Tests: `test/unit/sideFiles.test.ts`, `test/property/sidePaths.property.test.ts`, `test/e2e/sideFiles.e2e.test.ts`, `test/web/sideFilesText.test.ts`, `test/unit/breadthCorePurity.test.ts`
+  - _Requirements: 6.1, 6.2, 6.3, 24.3_
+
+- [x] 8. Web: take a zip of the main SWF and the files it loads
+  - `web/server/unzip.ts`, a strict reader on Node's zlib with no new dependency. The main SWF is the only top-level SWF or the one named in `X-Main-Swf`; the rest goes to the CLI as `--side-files`. The result page shows what the zip brought along. Not verified in the commit: a real browser upload of a zip.
+  - Commits: `685c701`, `2eb1b3b`
+  - Tests: `test/web/unzip.test.ts`, `test/web/zipUpload.test.ts`, `test/property/unzip.property.test.ts`, `test/web/jobState.test.ts`, `test/web/outcomeText.test.ts`, `test/web/stageLines.test.ts`; support `test/support/rawZip.ts`
+  - _Requirements: 6.4, 6.5_
+
+- [x] 9. Shim: real URLLoader, URLRequest, URLVariables and Loader over side files
+  - `template/runtime/localUrl.ts` (pure) refuses any URL outside `files/`. `URLLoader` reads text, variables and binary; `Loader` shows PNG, JPEG and GIF; a child SWF gives `ioError` and a Named_Limit. Event order follows the AS3 documentation, not read in Ruffle, not measured. Not verified: a real game loading files in a browser.
+  - Commits: `9e4c2d7`
+  - Tests: `test/unit/netShim.test.ts`, `test/property/localUrl.property.test.ts`, `test/unit/apiStubs.test.ts`, `test/unit/flashApiTable.test.ts`, `test/unit/stubDependents.test.ts`, `test/unit/report.test.ts`, `test/unit/shimMembers.test.ts`, `test/unit/shimMovieClip.test.ts`
+  - _Requirements: 7.1, 7.2_
+
+- [x] 10. Shim: `Loader.loadBytes`, `ioError` for a refused URL, `LoaderContext` and `SecurityDomain`
+  - `loadBytes` decodes images and refuses SWF bytes (#2124, Named_Limit `child-swf-bytes`). A refused URL gives `ioError` (#2032 or #2035) when no `securityError` listener is there. `LoaderContext` and `SecurityDomain` are stubs that keep their values.
+  - Commits: `1bc7932`, `32de787`, `82c3db0`
+  - Tests: `test/unit/loaderLoadBytes.test.ts`, `test/unit/netShim.test.ts`, `test/unit/loaderContextStub.test.ts`, `test/unit/flashApiTable.test.ts`, `test/unit/shimMovieClip.test.ts`
+  - _Requirements: 7.3, 7.4, 7.5, 11.2_
+
+- [x] 11. Shim and Runtime: preloaders see a loaded movie
+  - `root` and `loaderInfo` of a display object; `root` and `stage` already set in a timeline child's constructor (`withFutureParent`); the movie's `loaderInfo` sends `progress`, `init` and `complete`; `loaderInfo.url` is `file:///movie.swf`; `stage.loaderInfo` is the movie's; `uncaughtErrorEvents` exists and dispatches nothing.
+  - Commits: `e7732f1`, `9f3bc17`, `53df637`, `a6e585a`, `f59fa0d`, `b1e52c3`
+  - Tests: `test/unit/stage.test.ts`, `test/unit/movieLoadEvents.test.ts`, `test/unit/uncaughtErrorEvents.test.ts`, `test/unit/shimMembers.test.ts`, `test/unit/shimMovieClip.test.ts`
+  - _Requirements: 8.1, 8.2, 8.3, 8.4, 8.5, 24.1_
+
+### Block C: Shim breadth
+
+- [x] 12. Shim: real `Matrix`, `ColorTransform`, `Matrix3D`, `Vector3D` and the 3D part of `transform`
+  - From `gap` to `real` in the Flash_API_Table.
+  - Commits: `6163c11`, `72c352d`
+  - Tests: `test/unit/matrix.test.ts`, `test/unit/colorTransform.test.ts`, `test/unit/matrix3D.test.ts`, `test/unit/transform3D.test.ts`, `test/unit/flashApiTable.test.ts`, `test/unit/shimMembers.test.ts`, `test/unit/shimMovieClip.test.ts`
+  - _Requirements: 9.1_
+
+- [x] 13. Shim: real `ByteArray`, `Endian`, `EOFError`, and `uncompress` / `inflate`
+  - Owner decision 3. `template/shim/zlib.ts` reads DEFLATE in full with the zlib header and Adler-32 check, synchronously. Data that is not a stream throws `IOError` #2058. `EOFError` now extends `IOError`.
+  - Commits: `44b2b48`, `fb5c9e9`
+  - Tests: `test/unit/byteArray.test.ts`, `test/unit/zlib.test.ts`, `test/unit/flashApiGap.test.ts`, `test/unit/flashApiTable.test.ts`, `test/unit/shimMembers.test.ts`, `test/unit/shimMovieClip.test.ts`
+  - _Requirements: 9.2_
+
+- [x] 14. Shim, Runtime and Convert: `BitmapData`, `Bitmap`, `draw` of display objects, bitmap characters, bitmap fills
+  - Owner decision 3. Pixels as RGBA bytes; `draw()` of a display object through the Player's rasterizer and the Pixi backend; a class linked to a bitmap character takes its image (Unpack exports `image` for ActionScript 3); `beginBitmapFill` fills with the average colour (Named_Limit `bitmap-fill-solid`). Not verified in `2b6ea58`: the pixels a real `draw()` gives in a browser, and the full suite; that commit adds no test file.
+  - Commits: `b12a9b8`, `2b6ea58`, `8129309`, `b699230`
+  - Tests: `test/unit/bitmapData.test.ts`, `test/unit/embeddedBitmapFiles.test.ts`, `test/unit/bitmapFill.test.ts`, `test/unit/pipelineFacts.test.ts`, `test/unit/flashApiGap.test.ts`, `test/unit/flashApiTable.test.ts`, `test/unit/shimMembers.test.ts`, `test/unit/shimMovieClip.test.ts`
+  - _Requirements: 9.3, 9.4_
+
+- [x] 15. Shim: `ApplicationDomain`, `Capabilities` and `System`
+  - `ApplicationDomain` reads the class registry. `Capabilities` answers with player values chosen by us. `System` is a silent stub.
+  - Commits: `ed08811`, `d9a7361`, `6de9b56`
+  - Tests: `test/unit/applicationDomain.test.ts`, `test/unit/classNameLiterals.test.ts`, `test/unit/capabilities.test.ts`, `test/unit/systemStub.test.ts`, `test/unit/flashApiTable.test.ts`, `test/unit/shimMembers.test.ts`, `test/unit/shimMovieClip.test.ts`
+  - _Requirements: 9.5, 11.2_
+
+- [x] 16. Shim and Translate: full `flash.utils.Proxy`
+  - Owner decision 2; `.kiro/specs/as3-coverage/design.md` D21 and its requirements were updated in `b93895a` and `5dce959`. The Shim class is `flash_utils_Proxy`; the Translator binds `extends Proxy` to it and lists a subclass's fields in `_proxyFixedNames`. Error numbers of the base methods are from memory, not measured (`65ec648`).
+  - Commits: `65ec648`, `b93895a`, `5dce959`
+  - Tests: `test/unit/flashProxy.test.ts`, `test/unit/proxyBase.test.ts`, `test/unit/forEachUntyped.test.ts`, `test/unit/shimMembers.test.ts`, `test/unit/shimMovieClip.test.ts`
+  - _Requirements: 10.1, 10.2, 10.3, 10.4_
+
+- [x] 17. Shim: `Microphone` as a muted stub, with its events
+  - Owner decision 4. `ActivityEvent`, `StatusEvent` and `SampleDataEvent` exist as plain event classes. The commit notes that the robustness design table still lists `Microphone` under gap; it does not edit that spec.
+  - Commits: `2dff278`
+  - Tests: `test/unit/microphoneStub.test.ts`, `test/unit/apiStubs.test.ts`, `test/unit/flashApiTable.test.ts`, `test/unit/shimMembers.test.ts`, `test/unit/shimMovieClip.test.ts`
+  - _Requirements: 11.1_
+
+- [x] 18. Shim: stubs, constant classes and small classes that real games stop on
+  - AS3 constant classes; `FrameLabel` and the context menu stubs; `ContextMenuEvent`, `Stage.quality` and Function-typed listeners; `LocalConnection.allowInsecureDomain`; `SoundLoaderContext`; filter value classes (not drawn); `Font`; `StyleSheet` and `TextField.styleSheet`; `DefinitionError`, `SecurityError`, `UninitializedError`, `VerifyError`; `Namespace` as a value; `IEventDispatcher` as a type and a token.
+  - Commits: `616741e`, `c2b8e7b`, `ba489fc`, `a34345d`, `efeff46`, `4b52cbb`, `aa587c3`, `726bf6f`, `4d1512e`, `43f716e`, `ef2b7cb`
+  - Tests: `test/unit/shimConstants.test.ts`, `test/unit/contextMenuEvent.test.ts`, `test/unit/apiStubs.test.ts`, `test/unit/filters.test.ts`, `test/unit/fontShim.test.ts`, `test/unit/styleSheet.test.ts`, `test/unit/errorsShim.test.ts`, `test/unit/namespaceShim.test.ts`, `test/unit/iEventDispatcher.test.ts`, `test/unit/flashApiTable.test.ts`, `test/unit/shimMembers.test.ts`, `test/unit/shimMovieClip.test.ts`
+  - _Requirements: 11.2, 11.3, 11.4, 11.5_
+
+- [x] 19. Shim: display object, container, MovieClip and Stage members
+  - Child-order methods; `scenes`, `currentScene`, `Scene`; `null` scene in `goto`; `currentFrameLabel`; `localToGlobal` and `globalToLocal` on display objects and the Stage; `Stage.stage`; `tabChildren`; `for-in` lists only dynamic properties; `preventDefault`; `Stage.invalidate` and `render`; `drawRect`, curves, stage size and mouse coordinates; `TextFormat`, text field set-up, gradient fallback and `transform` (this commit also edits `.kiro/specs/as3-coverage/design.md`).
+  - Commits: `5f5d740`, `d98ae1b`, `3ce37c6`, `3d16953`, `24ddc3d`, `6d9c7ce`, `922b176`, `b14fcb9`, `3a95af2`, `58f2d1d`, `343320a`, `97310ce`, `92b44c7`
+  - Tests: `test/unit/containerOrder.test.ts`, `test/unit/movieClipScenes.test.ts`, `test/unit/gotoNullScene.test.ts`, `test/unit/currentLabel.test.ts`, `test/unit/localToGlobal.test.ts`, `test/unit/stageMembers.test.ts`, `test/unit/shimCommonGaps.test.ts`, `test/unit/forInDynamic.test.ts`, `test/unit/eventPreventDefault.test.ts`, `test/unit/stageInvalidate.test.ts`, `test/unit/textFormat.test.ts`, `test/unit/transform3D.test.ts`, `test/unit/convertModel.test.ts`, `test/unit/shimMembers.test.ts`, `test/unit/shimMovieClip.test.ts`
+  - _Requirements: 12.1, 12.2, 12.3, 12.4, 12.5, 12.6, 12.7_
+
+- [x] 20. Emit and Shim: class names for reflection
+  - Emit registers Shim classes under their Flash names when code calls `getDefinitionByName`. `getQualifiedClassName` gives `pkg::Name` for game classes, and the qualified name wins over the Player's short registration.
+  - Commits: `7cff367`, `1611264`, `97f17ef`
+  - Tests: `test/unit/importCutRewrite.test.ts`, `test/unit/qualifiedNames.test.ts`, `test/unit/shimMovieClip.test.ts`
+  - _Requirements: 13.1, 13.2_
+
+### Block D: Translate fixes
+
+- [x] 21. Translate: casts, type tests and primitive constructors
+  - Call-form casts; `Class(x)` and `Function(x)` and `flash.*` class chains; `x is int` and the other primitives; `x as C` null on mismatch (owner decision 1, with the breadth spec texts D33 and Requirement 27.3 updated in `f6625c3` and `d090236`); `new Number()` and the like; coercion into `int` and `uint` slots.
+  - Commits: `bcf5be6`, `2df05e8`, `f52a061`, `b8eedbc`, `f6625c3`, `d090236`, `3446c87`, `66591d8`
+  - Tests: `test/unit/rewrite.test.ts`, `test/unit/classCastFlashChain.test.ts`, `test/unit/isPrimitive.test.ts`, `test/unit/interfaces.test.ts`, `test/unit/newPrimitive.test.ts`, `test/unit/intStoreCoercion.test.ts`, `test/unit/planTranslate.test.ts`, `test/unit/functionExpr.test.ts`, `test/unit/switchTry.test.ts`, `test/unit/vectorLiteralDictInc.test.ts`
+  - _Requirements: 14.1, 14.2, 14.3, 14.4, 14.5_
+
+- [x] 22. Translate: `switch`, `try`, function expressions, local functions, `this`, dropped locals
+  - The generator of the translate property test now marks only `with`, `delete` and E4X as unsupported (`51552f1`).
+  - Commits: `2a6dd87`, `2df2ae4`, `2fdebd0`, `9f25ee9`, `51552f1`, `82c6189`, `3309f4e`, `5b84920`
+  - Tests: `test/unit/switchTry.test.ts`, `test/unit/scanner.test.ts`, `test/unit/functionExpr.test.ts`, `test/unit/arrayBags.test.ts`, `test/unit/functionExprThis.test.ts`, `test/unit/droppedDeclUses.test.ts`, `test/unit/translationReport.test.ts`, `test/property/gen/genAs3.ts`
+  - _Requirements: 15.1, 15.2, 15.3, 15.4_
+
+- [x] 23. Translate and Emit: load order of modules
+  - Import cycles that a static initialiser closes are cut; lazy static initialisers, labels and `int` constants; a file with no export of its own name is left out of the registry; package-level declarations; `yield` and `await` as `name$`; constant field initialisers before `super()` (breadth D42, added to `.kiro/specs/breadth/design.md` in `57fd774`).
+  - Commits: `985c37c`, `8a0ab80`, `8f7a253`, `9bf1f1e`, `7e575dc`, `57fd774`
+  - Tests: `test/unit/importCutRewrite.test.ts`, `test/unit/initHazards.test.ts`, `test/property/initHazards.property.test.ts`, `test/unit/labelsIntConstants.test.ts`, `test/unit/rewrite.test.ts`, `test/unit/emit.test.ts`, `test/unit/emitTranslated.test.ts`, `test/unit/packageLevel.test.ts`, `test/unit/moduleReserved.test.ts`, `test/unit/fieldInitOrder.test.ts`, `test/unit/privateMemberRename.test.ts`, `test/unit/translateChildFields.test.ts`
+  - _Requirements: 16.1, 16.2, 16.3, 16.4, 16.5, 16.6_
+
+- [x] 24. Translate: names and imports
+  - Package-block imports win; the only class of a name binds; copies of one class bind the first; user namespaces are public and `ns::x` is `x`; a method read through a typed `this` alias is bound; `[Embed]` asset classes are kept.
+  - Commits: `e2cb80d`, `a043880`, `844e73d`, `879f2c8`, `0647742`, `6e4400e`, `f30339d`
+  - Tests: `test/unit/importPlan.test.ts`, `test/property/importPlan.property.test.ts`, `test/unit/ambiguousCopies.test.ts`, `test/unit/userNamespaces.test.ts`, `test/unit/translationReport.test.ts`, `test/unit/methodValueAlias.test.ts`, `test/unit/embedAssetSeed.test.ts`
+  - _Requirements: 17.1, 17.2, 17.3, 17.4, 17.5, 17.6_
+
+- [x] 25. Translate: Vector, Dictionary, untyped loops and the E4X boundary
+  - Vector literals and `++` on a Dictionary index; loops over a Dictionary; `for each` over an untyped value; `Vector.<T>` as a value is `Array` and E4X fails per statement; a class that extends Dictionary is a Dictionary; an E4X XML literal is one token.
+  - Commits: `8011d9a`, `215d5f0`, `4d67a52`, `48da7e4`, `3880c47`, `69912af`
+  - Tests: `test/unit/vectorLiteralDictInc.test.ts`, `test/unit/forEachUntyped.test.ts`, `test/unit/vectorValueE4x.test.ts`, `test/unit/dictionarySubclass.test.ts`, `test/unit/xmlLiteralToken.test.ts`
+  - _Requirements: 18.1, 18.2, 18.3, 18.4_
+
+- [x] 26. Translate: code that FFDec writes for obfuscated files
+  - Escaped names become identifiers (`src/convert/ffdecNames.ts`); `§§` forms stay statement gaps; unwritten guard registers are declared and a guarded `super()` is moved (`src/translate/registers.ts`); `_temp_1.super.x` is `super.x`.
+  - Commits: `fd9e187`, `1a609a8`, `e93add4`, `12e9154`
+  - Tests: `test/unit/ffdecNames.test.ts`, `test/unit/obfuscatorGuards.test.ts`, `test/unit/tempSuperAssign.test.ts`
+  - _Requirements: 19.1, 19.2, 19.3, 19.4_
+
+### Block E: Runtime and Convert, drawing and input
+
+- [x] 27. Runtime and Convert: shapes
+  - An outline without geometry no longer blanks the stage; holes cut from their own fill only; curve detail follows the scale on the stage (`setShapeDetail`); contour nesting follows the curves; a sub-pixel stroke of an enlarged shape keeps its width; a shape file with its linkage name is read; a colour offset on a removed clip's node does nothing.
+  - Commits: `0799dff`, `ab9edef`, `25491f6`, `49c4537`, `759f9bf`, `e6e9db3`, `2d064ff`
+  - Tests: `test/unit/pixiBackend.test.ts`, `test/unit/curveDetail.test.ts`, `test/unit/evenOddCurves.test.ts`, `test/unit/convertModel.test.ts`, `test/unit/svgToShape.test.ts`, `test/unit/readUnpacked.test.ts`
+  - _Requirements: 20.1, 20.2_
+
+- [x] 28. Convert and Runtime: dynamic and input text fields, typing and focus
+  - Dynamic and input `DefineEditText` fields are placed and drawn; a press over an input field gives it the typing (`template/runtime/textInput.ts`); `stage.focus` does the same; `maxChars` and `restrict` apply. The AVM1 part of `499b3de` (pick of a text field under a plain clip) is named in the AVM1 spec.
+  - Commits: `c73b04c`, `499b3de`, `8bc9eb7`
+  - Tests: `test/unit/convertEditText.test.ts`, `test/unit/convertStaticEditText.test.ts`, `test/unit/parseStructureIds.test.ts`, `test/unit/textField.test.ts`, `test/unit/avm1Runtime.textField.test.ts`, `test/unit/scriptFocusTyping.test.ts`
+  - _Requirements: 20.3, 21.4_
+
+- [x] 29. Runtime: a clip the timeline creates later runs its frame-1 script
+  - Commits: `ea99352`
+  - Tests: `test/unit/lateClipFrameScript.test.ts`
+  - _Requirements: 20.7_
+
+- [x] 30. Convert and Runtime: blend modes
+  - A placement's blend mode is written to Scene_JSON as `blendMode`; `multiply`, `screen` and `add` are drawn; other modes are normal with a Named_Limit. Not checked in `e06885d`: any picture from the Pixi backend, the full suite, the game that needs it.
+  - Commits: `8eb5b30`, `e06885d`
+  - Tests: `test/unit/blendModePlacement.test.ts`, `test/unit/blendModeRuntime.test.ts`
+  - _Requirements: 20.4_
+
+- [x] 31. Shim and Runtime: `DisplayObject.mask` clips the masked object
+  - The `mask_reapply` sample now converts with no gap; its `overallMatch` stays 99.99. Not run in the commit: the full suite, any real game.
+  - Commits: `def73a9`
+  - Tests: `test/unit/displayObjectMask.test.ts`, `test/unit/emitMainCollision.test.ts`, `test/web/outcomes.e2e.test.ts`; `test/fixtures/mask_reapply/FINDINGS.md` updated
+  - _Requirements: 20.5_
+
+- [x] 32. Runtime and Shim: hit testing and dragging
+  - A timeline shape is hit where it has paint; `Sprite.hitArea`; `Sprite.startDrag` and `stopDrag`.
+  - Commits: `f76a802`, `0203bc6`, `f302eeb`
+  - Tests: `test/unit/shapeOutlineHit.test.ts`, `test/unit/spriteHitArea.test.ts`, `test/unit/spriteDrag.test.ts`
+  - _Requirements: 21.1, 21.2, 21.3_
+
+- [x] 33. Runtime: draw and measure with the stored scale
+  - Commits: `1841fb3`
+  - Tests: `test/unit/storedScale.test.ts`
+  - _Requirements: 20.6_
+
+### Block F: web and hosting
+
+- [x] 34. Web, Runtime and Docs: sample yard, preview images, Ruffle frame, README pictures
+  - The two whole games come first in the sample yard; bitmap images are requested with CORS so the sandboxed preview draws them; Ruffle shows the whole stage (`showAll`); the README gets screenshots and an up-to-date support list. `034bce5` and `2cf0072` add no test file (`034bce5` was checked in headless Chromium).
+  - Commits: `e2235b4`, `4d9fc2e`, `034bce5`, `2cf0072`
+  - Tests: `test/web/labels.test.ts`, `test/unit/pixiLoadImage.test.ts`
+  - _Requirements: 22.5_
+
+- [x] 35. Web: job page and result texts
+  - The page asks for the job when the event stream is silent for 4 s; a refusal the Facts decide is settled without a queue or a process (`factsRefusal` in `src/pipeline/cli.ts`); an unmeasured result says "not run". `f17f53c` was prompted by ActionScript 1/2 runs before Verify ran for them; the rule is general (possible overlap with the AVM1 spec).
+  - Commits: `6613fcb`, `0d4b84e`, `f17f53c`
+  - Tests: `test/web/resultStates.chromium.test.ts`, `test/unit/cliFactsRefusal.test.ts`, `test/web/factsRefusal.test.ts`, `test/web/measuredText.test.ts`
+  - _Requirements: 22.2, 22.3, 22.4_
+
+- [x] 36. Samples and Build: fetched example games
+  - Five freeware web games, fetched from the Internet Archive at image build by `npm run fetch:games` (`scripts/fetch-games.ts`, `src/samples/fetchedSample.ts`), pinned by SHA-256, never committed, with `samples/LICENSES/FREEWARE-NOTICE.txt`; `mofle` (MIT, ActionScript 1/2) the same way, its SWF not committed because of embedded font outlines. The prewarm gives large games more time and a fetched game only warns; `SWF_RESURRECT_FFDEC_HEAP` is set for the prewarm only.
+  - Commits: `b255f44`, `66f1c1b`, `1d4c0ed`, `6191118`
+  - Tests: `test/unit/fetchGames.test.ts`, `test/web/prewarm.test.ts`, `test/unit/spawnFfdecOptions.test.ts`; support `test/support/provenance.ts`
+  - _Requirements: 22.1, 5.4_
+
+- [x] 37. Unpack, Pipeline and Test: FFDec stack, process trees and POSIX paths
+  - Every FFDec run gets `-Xss64m`; the kill-tree test's fake java skips the JVM options; a timed-out child is killed with its descendants on POSIX; a file URL importer resolves on POSIX (`vitest.config.ts`). `5865c87` changes no test file; the failing case it fixes is in `test/unit/shimResolve.test.ts`.
+  - Commits: `ed1cfce`, `c300df5`, `0e555c4`, `5865c87`
+  - Tests: `test/unit/spawnFfdecOptions.test.ts`, `test/e2e/killTree.e2e.test.ts`, `test/unit/processTree.test.ts`, `test/unit/shimResolve.test.ts`
+  - _Requirements: 5.3, 22.6_
+
+### Block G: the test rounds (harness in `../swf-test-games`, no commits here)
+
+- [x] 38. Harness: batches, conversion, build and Verdicts
+  - `harness/batches.json` (10 Batches); `harness/run-batch.sh` converts with `--verify`, builds with Vite and runs the Play_Check; `harness/run-par.sh` and `harness/run-par2.sh` convert P at a time and play-check one at a time; `harness/recheck.sh` runs a new Play_Check on already-built projects; rows go to `harness/results/<round>.tsv`, screenshots to `runs/<round>/`. Verdicts as in Requirement 23.3.
+  - Commits: none in this repository.
+  - Tests: none; the harness is the test.
+  - _Requirements: 23.1, 23.2, 23.3, 23.6_
+
+- [x] 39. Rounds r0 to r5 with Play_Check v1
+  - Baseline on `2eb1b3b`, then r1 `d423271`, r2 `7f4066e`, r3 `57d9e1b`, r4 `0799dff`, r5 `492d71d` (results in the design, "Round results"). Harness noise was found in r2; from then on Rounds ran alone. r5: 66/100 against a v1 Baseline of 44 or 45.
+  - Commits: none in this repository (the round commits are fixes listed in other tasks and in the AVM1 spec).
+  - _Requirements: 23.2, 23.5_
+
+- [x] 40. Play_Check v2 and v3, Baseline re-measured, Rounds r6 to r9
+  - v2 (`playcheck2.mjs`) and v3 (`playcheck3.mjs`); Baseline re-measured with v3 on the same builds: 55/100. r6 `5246b92` (a Debug_Session commit, not on `main`) 70/100 on v2; r7 `aa587c3` 77/100; r8 `726bf6f` 80/100; r9 `879f2c8` 79/100. Counted from the results files after the removal of Task 44: Baseline 53, r7 75, r8 78, r9 77 of 98.
+  - Commits: none in this repository.
+  - _Requirements: 23.4, 23.5_
+
+- [x] 41. Debug_Sessions merged into `main`
+  - `debug-as2` and `debug-as3` fixed failures on their own branches; the merges bring text fields and the stroke fix, typing into input fields, MochiCrypt, FFDec name escapes and guard registers, Vector literals, deobfuscation and import scope. The merge bodies name "2 known click_block failures" in their suite runs.
+  - Commits: `57d2ebf`, `976a9ce`, `ee3bb5e`, `2d9dc37`, `0d67c9b`
+  - _Requirements: 23.2_
+
+- [x] 42. Fresh 5: games never tested before
+  - Five new games on `726bf6f`: 3/5 `ALIVE`. Re-run on `b699230`: 5/5. On `879f2c8`: 5/5.
+  - Commits: none in this repository.
+  - _Requirements: 23.1, 23.2_
+
+- [x] 43. Play_Check v4 written
+  - `harness/playcheck4.mjs` clicks visible button-sized Pixi containers first, then the v3 grid with an extra top row and left column, for start buttons the v3 grid missed (`harness/TODO-v4.md`). A full Round with it is Task 46.
+  - Commits: none in this repository.
+  - _Requirements: 23.4_
+
+- [x] 44. Two adult games removed from the Game_Test_Set
+  - At the user's request on 2026-12-03, from all lists and results. Batch 6 has 8 games; totals are out of 98 from now on.
+  - Commits: none in this repository.
+  - _Requirements: 23.1_
+
+### Block H: open items
+
+- [ ] 45. E4X, first-version scope, on `main`
+  - Owner decision 5. The work is on the local E4X branch (10 commits on top of `main`: `a7f58ea` "Spec: E4X moves from unsupported to supported, first-version scope", then `75161de`, `c3ceabf`, `e8dfc6c`, `38e8602`, `d51c2fa`, `69e8817`, `84036bd`, `807d2d3`, `20315be`). Not merged; not reviewed in this spec. Until it is merged, Requirement 18.4 describes `main`.
+  - _Requirements: 25.1, 18.4_
+
+- [ ] 46. Re-measure r9 and the Baseline with Play_Check v4
+  - `results/r9-v4.tsv` has 18 of 98 rows. Commands are in the `PROGRESS.md` resume notes (`PLAYCHECK=playcheck4.mjs harness/recheck.sh r9 r9-v4`, then the same for `r0-baseline`).
+  - _Requirements: 25.2_
+
+- [ ] 47. Round 10 with Play_Check v4 on current `main`, then deploy the live host
+  - Includes re-measuring the two r9 regressions whose fixes came after r9 (`0203bc6`; `35eda9c` and `752792e` in the AVM1 spec).
+  - _Requirements: 25.3_
+
+- [ ] 48. Owner decision and checks that are not done
+  - Owner decision: cut the GameMusicEmu (Alchemy) value import so one game runs without music (`PROGRESS.md`).
+  - Not verified, as the commit bodies say: pixels of `BitmapData.draw` in a browser (`2b6ea58`); the Pixi picture of blend modes (`e06885d`); a real game loading side files (`727427a`, `9e4c2d7`); a real zip upload in a browser (`685c701`); the full suite after the Shim and Runtime commits of 2026-12-03 whose bodies say it was not run.
+  - _Requirements: 25.4, 25.5_
