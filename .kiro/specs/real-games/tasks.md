@@ -240,6 +240,15 @@ Where a commit body says what it did not verify, the task repeats it. Those item
   - Tests: `test/unit/describeTypeAccessors.test.ts` (new): the recorded list, own and inherited accessors with the four attributes, a getter and a setter in different classes, static against instance, a clone helper that copies through the list, the Named_Limit text, a value of no translated class
   - _Requirements: 18.8_
 
+- [x] 85. Shim: `getDefinitionByName` finds the top-level classes
+  - bloons-tower-defense-5 `ObjectHelper.clone` makes the copy of any value with `new (getDefinitionByName(getQualifiedClassName(value)) as Class)()`. For an Array the name is "Array" and the lookup threw "Error #1065: Variable Array is not defined", because only registered classes were found.
+  - `template/shim/utils.ts`: after the registry, `getDefinitionByName` looks in a fixed table of the top-level classes that are JavaScript's own here (Array, Object, String, Number, Boolean, Date, RegExp, Error, Function, Math). A registered class wins. `hasDefinitionNamed` (ApplicationDomain.hasDefinition) says true for them. A name in neither still throws Error #1065. No new export, so the pinned Shim lists do not change.
+  - That Flash finds these classes by name is from the AS3 documentation of `getDefinitionByName`, not read in Ruffle and not measured; the line is under "Not yet verified" in `flash-behaviour.md`.
+  - bloons-tower-defense-5, Play_Check v4, with tasks 82 to 85: 13 colours, idle change 0.02, input change 0.02, 2 errors; `SpecialtyFactory.init` no longer throws. It stops next in `utils.Timer.start`: "Cannot read properties of undefined (reading 'addProcessable')". `Main.instance.level` is not set yet when a class with a field `= new Timer(...)` is constructed from an `initialise` call under the `addedToStage` listener; the Timer constructor calls `start`, which reads `Main.instance.level`. Why Flash has a level there was not found; not fixed here.
+  - Commits: this commit
+  - Tests: `test/unit/definitionTopLevel.test.ts` (new): the ten classes, an empty copy of an Array and of an Object through the name of the value, `hasDefinitionNamed`, Error #1065 for an unknown name, a registered class first
+  - _Requirements: 18 (no criterion names the top-level classes yet)_
+
 ### Block D: Translate fixes
 
 - [x] 21. Translate: casts, type tests and primitive constructors

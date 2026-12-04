@@ -29,13 +29,25 @@ function flashName(key: string): string {
 /** The class registered under the Qualified_Name `name`, written `pkg.Name` or `pkg::Name`. Throws like Flash's ReferenceError when there is none. */
 export function getDefinitionByName(name: string): any {
   const key = registryKey(String(name));
-  if (!definitions.has(key)) throw new Error(`ReferenceError: Error #1065: Variable ${name} is not defined.`);
-  return definitions.get(key);
+  if (definitions.has(key)) return definitions.get(key);
+  const topLevel = TOP_LEVEL_CLASSES.get(key);
+  if (topLevel === undefined) throw new Error(`ReferenceError: Error #1065: Variable ${name} is not defined.`);
+  return topLevel;
 }
+
+/**
+ * The top-level classes of ActionScript that are JavaScript's own here. Flash finds them by name as it finds any
+ * class (`getDefinitionByName(getQualifiedClassName([]))` gives Array); a registered class of the same name wins.
+ */
+const TOP_LEVEL_CLASSES: ReadonlyMap<string, unknown> = new Map<string, unknown>([
+  ['Array', Array], ['Object', Object], ['String', String], ['Number', Number], ['Boolean', Boolean],
+  ['Date', Date], ['RegExp', RegExp], ['Error', Error], ['Function', Function], ['Math', Math],
+]);
 
 /** True when a class is registered under `name`. For ApplicationDomain.hasDefinition. */
 export function hasDefinitionNamed(name: string): boolean {
-  return definitions.has(registryKey(String(name)));
+  const key = registryKey(String(name));
+  return definitions.has(key) || TOP_LEVEL_CLASSES.has(key);
 }
 
 /** Every registered name, sorted by code unit. For ApplicationDomain.getQualifiedDefinitionNames. */
