@@ -277,6 +277,8 @@ export function nameConstructs(reason: string, tokens: readonly Token[], range: 
 export const LOOP_GOTO_REASON =
   'FFDec could not decompile the jumps of this loop (§§goto); the loop is left out, since without the jump that leaves it the loop could run forever';
 
+/** Parameter types whose slot cannot hold null: AVM2 coerces undefined to their own default, not to null (14.6). */
+const NO_NULL_PARAM_TYPES: ReadonlySet<string> = new Set(['*', 'int', 'uint', 'Number', 'Boolean', 'void']);
 const LITERAL_WORDS: ReadonlySet<string> = new Set(['true', 'false', 'null', 'undefined', 'NaN', 'Infinity']);
 const LITERAL_PUNCT: ReadonlySet<string> = new Set(['-', '+', '[', ']', '{', '}', ',', ':']);
 
@@ -1399,7 +1401,12 @@ class Emitter {
       // An int or uint parameter holds the coerced argument (AVM2 coerces on the call). A String parameter given an
       // XML or XMLList holds its text (`f(x.@id)`, mario_crossover_3 `LevelID.getWorldNumber`); other values pass as
       // they are. A program that can make no XML value has no such check.
+      // A parameter of a type that holds null (Object, String, Array, a class, an interface) holds null when given
+      // undefined (real-games 14.6, owner decision 20). One with a default takes the default, as JavaScript does.
       for (const p of n.params) {
+        if (!p.rest && p.init === null && p.typeText !== null && !NO_NULL_PARAM_TYPES.has(p.typeText)) {
+          this.push(d + 1, `if (${p.name} === undefined) ${p.name} = null!;`);
+        }
         if (!p.rest && (p.typeText === 'int' || p.typeText === 'uint')) this.push(d + 1, `${p.name} = ${coerceToDeclared(p.typeText, p.name)};`);
         else if (this.xmlValues && !p.rest && p.typeText === 'String') this.push(d + 1, `if (isXMLValue(${p.name})) ${p.name} = String(${p.name});`);
       }

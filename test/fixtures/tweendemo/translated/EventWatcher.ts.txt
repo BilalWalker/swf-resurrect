@@ -8,6 +8,7 @@ export class EventWatcher extends MovieClip {
   }
 
   trace_event(event: Event | null): void {
+    if (event === undefined) event = null!;
     trace(this.name + " (frame " + this.currentFrame + "):" + event);
   }
 

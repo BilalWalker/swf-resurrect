@@ -286,6 +286,15 @@ Where a commit body says what it did not verify, the task repeats it. Those item
   - Tests: `test/unit/preSuperFieldInit.test.ts` (new): the game's form; the initialiser runs once and the object stays in the field; the base constructor sees it; a constant, a type default and a compound assignment; the emitted `declare` and local; a constructor before its field; an initialiser that needs `this`; an inherited constant, computed and plain field. `preSuperFieldVisible`, `preSuperSplit`, `preSuperStatements` unchanged.
   - _Requirements: 18.6_
 
+- [x] 89. Translate: an `undefined` argument is `null` in an Object- or class-typed parameter
+  - Owner decision 20 ("Yes, approve it"), Requirement 14.6. mario_crossover_3 stopped in `new Link` with "frame is outside of range": `Link.SHIELD_REMOVE_ARR` holds an `undefined`, and `CustomMovieClip.convFrameToInt(param1:Object)` reads `labObj[param1]`. AVM2 coerces the argument to `null`, so Flash reads the key `"null"`, set for the unlabelled frames; ours read `labObj["undefined"]`, got 0 and threw.
+  - `functionNode` in `src/translate/emitTs.ts`: every method, accessor, constructor and package-level function starts, for each parameter declared with a type other than `*`, `int`, `uint`, `Number`, `Boolean` and `void` and without a default, with `if (p === undefined) p = null!;`, before the existing int, uint and XML-to-String lines. A rest parameter and an untyped one are left as they are.
+  - The committed `clickgoto` and `tweendemo` translated fixtures gain the line for their event parameters.
+  - mario_crossover_3, Play_Check v4, `96d5949` and with this: errors 2203 to 0, colours 14 to 4, idle change 29.55 to 0.02. The screen is black but for one small sprite at the top left, and nothing is reported. Not traced here: with every new entry line taken out of the built bundle the picture of `96d5949` came back, and a bisection of the lines was too slow to finish. The GameMusicEmu cut stops `SoundManager.recordNextSnd` at start, before `openingLogosEnd` (Task 90).
+  - Commits: this commit
+  - Tests: `test/unit/paramUndefinedNull.test.ts` (new): an Object parameter given `undefined` reads `obj[null]`; Object, String, Array and class parameters get `null`; Number, Boolean, int, `*` and untyped ones do not; a default and a rest parameter are kept; a setter argument; the emitted line
+  - _Requirements: 14.6_
+
 ### Block D: Translate fixes
 
 - [x] 21. Translate: casts, type tests and primitive constructors

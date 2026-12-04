@@ -22,6 +22,7 @@ export class MainTimeline extends EventWatcher {
   }
 
   inspect(from: DisplayObject | null): void {
+    if (from === undefined) from = null!;
     var child: any = undefined;
     var num_children: any = undefined;
     var i: any = undefined;
@@ -45,6 +46,7 @@ export class MainTimeline extends EventWatcher {
   }
 
   enter_frame_controller(evt: Event | null): void {
+    if (evt === undefined) evt = null!;
     ++this.invocation;
     if (this.invocation == 30) {
       this.destroy_me = true;
@@ -53,6 +55,7 @@ export class MainTimeline extends EventWatcher {
   }
 
   exit_frame_controller(evt: Event | null): void {
+    if (evt === undefined) evt = null!;
     this.inspect(this);
     if (this.destroy_me) {
       this.destroy();
