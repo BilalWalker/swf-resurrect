@@ -1264,7 +1264,17 @@ class ExprRewriter {
       const kind = classify(declared);
       return kind === null ? null : { kind, declared, declaredClass: null, name: t.text, next: i + 1, text: () => t.text };
     }
-    if (member === null || this.env.classNames.has(t.text)) return null;
+    if (this.env.classNames.has(t.text)) {
+      // `Cls.field` with Cls a class of the program and field one of its statics: the type is the declared one, so a
+      // chain that starts at a singleton reaches its Dictionary (`Main.instance.factory.table[k]`).
+      const nameTok = this.toks[i + 2];
+      const cls = this.classOfType(t.text);
+      if (cls === null || !this.isP(i + 1, '.') || nameTok === undefined || nameTok.kind !== 'id') return null;
+      const declared = staticFieldType(this.opts.tables, cls, nameTok.text);
+      const kind = classify(declared);
+      return kind === null ? null : { kind, declared, declaredClass: null, name: `${t.text}.${nameTok.text}`, next: i + 3, text: () => this.range(i, i + 3) };
+    }
+    if (member === null) return null;
     const self = selfKey(this.opts.self, member.className);
     const declared = member.isStatic
       ? staticFieldType(this.opts.tables, self, t.text)

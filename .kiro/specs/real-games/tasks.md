@@ -223,6 +223,14 @@ Where a commit body says what it did not verify, the task repeats it. Those item
   - Tests: `test/unit/describeTypeVariables.test.ts` (new): static and instance variables, inherited ones, private ones left out, a clone helper that copies through the list; `test/unit/describeTypeConstants.test.ts` (the recorded list now holds the variable)
   - _Requirements: 18.8_
 
+- [x] 83. Translate: a Dictionary reached from a static field of a class gets the Map rewrite
+  - bloons-tower-defense-5 stopped in `SpecialtyFactory.init` on `Main.instance.towerFactory.weapons["tackWeapon"]` ("Cannot read properties of undefined (reading 'projectile')"): `weapons` is a Dictionary, filled with `set` in `TowerFactory`, and this read was left as index syntax, so it gave undefined before `ObjectHelper.clone` ran. The receiver chain of as3-coverage D10 started at `this`, a local or a field of the class only.
+  - `baseReceiver` in `src/translate/rewrite.ts` now also starts a chain at `Cls.field`, with Cls a class of the program and field one of its statics with a declared type. The `.field` and `[index]` steps after it are the existing ones. A local or parameter that hides the class name, an untyped static, and a chain that does not end at a Dictionary keep index syntax.
+  - bloons-tower-defense-5 after this: the read gives the weapon and the game stops where task 82 says.
+  - Commits: this commit
+  - Tests: `test/unit/dictionaryStaticChain.test.ts` (new): read and store through `Main.instance.factory.table`, a static Dictionary of another class, and the three cases that keep index syntax
+  - _Requirements: 13 (the Dictionary rule is as3-coverage Requirement 13.2)_
+
 ### Block D: Translate fixes
 
 - [x] 21. Translate: casts, type tests and primitive constructors
