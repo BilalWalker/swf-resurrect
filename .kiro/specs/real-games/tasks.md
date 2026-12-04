@@ -295,6 +295,15 @@ Where a commit body says what it did not verify, the task repeats it. Those item
   - Tests: `test/unit/paramUndefinedNull.test.ts` (new): an Object parameter given `undefined` reads `obj[null]`; Object, String, Array and class parameters get `null`; Number, Boolean, int, `*` and untyped ones do not; a default and a rest parameter are kept; a setter argument; the emitted line
   - _Requirements: 14.6_
 
+- [x] 90. Translate: the cut GameMusicEmu records silence
+  - Owner decision 21 ("Yes, approve it"), Requirement 24.4 as amended, design D38. mario_crossover_3 `SoundManager.playEmulatedSfx` records each sound effect through `GameMusicEmu.recordTrack` into a new ByteArray and throws "what the hell" when it stays empty. Uncaught, the throw ended `Level.gameLoop` (Level.as, `playStoredSounds`) on every tick with a queued sound, before the level and area changes and `GAME_LOOP_END`, and stopped `recordNextSnd` at start, before `openingLogosEnd`.
+  - A row of `CLASS_CUTS` in `src/translate/classCuts.ts` may now give AS3 bodies for named methods of the stand-in (`bodies`). GameMusicEmu's `recordTrack(buf, ms)` grows the buffer from its position by msToBytes(ms) zero bytes (352800 bytes a second, rounded to a whole 8-byte sample), or one sample for 0 ms, through `ByteArray.length`, then sets the position to 0. Every other method keeps its neutral body. Nothing plays.
+  - `getDefinitionByName("com.smbc.sound." + name)` in `playStoredSounds` runs only for an effect whose type is `BT_OVERRIDE`; no row of `MusicInfo` has that type, so the cut data package `com.smbc.sound` is never looked up there.
+  - mario_crossover_3, Play_Check v4, with Task 89 and this: errors 0, colours 4, idle change 0.01, input change 0.07. Not seen in the game yet: it stops before any sound, at `ScreenManager.showOpeningLogos`, which opens `NotConnectedMessageBox` ("Could not download required data...") because `OnlineData` could not load `http://data.explodingrabbit.com/super-mario-bros-crossover/data.txt.gz` (Named_Limit `url-refused`, owner decisions 6 and 10). That stop was hidden before Task 89 by the throw in `new Link`; a bisection of the built bundle put the change of picture on the entry line of `convFrameToInt`.
+  - Commits: this commit
+  - Tests: `test/unit/cutSilentRecord.test.ts` (new): the stand-in's `recordTrack` body, 1000 ms is 352800 bytes and the position is 0, rounding to a whole sample and one sample for 0 ms, appending after the buffer's contents, no buffer; `test/unit/classCuts.test.ts` unchanged
+  - _Requirements: 24.4_
+
 ### Block D: Translate fixes
 
 - [x] 21. Translate: casts, type tests and primitive constructors

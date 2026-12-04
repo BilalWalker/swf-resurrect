@@ -35,6 +35,15 @@ export const CLASS_CUTS: readonly ClassCutRule[] = [
     // The music GameMusicEmu plays (mario_crossover_3: 437 song classes in com.explodingRabbit.cross.games, 4 NSF
     // classes in com.smbc.sound, 27 MB) and the libgme part (60 small files, packages starting sample.libgme).
     dataPackages: ['com.explodingRabbit.cross.games', 'com.smbc.sound', 'sample.libgme', 'cmodule.libgme'],
+    // Owner decision 21 (2026-12-04): `recordTrack(buf, ms)` writes silence, msToBytes(ms) zero bytes (44100 stereo
+    // float samples a second, 8 bytes each, rounded to a whole sample) or one zero sample for 0 ms, then rewinds the
+    // buffer. mario_crossover_3 `SoundManager.playEmulatedSfx` throws when the recorded buffer is empty, which stopped
+    // `Level.gameLoop` on every tick with a sound and the loading of the sounds at start. Still no sound.
+    bodies: {
+      recordTrack:
+        'var buf:* = rest[0]; if (buf) { var n:int = Math.round(int(rest[1]) / 1000 * 352800); var r:int = n % 8; ' +
+        'if (r < 4) { n -= r; } else { n += 8 - r; } if (n < 8) { n = 8; } buf.length = buf.position + n; buf.position = 0; }',
+    },
   },
 ];
 
@@ -113,7 +122,7 @@ function fieldLines(c: Ctx, f: FieldNode, constants: Set<string>): string[] {
   return out;
 }
 
-function functionLines(c: Ctx, m: MethodNode | AccessorNode, className: string, hasBase: boolean): string[] {
+function functionLines(c: Ctx, m: MethodNode | AccessorNode, className: string, hasBase: boolean, bodies: Readonly<Record<string, string>> = {}): string[] {
   if (m.kind === 'method' && m.isConstructor) return [`public function ${className}(...rest) { ${hasBase ? 'super(); ' : ''}}`];
   const mods = modifiersOf(m.modifiers);
   if (mods === null) return [];
@@ -124,7 +133,8 @@ function functionLines(c: Ctx, m: MethodNode | AccessorNode, className: string, 
   }
   const kw = m.kind === 'accessor' ? 'get ' : '';
   const params = m.kind === 'accessor' ? '' : '...rest';
-  const body = ret === 'void' ? '' : `return ${neutralOf(ret)}; `;
+  const own = m.kind === 'method' && Object.hasOwn(bodies, m.name) ? bodies[m.name] : null;
+  const body = own !== null ? `${own} ` : ret === 'void' ? '' : `return ${neutralOf(ret)}; `;
   return [`${mods} function ${kw}${m.name}(${params}):${ret} { ${body}}`];
 }
 
@@ -170,7 +180,7 @@ export function cutStandIn(className: string, rawSource: string): { source: stri
     if (m.kind === 'field') members.push(...fieldLines(c, m, constants));
     else if (m.kind === 'method' || m.kind === 'accessor') {
       if (m.kind === 'method' && m.isConstructor) hasConstructor = true;
-      members.push(...functionLines(c, m, simple, base !== null));
+      members.push(...functionLines(c, m, simple, base !== null, rule.bodies));
     }
   }
   if (!hasConstructor) members.unshift(...functionLines(c, { kind: 'method', isConstructor: true } as MethodNode, simple, base !== null));
