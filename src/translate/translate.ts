@@ -419,6 +419,20 @@ export function translateCore(source: string, options: TranslateOptions): Transl
   const shimUsed = [...refs.bare.keys()].filter(
     (n) => !refs.declared.has(n) && options.shimNames.has(n) && !plan.bindingOfBare.has(n),
   );
+  // A Shim class written with its Flash package: imported under its own name, or as `Shim_Name` when a class of the
+  // program (declared here or imported) holds that name in this file.
+  const flashBindings = new Map<string, string>();
+  for (const name of [...refs.flashNames.keys()].sort(cmp)) {
+    if (!options.shimNames.has(name)) continue;
+    const taken = refs.declared.has(name) || plan.bindingOfBare.has(name) || plan.imports.some((p) => p.binding === name);
+    if (!taken) {
+      flashBindings.set(name, name);
+      if (!shimUsed.includes(name)) shimUsed.push(name);
+    } else {
+      flashBindings.set(name, `Shim_${name}`);
+      shimUsed.push(`${name} as Shim_${name}`);
+    }
+  }
   const selfRegister = options.selfRegister === true && options.shimNames.has('registerDefinitions') && !refs.declared.has('registerDefinitions');
   if (selfRegister && !shimUsed.includes('registerDefinitions')) shimUsed.push('registerDefinitions');
   // A translated interface file names the token factory and the token type (design 21.5).
@@ -440,7 +454,7 @@ export function translateCore(source: string, options: TranslateOptions): Transl
 
   const cutActive = new Set<string>([...(options.cuts ?? [])].filter((q) => plan.imports.some((p) => p.target === q)));
   const rewriter = createRewriter(nodes, {
-    shimNames: options.shimNames, plan, tables, self: options.selfQualified, cutTargets: cutActive,
+    shimNames: options.shimNames, plan, tables, self: options.selfQualified, cutTargets: cutActive, flashBindings,
   });
   const classKey = (name: string): string =>
     name === selfSimple ? options.selfQualified : dot < 0 ? name : `${options.selfQualified.slice(0, dot)}.${name}`;

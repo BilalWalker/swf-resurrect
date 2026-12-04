@@ -43,6 +43,30 @@ export interface RewriteOptions {
    * Their import line is dropped or made type-only by the caller.
    */
   cutTargets?: ReadonlySet<QualifiedName>;
+  /**
+   * The binding of each Shim class the file names with its Flash package (`flash.utils.Timer`), by simple name: the
+   * name itself, or `Shim_Name` when a class of the program holds the name in this file (see flashClassSegment).
+   */
+  flashBindings?: ReadonlyMap<string, string>;
+}
+
+/**
+ * The class segment of a chain that starts at `flash`: the first segment after it that starts with a capital
+ * (`flash.events.TimerEvent.TIMER` gives the index of `TimerEvent`), else the last one. `segs` are the identifiers of
+ * the chain, `flash` first.
+ */
+export function flashClassSegment(segs: readonly string[]): number {
+  for (let k = 1; k < segs.length; k++) if (/^[A-Z]/.test(segs[k])) return k;
+  return segs.length - 1;
+}
+
+/** The binding of `flash.pkg.Name` written as a type, or null: the chain function of rewriteType for such a name. */
+function flashTypeBinding(options: RewriteOptions, text: string): string | null {
+  if (!text.startsWith('flash.')) return null;
+  const segs = text.split('.');
+  if (flashClassSegment(segs) !== segs.length - 1) return null;
+  const name = segs[segs.length - 1];
+  return options.shimNames.has(name) ? (options.flashBindings?.get(name) ?? name) : null;
 }
 
 /** A value use of an imported class in an expression (Requirement 37.2): `cuttable` inside a method body or an instance field initialiser. */
@@ -268,7 +292,7 @@ export function createRewriter(nodes: readonly Node[], options: RewriteOptions):
       }
     },
     type(slice: TokenSlice | null, ctx: RewriteContext): RewriteResult {
-      return rewriteType(slice, ctx, (text) => options.plan.bindingOfChain.get(text) ?? null);
+      return rewriteType(slice, ctx, (text) => options.plan.bindingOfChain.get(text) ?? flashTypeBinding(options, text));
     },
     fieldDefault(slice: TokenSlice | null): string | null {
       if (slice === null) return null;
@@ -295,6 +319,8 @@ export interface FileReferences {
   imports: ImportDecl[];
   bare: Map<string, number>;
   chains: Array<{ text: string; qn: QualifiedName; line: number }>;
+  /** Simple names of the classes written with their Flash package (`flash.utils.Timer`), with the first line. */
+  flashNames: Map<string, number>;
 }
 
 /**
@@ -309,6 +335,7 @@ export function collectReferences(
   const imports: ImportDecl[] = [];
   const bare = new Map<string, number>();
   const chains: FileReferences['chains'] = [];
+  const flashNames = new Map<string, number>();
   const addBare = (name: string, line: number): void => {
     const prev = bare.get(name);
     if (prev === undefined || line < prev) bare.set(name, line);
@@ -360,13 +387,19 @@ export function collectReferences(
           break;
         }
       }
-      // `flash.errors.IllegalOperationError` written out whole (FFDec does in a method it could not decompile): the
-      // class is the Shim's of that simple name, so the simple name is what is referenced.
-      if (!matched) addBare(t.text === 'flash' && j > i ? sig[j].text : t.text, t.line);
+      // `flash.errors.IllegalOperationError` written out whole (FFDec does in a method it could not decompile, and
+      // where a class of the program has the same simple name): the class is the Shim's of that simple name. It is
+      // not a bare name: a bare name could bind a class of the program (`utils.Timer` beside `flash.utils.Timer`).
+      if (!matched && t.text === 'flash' && j > i) {
+        const segs: string[] = [];
+        for (let k = i; k <= j; k += 2) segs.push(sig[k].text);
+        const name = segs[flashClassSegment(segs)];
+        if (!flashNames.has(name)) flashNames.set(name, t.line);
+      } else if (!matched) addBare(t.text, t.line);
       i = j + 1;
     }
   });
-  return { declared, imports, bare, chains };
+  return { declared, imports, bare, chains, flashNames };
 }
 
 /** The lines of the generated imports and their records (design 14.3, step 5). */
@@ -377,10 +410,18 @@ export function createImportLines(
 ): { lines: string[]; records: ImportRecord[] } {
   const lines: string[] = [];
   const records: ImportRecord[] = [];
+  // An entry is a name, or `Name as Binding` for a Shim class whose name a class of the program holds in this file.
   const shim = [...shimUsed].sort(cmp);
   if (shim.length > 0) {
     lines.push(`import { ${shim.join(', ')} } from '${shimSpecifier(selfPath)}';`);
-    records.push({ line: lines.length, kind: 'shim', names: shim.map((name) => ({ name })) });
+    records.push({
+      line: lines.length,
+      kind: 'shim',
+      names: shim.map((entry) => {
+        const at = entry.indexOf(' as ');
+        return at < 0 ? { name: entry } : { name: entry.slice(0, at), alias: entry.slice(at + 4) };
+      }),
+    });
   }
   const classes = plan.imports
     .map((p) => ({ p, spec: relativeSpecifier(selfPath, canonicalClassPath(p.target)) }))
@@ -689,7 +730,7 @@ class ExprRewriter {
   }
 
   private readonly opts: RewriteOptions;
-  private readonly chainOfType: ChainBinding = (text) => this.opts.plan.bindingOfChain.get(text) ?? null;
+  private readonly chainOfType: ChainBinding = (text) => this.opts.plan.bindingOfChain.get(text) ?? flashTypeBinding(this.opts, text);
 
   run(): string {
     return this.range(0, this.toks.length);
@@ -837,11 +878,18 @@ class ExprRewriter {
       if (c !== null) return c;
     }
     if (t.text === 'flash' && this.isP(i + 1, '.') && isReference(this.toks, i) && !this.locals.has('flash')) {
-      // flash.<package>.<Class> -> the Shim class of that simple name, when the Shim has it.
+      // flash.<package>.<Class> -> the Shim class of that simple name, when the Shim has it. A member read after the
+      // class stays (`flash.events.TimerEvent.TIMER`), and the binding is `Shim_Name` when a class of the program
+      // holds the simple name in this file.
+      const segs = ['flash'];
       let j = i;
-      while (this.isP(j + 1, '.') && this.toks[j + 2] !== undefined && this.toks[j + 2].kind === 'id') j += 2;
-      const last = this.toks[j].text;
-      if (j > i && this.opts.shimNames.has(last)) return { text: last, next: j + 1 };
+      while (this.isP(j + 1, '.') && this.toks[j + 2] !== undefined && this.toks[j + 2].kind === 'id') {
+        j += 2;
+        segs.push(this.toks[j].text);
+      }
+      const at = flashClassSegment(segs);
+      const name = segs[at];
+      if (j > i && this.opts.shimNames.has(name)) return { text: this.opts.flashBindings?.get(name) ?? name, next: i + 2 * at + 1 };
     }
     const cast = this.classCast(i, hi);
     if (cast !== null) return cast;

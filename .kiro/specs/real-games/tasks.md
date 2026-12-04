@@ -249,6 +249,16 @@ Where a commit body says what it did not verify, the task repeats it. Those item
   - Tests: `test/unit/definitionTopLevel.test.ts` (new): the ten classes, an empty copy of an Array and of an Object through the name of the value, `hasDefinitionNamed`, Error #1065 for an unknown name, a registered class first
   - _Requirements: 18 (no criterion names the top-level classes yet)_
 
+- [x] 86. Translate: a Flash class written with its package is the Shim's class, beside a program class of that name
+  - bloons-tower-defense-5 stopped in `utils.Timer.start` ("Cannot read properties of undefined (reading 'addProcessable')"). Not an order or timing difference from Flash. `levels.Level` declares `cashTimer:flash.utils.Timer = new flash.utils.Timer(100,1)` and the game has its own `utils.Timer`, whose constructor calls `start()`, which reads `Main.instance.level`. The Translator wrote the Flash name as the bare `Timer`, which the file binds to the game's class, so `new Level()` built a game Timer before `Main.instance.level` was assigned. Flash builds a `flash.utils.Timer` there, which touches nothing.
+  - Two faults in one place. `collectReferences` in `src/translate/rewrite.ts` recorded `flash.pkg.Name` as the bare name `Name`, which can bind a class of the program; and both it and the expression rewrite took the last segment of the chain as the class, so `flash.events.TimerEvent.TIMER` (last segment `TIMER`) was left as written, a `flash` that does not exist at run time.
+  - Now the class is the first segment after `flash` that starts with a capital (`flashClassSegment`), a member read after it stays, and the name is kept apart from the bare names (`FileReferences.flashNames`). `src/translate/translate.ts` imports the Shim class under its own name, or as `Name as Shim_Name` when the file declares or imports a program class under that name; the expression rewrite and the type rewrite (`flashTypeBinding`) write that binding. `createImportLines` records the alias.
+  - Not done: the call form `flash.utils.Timer(x)` as a cast still gives a call of the class. No file of this game has it.
+  - bloons-tower-defense-5, Play_Check v4: 12 colours, idle change 0.02, input change 0.02, 2 errors, type-error places 183 to 181. It stops next in `gui.ingame.NeutralState`: "Cannot read properties of undefined (reading 'changeState')". The constructor runs `this.childState.changeState(...)` before `super()`, and `childState` has the initialiser `new Machine()`. The pre-`super()` form (task 80, Requirement 18.6) reads the field from a local `__pre_childState` that is never given the initialiser's value. Flash runs field initialisers before the constructor body, so the field holds a Machine there. Not fixed here: it is the pre-`super()` rule, which another branch is changing.
+  - Commits: this commit
+  - Tests: `test/unit/flashQualifiedShimClass.test.ts` (new): the Shim class under `Shim_Name` beside a program class of the name, `new`, a static read with its member name, the type, the program class under its bare name, and the plain binding where no program class has the name
+  - _Requirements: 17 (no criterion names a Flash class written with its package yet)_
+
 ### Block D: Translate fixes
 
 - [x] 21. Translate: casts, type tests and primitive constructors
