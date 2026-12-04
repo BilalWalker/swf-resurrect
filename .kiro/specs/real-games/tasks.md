@@ -266,6 +266,14 @@ Where a commit body says what it did not verify, the task repeats it. Those item
   - Tests: `test/unit/flashQualifiedShimClass.test.ts` (new): the Shim class under `Shim_Name` beside a program class of the name, `new`, a static read with its member name, the type, the program class under its bare name, and the plain binding where no program class has the name
   - _Requirements: 17 (no criterion names a Flash class written with its package yet)_
 
+- [x] 87. Translate: `x is Class(c)` tests against the class the expression gives
+  - mario_crossover_3 stopped in `CustomMovieClip.removeObjsFromFrames`, reached from `new Bass` through `finalCreateMaster` and `setObjsToRemoveFromFrames`: "((typeof _loc12_) === "function") is not a function". The source reads `_loc12_ == param1 || param1 is Class && _loc12_ is Class(param1) || ...`. The rewrite of `is` took `Class` as the type, wrote the function test for it and left `(param1)` after it as a call on the boolean.
+  - `typeOperator` in `src/translate/rewrite.ts`: when the type after `is` or `instanceof` is followed by `(`, the right operand is an expression that gives the class, and the test is `isInstanceOf(x, <expr>)`. For the cast `Class(c)` the expression is `c`, as Requirement 14.1 reads a `Class(x)` call as a cast. `x is Class` alone keeps the function test.
+  - mario_crossover_3, Play_Check v4, before (`0c5b82a`) and after: errors 2275 to 2203, idle change 29.57 to 29.55, input change 0.04 to 0.30, 14 colours. Level 1-1 draws, with no player. The next stop is "frame is outside of range" in a `addedToStage` listener; not traced in this task.
+  - Commits: this commit
+  - Tests: `test/unit/isClassExpression.test.ts` (new): the emitted `isInstanceOf(o, p)`, `is Class` alone unchanged, and at run time a class, a name and another value, and the `instanceof` form
+  - _Requirements: 14.1_
+
 ### Block D: Translate fixes
 
 - [x] 21. Translate: casts, type tests and primitive constructors

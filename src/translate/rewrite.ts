@@ -1777,6 +1777,17 @@ class ExprRewriter {
     if (i + 1 >= this.toks.length) throw new ExprError(`"${word}" without a type`);
     const rhs = parseType(this.toks, i + 1, this.chainOfType);
     if (rhs === null) throw new ExprError(`unsupported type after "${word}"`);
+    if (word !== 'as' && this.isP(rhs.next, '(')) {
+      // `x is Class(c)`: the right operand is an expression (a cast or call) that gives the class, not a type name.
+      const from = this.operandStart(i, lo);
+      if (from >= i) throw new ExprError(`"${word}" without an operand`);
+      const close = this.closeOf(rhs.next, this.toks.length);
+      // `Class(c)` casts c to Class, which gives c itself; JavaScript has no `Class` to call.
+      const castOnly = rhs.next === i + 2 && this.toks[i + 1].text === 'Class' && !this.locals.has('Class');
+      if (castOnly && close === rhs.next + 1) throw new ExprError(`"${word} Class()" without an argument`);
+      const cls = castOnly ? this.range(rhs.next + 1, close) : this.range(i + 1, close + 1);
+      return { text: '', next: close + 1, wrap: { from, before: 'isInstanceOf(', after: `, ${cls})` } };
+    }
     if (word !== 'as') {
       const first = this.toks[i + 1].text;
       const single = rhs.next === i + 2;
