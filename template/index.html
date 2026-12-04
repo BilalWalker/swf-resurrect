@@ -8,20 +8,76 @@
       html, body { margin: 0; height: 100%; background: #202020; }
       body { display: flex; align-items: center; justify-content: center; }
       canvas { max-width: 100%; max-height: 100%; touch-action: none; }
+      /* Loading panel (real-games Requirement 26): on the page from the first paint, outside the canvas. */
+      #swf-resurrect-loading {
+        position: fixed; inset: 0; z-index: 10; box-sizing: border-box; padding: 24px;
+        display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+        background: #0a0e14; color: #ebe7dc; text-align: center;
+        font: 15px/1.4 system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+      }
+      #swf-resurrect-loading[hidden] { display: none; }
+      #swf-resurrect-loading-name {
+        margin: 0; max-width: 90%; overflow-wrap: anywhere; font-weight: 400; font-size: 26px; color: #e2c479;
+        font-family: 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif;
+      }
+      #swf-resurrect-loading-step { margin: 0; color: #a4adb8; }
+      #swf-resurrect-loading-track {
+        width: min(420px, 80%); height: 8px; border-radius: 4px; overflow: hidden;
+        background: #18212d; border: 1px solid #2b3442;
+      }
+      #swf-resurrect-loading-bar { width: 0; height: 100%; background: #7ef2b8; }
+      #swf-resurrect-loading-count { margin: 0; min-height: 1.4em; color: #7f8994; font-size: 13px; font-variant-numeric: tabular-nums; }
+      #swf-resurrect-loading-error {
+        margin: 0; max-width: min(640px, 90%); overflow-wrap: anywhere; color: #ff9a8a;
+        font: 13px/1.5 ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+      }
+      #swf-resurrect-loading[data-state="failed"] #swf-resurrect-loading-track,
+      #swf-resurrect-loading[data-state="failed"] #swf-resurrect-loading-count { display: none; }
     </style>
   </head>
   <body>
+    <div id="swf-resurrect-loading" role="status" aria-live="polite">
+      <h1 id="swf-resurrect-loading-name"></h1>
+      <p id="swf-resurrect-loading-step">Loading the game code</p>
+      <div id="swf-resurrect-loading-track"><div id="swf-resurrect-loading-bar"></div></div>
+      <p id="swf-resurrect-loading-count"></p>
+      <p id="swf-resurrect-loading-error" role="alert" hidden></p>
+    </div>
     <script>
       // Load_Error_Report: a module that fails to evaluate never reaches main.ts, so this runs first.
       (function () {
+        var panel = document.getElementById('swf-resurrect-loading');
+        // The Verify_Stage compares pixels: no panel there. The name is the page's title.
+        if (/[?&]timelineOnly(=|&|$)/.test(window.location.search)) panel.hidden = true;
+        document.getElementById('swf-resurrect-loading-name').textContent = document.title;
+        // The panel says what failed while it is still on the page (main.ts removes it at the first frame).
+        function show(file, text) {
+          var el = document.getElementById('swf-resurrect-loading');
+          if (!el || el.getAttribute('data-state') === 'failed') return;
+          el.setAttribute('data-state', 'failed');
+          document.getElementById('swf-resurrect-loading-step').textContent = 'The game could not be loaded';
+          var err = document.getElementById('swf-resurrect-loading-error');
+          err.textContent = (file ? 'Loading failed at ' + file + ': ' : 'Loading failed: ') + text;
+          err.hidden = false;
+        }
         function fail(reason) {
           var text = reason && reason.message ? reason.message : String(reason);
           var o = window.__swfResurrect;
           if (o && o.ready) return;
           window.__swfResurrect = { ready: false, error: text };
+          show(null, text);
         }
         window.addEventListener('error', function (e) { fail(e.error || e.message); });
         window.addEventListener('unhandledrejection', function (e) { fail(e.reason); });
+        // A script or module file that cannot be fetched fires `error` on its element only; it does not bubble.
+        window.addEventListener('error', function (e) {
+          var t = e.target;
+          if (t && t !== window && t.tagName === 'SCRIPT') {
+            var file = t.getAttribute('src') || 'the game code';
+            window.__swfResurrect = { ready: false, error: 'the file could not be fetched: ' + file };
+            show(file, 'the file could not be fetched');
+          }
+        }, true);
       })();
     </script>
     <script type="module" src="./src/main.ts"></script>

@@ -36,12 +36,14 @@ export interface CliOptions {
   runLimit?: string;
   stageLimit?: string;
   sideFilesDir?: string;
+  /** The game's name for the emitted page (real-games Requirement 26). */
+  title?: string;
 }
 
 export type ParsedArgs = { ok: true; options: CliOptions } | { ok: false; message: string; exitCode: 2 };
 
 export const USAGE =
-  'Usage: pipeline <input.swf> <output-dir> [--force] [--work-dir <dir>] [--keep-work] [--ffdec <jar>] [--handwritten <dir>] [--verify] [--verify-frames <n>] [--reference-dir <dir>] [--max-size <MiB>] [--run-limit <seconds>] [--stage-limit <seconds>] [--side-files <dir>]';
+  'Usage: pipeline <input.swf> <output-dir> [--force] [--work-dir <dir>] [--keep-work] [--ffdec <jar>] [--handwritten <dir>] [--verify] [--verify-frames <n>] [--reference-dir <dir>] [--max-size <MiB>] [--run-limit <seconds>] [--stage-limit <seconds>] [--side-files <dir>] [--title <text>]';
 
 /** Pure: argv excludes the node binary and script path. Usage errors give exit code 2. */
 export function parseArgs(argv: readonly string[]): ParsedArgs {
@@ -64,6 +66,7 @@ export function parseArgs(argv: readonly string[]): ParsedArgs {
         'run-limit': { type: 'string' },
         'stage-limit': { type: 'string' },
         'side-files': { type: 'string' },
+        title: { type: 'string' },
       },
     });
   } catch (err) {
@@ -83,6 +86,7 @@ export function parseArgs(argv: readonly string[]): ParsedArgs {
     ['--handwritten', values.handwritten],
     ['--reference-dir', values['reference-dir']],
     ['--side-files', values['side-files']],
+    ['--title', values.title],
   ] as const) {
     if (v === '') return { ok: false, message: `${name} needs a non-empty value\n${USAGE}`, exitCode: 2 };
   }
@@ -114,6 +118,7 @@ export function parseArgs(argv: readonly string[]): ParsedArgs {
   if (values['run-limit'] !== undefined) options.runLimit = values['run-limit'];
   if (values['stage-limit'] !== undefined) options.stageLimit = values['stage-limit'];
   if (values['side-files'] !== undefined) options.sideFilesDir = values['side-files'];
+  if (values.title !== undefined) options.title = values.title;
   if (values.verify === true) options.verify = true;
   if (verifyFramesText !== undefined) options.verifyFrames = Number(verifyFramesText);
   return { ok: true, options };
@@ -283,6 +288,7 @@ export async function main(argv: readonly string[], deps: MainDeps = {}): Promis
   };
   if (o.workDir !== undefined) args.workDir = o.workDir;
   if (sideFiles !== undefined) args.sideFiles = sideFiles;
+  if (o.title !== undefined) args.title = o.title;
   if (o.verify === true) args.verify = o.verifyFrames === undefined ? {} : { frames: o.verifyFrames };
   const stages = deps.stages ?? realStages;
   if (deps.signals === false) return runPipeline(args, stages, io);

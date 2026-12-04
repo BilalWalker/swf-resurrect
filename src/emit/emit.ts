@@ -27,6 +27,8 @@ export interface EmitOptions {
   cwd: string;
   homeDir: string;
   templateDir: string;
+  /** The game's name for the page title and the loading panel (real-games Requirement 26). Absent: the SWF's file name without `.swf`. */
+  title?: string;
   /** Emitted translated classes; the pipeline passes them from the translate stage (default none). */
   translated?: readonly TranslatedClass[];
   /** ActionScript 1/2: the translated units, the SWF version and the linkage names (AVM1 contract point 4). Absent for AS3. */
@@ -184,6 +186,7 @@ export async function emit(artifact: ConvertedArtifact, options: EmitOptions): P
     scene: artifact.scene,
     sceneJson: serialiseScene(artifact.scene),
     templates: await loadTemplates(options.templateDir),
+    title: options.title ?? basename(options.swfPath).replace(/\.swf$/i, ''),
     translated: options.translated ?? [],
     handwritten: await loadHandwritten(options.handwrittenDir),
     ...(options.avm1 === undefined ? {} : { avm1: options.avm1 }),

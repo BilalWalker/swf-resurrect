@@ -15,6 +15,7 @@ import { loadEmbeddedBitmaps } from '../runtime/embeddedBitmaps';
 import { loadEmbeddedBinaries } from '../runtime/embeddedBinaries';
 import { loadPlacedBitmaps } from '../runtime/placedBitmaps';
 import { parseTimelineOnly, runTimelineOnly } from './timelineOnly';
+import { LoadingPanel, countLoadItems, findPanel } from '../runtime/loadingPanel';
 
 declare global {
   interface Window {
@@ -43,6 +44,9 @@ async function fetchText(url: string): Promise<string> {
   return response.text();
 }
 
+// The loading panel of index.html (real-games Requirement 26). It is moved only by items that have been loaded.
+const panel = new LoadingPanel(findPanel(document));
+
 async function boot(): Promise<void> {
   // TextField.textWidth is measured in the browser (Named_Limit device-font-metrics).
   const measureContext = document.createElement('canvas').getContext('2d');
@@ -55,11 +59,21 @@ async function boot(): Promise<void> {
   const backend = new PixiBackend();
 
   // Req 6.6 and 6.7: on failure an error is shown and no frame is rendered.
-  const loaded = await loadScene(fetchText, backend);
+  const embedded = (classes as Record<string, unknown>).embeddedBitmaps;
+  const binaries = (classes as Record<string, unknown>).embeddedBinaries;
+  panel.setStep('scene');
+  const loaded = await loadScene(fetchText, backend, (what, sc) => {
+    if (what === 'scene') {
+      panel.setTotal(countLoadItems(sc, Array.isArray(embedded) ? embedded.length : 0, Array.isArray(binaries) ? binaries.length : 0));
+      panel.loaded();
+      panel.setStep('shapes');
+    } else panel.loaded();
+  });
   if (loaded === null) {
     // 25.6: a load error is the only startup failure. loadScene has put the reason in the alert; keep it and name the stage.
     const reason = document.getElementById('swf-resurrect-error')?.textContent ?? 'the scene or an asset could not be loaded';
     backend.showError(`Startup failed: ${reason}`);
+    panel.fail(null, reason);
     return;
   }
   const only = parseTimelineOnly(window.location.search);
@@ -87,14 +101,18 @@ async function boot(): Promise<void> {
   const play = new URLSearchParams(window.location.search).get('play') === '1';
   const manual = new ManualClock();
   const errors: Array<{ site: string; message: string }> = [];
+  const one = (): void => panel.loaded();
   // Classes linked to a bitmap character (only in a project that has some) get their pixels at construction.
-  const embedded = (classes as Record<string, unknown>).embeddedBitmaps;
-  if (Array.isArray(embedded) && embedded.length > 0) await loadEmbeddedBitmaps(embedded);
-  // Classes linked to embedded binary data (a ByteArrayAsset) hold their bytes at construction.
-  const binaries = (classes as Record<string, unknown>).embeddedBinaries;
-  if (Array.isArray(binaries) && binaries.length > 0) await loadEmbeddedBinaries(binaries);
+  panel.setStep('images');
+  if (Array.isArray(embedded) && embedded.length > 0) await loadEmbeddedBitmaps(embedded, undefined, one);
   // A bitmap placed directly on a timeline is shown from its decoded image (real-games design D41).
-  const bitmapPixels = await loadPlacedBitmaps(scene);
+  const bitmapPixels = await loadPlacedBitmaps(scene, undefined, undefined, one);
+  // Classes linked to embedded binary data (a ByteArrayAsset) hold their bytes at construction.
+  if (Array.isArray(binaries) && binaries.length > 0) {
+    panel.setStep('data');
+    await loadEmbeddedBinaries(binaries, undefined, one);
+  }
+  panel.setStep('starting');
   const player = new Player({
     scene,
     backend,
@@ -186,11 +204,15 @@ async function boot(): Promise<void> {
         return [...limits];
       },
     };
+    // The test drives the drawing: the panel must not be in its pictures.
+    panel.remove();
     return;
   }
   const loop = (): void => {
     player.update();
     app.render();
+    // The first frame is drawn: the loading panel leaves the page.
+    panel.remove();
     requestAnimationFrame(loop);
   };
   requestAnimationFrame(loop);
@@ -203,4 +225,5 @@ boot().catch((err: unknown) => {
     window.__swfResurrect = { ready: false, error: message };
   }
   new PixiBackend().showError(`Startup failed: ${message}`);
+  panel.fail(null, message);
 });

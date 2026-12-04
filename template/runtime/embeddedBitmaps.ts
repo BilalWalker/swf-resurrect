@@ -18,7 +18,7 @@ export async function decodeImagePixels(url: string): Promise<RasterizedPixels> 
 }
 
 /** Fetches and decodes each image (`assetBase` + path) and installs the lookup by class (or a class it extends). */
-export async function loadEmbeddedBitmaps(list: ReadonlyArray<readonly [Function, string]>, assetBase = 'assets/'): Promise<void> {
+export async function loadEmbeddedBitmaps(list: ReadonlyArray<readonly [Function, string]>, assetBase = 'assets/', onItem?: () => void): Promise<void> {
   const byClass = new Map<Function, RasterizedPixels>();
   for (const [cls, path] of list) {
     try {
@@ -26,6 +26,7 @@ export async function loadEmbeddedBitmaps(list: ReadonlyArray<readonly [Function
     } catch {
       namedLimit(`embedded-bitmap-not-loaded:${path}`, 'the image of a bitmap symbol could not be decoded; its class has no pixels');
     }
+    onItem?.();
   }
   setEmbeddedPixelsLookup((cls) => {
     for (let c: unknown = cls; typeof c === 'function' && c !== Function.prototype; c = Object.getPrototypeOf(c)) {

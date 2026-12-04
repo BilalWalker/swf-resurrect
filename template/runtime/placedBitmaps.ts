@@ -14,6 +14,8 @@ export async function loadPlacedBitmaps(
   scene: SceneJson,
   assetBase = 'assets/',
   decode: (url: string) => Promise<RasterizedPixels> = decodeImagePixels,
+  /** Called once for each bitmap symbol when its image has been handled, decoded or not (the loading panel). */
+  onItem?: () => void,
 ): Promise<Map<number, RasterizedPixels>> {
   const pixels = new Map<number, RasterizedPixels>();
   for (const [key, sym] of Object.entries(scene.symbols)) {
@@ -23,6 +25,7 @@ export async function loadPlacedBitmaps(
     } catch {
       namedLimit(`placed-bitmap-not-loaded:${sym.image}`, 'the image of a placed bitmap could not be decoded; the bitmap is shown transparent');
     }
+    onItem?.();
   }
   return pixels;
 }

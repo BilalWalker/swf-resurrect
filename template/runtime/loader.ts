@@ -25,7 +25,11 @@ function describe(err: unknown): string {
  * invalid or unreachable Scene_JSON (Req 6.6) or a failed or refused shape load (Req 6.7).
  * The caller must not start playback on null.
  */
-export async function loadScene(fetchText: FetchText, backend: RenderBackend): Promise<LoadedScene | null> {
+export async function loadScene(
+  fetchText: FetchText, backend: RenderBackend,
+  /** Called when the scene has been parsed, then once for each shape that has been loaded (the loading panel). */
+  onLoaded?: (what: 'scene' | 'shape', scene: SceneJson) => void,
+): Promise<LoadedScene | null> {
   let scene: SceneJson;
   try {
     scene = parseScene(await fetchText(SCENE_URL));
@@ -33,6 +37,7 @@ export async function loadScene(fetchText: FetchText, backend: RenderBackend): P
     backend.showError(`Scene_JSON failed to load (${SCENE_URL}): ${describe(err)}`);
     return null;
   }
+  onLoaded?.('scene', scene);
 
   const shapeBounds = new Map<number, ShapeBounds>();
   const shapes = new Map<number, ShapeJson>();
@@ -43,6 +48,7 @@ export async function loadScene(fetchText: FetchText, backend: RenderBackend): P
       const shape = parseShapeJson(await fetchText(`${ASSET_BASE}${sym.file}`));
       shapeBounds.set(id, await backend.loadShape(id, shape, ASSET_BASE));
       shapes.set(id, shape);
+      onLoaded?.('shape', scene);
     } catch (err) {
       backend.showError(`Shape asset ${sym.file} failed to load: ${describe(err)}`);
       return null;

@@ -240,6 +240,8 @@ export interface PipelineArgs {
   keepWork: boolean;
   ffdecJarPath: string;
   templateDir: string;
+  /** The game's name for the emitted page (`--title`, real-games Requirement 26); absent: the SWF's file name. */
+  title?: string;
   handwrittenDir: string | null;
   /** Class names that have a handwritten translation in handwrittenDir. */
   handwrittenClasses: readonly string[];
@@ -660,6 +662,8 @@ export async function runPipeline(args: PipelineArgs, stages: PipelineStages, io
         cwd: args.cwd,
         homeDir: args.homeDir,
         templateDir: args.templateDir,
+      ...(args.title === undefined ? {} : { title: args.title }),
+        ...(args.title === undefined ? {} : { title: args.title }),
         handwrittenDir: null,
         translated: [],
         avm1: { units, swfVersion, exports: t.exports.table, ...(facts?.declaredLength === undefined || facts.declaredLength === null ? {} : { fileLength: facts.declaredLength }) },
@@ -715,6 +719,7 @@ export async function runPipeline(args: PipelineArgs, stages: PipelineStages, io
       cwd: args.cwd,
       homeDir: args.homeDir,
       templateDir: args.templateDir,
+      ...(args.title === undefined ? {} : { title: args.title }),
       handwrittenDir: args.handwrittenDir,
       translated: translatedClasses,
       onWrite: (p: string) => { journal.push(p); },

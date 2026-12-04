@@ -304,6 +304,18 @@ Where a commit body says what it did not verify, the task repeats it. Those item
   - Tests: `test/unit/cutSilentRecord.test.ts` (new): the stand-in's `recordTrack` body, 1000 ms is 352800 bytes and the position is 0, rounding to a whole sample and one sample for 0 ms, appending after the buffer's contents, no buffer; `test/unit/classCuts.test.ts` unchanged
   - _Requirements: 24.4_
 
+- [x] 91. Template: a loading panel on the game page until the first frame
+  - Owner decision 22, Requirement 26, design D43. The page of a converted game was blank from the first paint until the game drew, and a load that failed left it blank.
+  - `template/index.html` holds the panel (`#swf-resurrect-loading`: name, step line, bar, count, error line) as plain HTML and inline CSS in the site's colours, so it paints before the game code arrives. The inline script puts the page title in it, hides it with `?timelineOnly`, and writes a failure into it: the Load_Error_Report it already made, and a script file that could not be fetched.
+  - `template/runtime/loadingPanel.ts` (new): `LoadingPanel` (`setTotal`, `setStep`, `loaded`, `fail`, `remove`) and `countLoadItems`. The total is the scene file, each shape, each bitmap symbol, each embedded bitmap and each embedded binary. No clock: the bar moves only when a file is handled.
+  - `loadScene`, `loadPlacedBitmaps`, `loadEmbeddedBitmaps` and `loadEmbeddedBinaries` take an optional callback, called once per item. `template/src/main.ts` drives the panel from them, calls `fail` when the load or the boot throws, and removes the panel after the first `app.render()` (when the Player is built with `?play=1`).
+  - The name: Emit writes `<title>` (`withTitle` in `src/emit/planEmit.ts`) from the new `--title` of the CLI, else the SWF's file name without `.swf`. The web server passes the uploaded file's name.
+  - Named limits: while the game code is fetched the bar is empty and there is no count, since the page cannot know that file's size; an image that fails to decode still counts as handled (the game runs without it, as before); a game that never draws a frame keeps the panel, so Play_Check may read it as stuck where it read blank; a conversion served from the web cache keeps the name it was converted with.
+  - duck-life-4, Play_Check v4 with the panel: ALIVE, 226 colours, idle change 4.16, input change 45, 0 errors. On a connection slowed to 1500 kbps the panel showed "Loading the game code", "Loading the scene", "Loading shapes" with "515 of 1743 files", and was gone when the game drew. With shape files answering 404 it stayed with "Loading failed: Shape asset 10.shape.json failed to load: HTTP 404". No other game was converted for this task.
+  - Commits: this commit
+  - Tests: `test/unit/loadingPanel.test.ts` (new): the count of items; step, bar and count; no clock in the module or the page; removed once; a failure stays with the file and the error; a page without the panel; the loader callbacks; a whole load fills the bar; the page's markup, no outside host, `?timelineOnly`, a script that fails to load; `withTitle` escaping; `--title` in the CLI and the server's arguments.
+  - _Requirements: 26.1, 26.2, 26.3, 26.4, 26.5, 26.6, 26.7_
+
 ### Block D: Translate fixes
 
 - [x] 21. Translate: casts, type tests and primitive constructors

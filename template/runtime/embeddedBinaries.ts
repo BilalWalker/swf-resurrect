@@ -4,7 +4,7 @@ import { setEmbeddedBytesLookup } from '../shim/ByteArray';
 import { namedLimit } from '../shim/errorSink';
 
 /** Fetches each file (`assetBase` + path) and installs the lookup by class (or a class it extends). */
-export async function loadEmbeddedBinaries(list: ReadonlyArray<readonly [Function, string]>, assetBase = 'assets/'): Promise<void> {
+export async function loadEmbeddedBinaries(list: ReadonlyArray<readonly [Function, string]>, assetBase = 'assets/', onItem?: () => void): Promise<void> {
   const byClass = new Map<Function, Uint8Array>();
   for (const [cls, path] of list) {
     try {
@@ -14,6 +14,7 @@ export async function loadEmbeddedBinaries(list: ReadonlyArray<readonly [Functio
     } catch {
       namedLimit(`embedded-binary-not-loaded:${path}`, 'the embedded binary data of a class could not be loaded; its ByteArray is empty');
     }
+    onItem?.();
   }
   setEmbeddedBytesLookup((cls) => {
     for (let c: unknown = cls; typeof c === 'function' && c !== Function.prototype; c = Object.getPrototypeOf(c)) {

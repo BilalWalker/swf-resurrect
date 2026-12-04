@@ -16,6 +16,8 @@ export interface PipelineCommand {
   referenceDir?: string;
   /** The files of a zip upload (`--side-files`). */
   sideFilesDir?: string;
+  /** The game's name for its page and loading panel (`--title`). */
+  title?: string;
 }
 
 /** node --import tsx src/pipeline/cli.ts ...: one Node process, no tsx wrapper process. */
@@ -39,6 +41,7 @@ export function cliArgs(c: PipelineCommand): string[] {
     String(c.runLimitS),
     ...(c.referenceDir === undefined ? [] : ['--reference-dir', c.referenceDir]),
     ...(c.sideFilesDir === undefined ? [] : ['--side-files', c.sideFilesDir]),
+    ...(c.title === undefined ? [] : ['--title', c.title]),
   ];
 }
 

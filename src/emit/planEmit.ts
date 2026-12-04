@@ -32,6 +32,8 @@ export interface EmitInput {
   scene: SceneJson;
   sceneJson: string; // canonical text of scene.json
   templates: TemplateFile[];
+  /** The game's name: the text of `<title>` in index.html, which the loading panel shows (real-games Requirement 26). Absent: the template's own. */
+  title?: string;
   /** Emitted translated classes (the emit closure). */
   translated: readonly TranslatedClass[];
   /** Override_Directory contents: an override replaces the translated text of the same class. */
@@ -65,6 +67,14 @@ const CLASSES_PATH = 'src/classes.ts';
 const MAIN_PATH = 'src/main.ts';
 const AVM1_RUNTIME_DIR = 'avm1/';
 const PACKAGE_PATH = 'package.json';
+const INDEX_PATH = 'index.html';
+
+/** index.html with the text of its `<title>` replaced by the game's name, HTML-escaped; unchanged when it has no title. */
+export function withTitle(html: string, title: string): string {
+  const text = title.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  if (text === '') return html;
+  return html.replace(/<title>[^<]*<\/title>/, () => `<title>${text}</title>`);
+}
 
 function byCodeUnit(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
@@ -261,7 +271,7 @@ export function planEmitDetailed(
     if (t.path === CLASSES_PATH || t.path === PACKAGE_PATH) continue; // generated below
     // The AVM1 runtime (template/avm1/) goes only into an ActionScript 1/2 project, so an AS3 project stays as it was.
     if (input.avm1 === undefined && t.path.startsWith(AVM1_RUNTIME_DIR)) continue;
-    files.set(t.path, lf(t.content));
+    files.set(t.path, t.path === INDEX_PATH && input.title !== undefined ? withTitle(lf(t.content), input.title) : lf(t.content));
   }
 
   const linked = linkedClassNames(input.scene);

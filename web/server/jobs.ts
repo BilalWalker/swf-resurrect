@@ -651,6 +651,8 @@ export class JobManager {
     const ref = job.sample === null ? null : join(this.samplesDir, job.sample, 'reference');
     const besideRef = ref !== null && job.swfPath === join(this.samplesDir, job.sample ?? '', 'test.swf');
     const referenceDir = ref !== null && !besideRef && existsSync(ref) ? ref : undefined;
+    // The name the site shows for the job is the game's name on its own page (the upload is stored as upload.swf).
+    const title = job.name.replace(/\.swf$/i, '').trim();
     return {
       repoRoot: this.opts.repoRoot,
       swfPath: job.swfPath,
@@ -660,6 +662,7 @@ export class JobManager {
       runLimitS,
       ...(referenceDir === undefined ? {} : { referenceDir }),
       ...(job.zipMain === null ? {} : { sideFilesDir: join(job.dir, 'input', 'files') }),
+      ...(title === '' ? {} : { title }),
     };
   }
 
