@@ -72,6 +72,7 @@ describe('describeType lists public variables', () => {
       { name: 'tags', type: 'Array', isStatic: false, variable: true },
       { name: 'KIND', type: 'int', isStatic: false },
       { name: 'count', type: 'int', isStatic: true, variable: true },
+      { name: 'twice', type: 'Number', isStatic: false, access: 'readonly' },
     ]);
   });
 
@@ -123,7 +124,7 @@ describe('describeType lists public variables', () => {
       expect(Shot.listed(new Shot())).not.toContain('KIND:int');
       const limits = takeNamedLimits();
       expect(limits.map((l) => l.id)).toEqual(['describeType-constants-only']);
-      expect(limits[0]!.detail).toContain('methods, instance accessors');
+      expect(limits[0]!.detail).toContain('methods, the accessors of a Flash base class');
       expect(limits[0]!.detail).not.toContain('variables, methods');
     });
 

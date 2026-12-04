@@ -231,6 +231,15 @@ Where a commit body says what it did not verify, the task repeats it. Those item
   - Tests: `test/unit/dictionaryStaticChain.test.ts` (new): read and store through `Main.instance.factory.table`, a static Dictionary of another class, and the three cases that keep index syntax
   - _Requirements: 13 (the Dictionary rule is as3-coverage Requirement 13.2)_
 
+- [x] 84. Translate and Emit: `describeType` of an instance lists its public accessors
+  - Owner decision 17 ("Yes, approve it"), Requirement 18.8 as amended, real-games design D39. After tasks 82 and 83, bloons-tower-defense-5 `ObjectHelper.clone` returned an empty weapon: its classes hold their values in private fields behind public `get`/`set` pairs and `clone` copies them through `describeType(obj).accessor`.
+  - `publicConstants` in `src/translate/planTranslate.ts` records public instance accessors as it records the static ones, with the static flag false (a static and an instance accessor of one name are two entries). The `describeType` function in `src/emit/planEmit.ts` writes them for an instance, walking the class and its translated bases: a name is listed once, a getter and a setter declared in different classes of the chain give `readwrite`, and `declaredBy` is the most derived class that declares one. Private, protected and internal accessors are not listed. The Named_Limit `describeType-constants-only` keeps its id; its text now leaves out methods, the accessors of a Flash base class, the prototype accessor, metadata and factory.
+  - Expectations changed with the rule, not weakened: `describeTypeConstants.test.ts` and `describeTypeVariables.test.ts` now expect the instance accessor of their fixtures in the recorded list, and one accessor (it was none) for an instance.
+  - bloons-tower-defense-5, Play_Check v4: the clone now carries its values and the game passes `++clone.projectile.pierce`. It stops next on `getDefinitionByName("Array")` (task 85).
+  - Commits: this commit
+  - Tests: `test/unit/describeTypeAccessors.test.ts` (new): the recorded list, own and inherited accessors with the four attributes, a getter and a setter in different classes, static against instance, a clone helper that copies through the list, the Named_Limit text, a value of no translated class
+  - _Requirements: 18.8_
+
 ### Block D: Translate fixes
 
 - [x] 21. Translate: casts, type tests and primitive constructors

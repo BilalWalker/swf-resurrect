@@ -57,15 +57,15 @@ export interface TranslatedClass {
   /** The owner decided to cut this class: its file is a generated stand-in (real-games Requirement 24.4); absent otherwise. */
   classCut?: ClassCut;
   /**
-   * Public constants and variables of the class, then its public static accessors, in source order, for describeType (real-games D39);
+   * Public constants and variables of the class, then its public accessors, in source order, for describeType (real-games D39);
    * absent when none.
    */
   constants?: ClassConstant[];
 }
 
 /**
- * One public constant as describeType lists it, or with `access` one public static accessor (a getter and a setter of
- * one name are one entry): `type` in the Flash form (`pkg::Name`) when it can be told.
+ * One public constant as describeType lists it, or with `access` one public accessor, static or instance (a getter and a setter
+ * of one name are one entry): `type` in the Flash form (`pkg::Name`) when it can be told.
  */
 export interface ClassConstant {
   name: string;
@@ -87,8 +87,8 @@ function flashQualified(q: string): string {
 }
 
 /**
- * The public constants and variables a class declares, in source order, then its public static accessors
- * (real-games D39, owner decisions 11, 12 and 16). A type names a class of the program through its import or its package and is given as
+ * The public constants and variables a class declares, in source order, then its public accessors, static and instance
+ * (real-games D39, owner decisions 11, 12, 16 and 17). A type names a class of the program through its import or its package and is given as
  * `pkg::Name`; a top-level type as written; any other as written too. An accessor's type is its getter's return type,
  * else its setter's parameter type; `rangeText` reads a getter's return type (without it the type is `*`).
  */
@@ -105,17 +105,20 @@ export function publicConstants(
     return target === null ? t : flashQualified(target);
   };
   const out: ClassConstant[] = [];
-  const accessors = new Map<string, { get: string | null; set: string | null }>();
+  // Keyed by the static flag and the name: a static and an instance accessor of one name are two entries.
+  const accessors = new Map<string, { name: string; isStatic: boolean; get: string | null; set: string | null }>();
   for (const n of nodes) {
     const body = n.kind === 'package' ? n.body : [n];
     for (const c of body) {
       if (c.kind !== 'class' || c.name !== simple) continue;
       for (const m of c.body.nodes) {
-        if (m.kind === 'accessor' && m.modifiers.includes('public') && m.modifiers.includes('static')) {
-          const a = accessors.get(m.name) ?? { get: null, set: null };
+        if (m.kind === 'accessor' && m.modifiers.includes('public')) {
+          const isStatic = m.modifiers.includes('static');
+          const key = `${isStatic ? 's' : 'i'}:${m.name}`;
+          const a = accessors.get(key) ?? { name: m.name, isStatic, get: null, set: null };
           if (m.accessor === 'get') a.get = m.returnType === null || rangeText === undefined ? '*' : rangeText(m.returnType.from, m.returnType.to);
           else a.set = m.params[0]?.typeText ?? '*';
-          accessors.set(m.name, a);
+          accessors.set(key, a);
           continue;
         }
         if (m.kind !== 'field' || !m.modifiers.includes('public')) continue;
@@ -125,9 +128,9 @@ export function publicConstants(
       }
     }
   }
-  for (const [name, a] of accessors) {
+  for (const a of accessors.values()) {
     const access = a.get === null ? 'writeonly' : a.set === null ? 'readonly' : 'readwrite';
-    out.push({ name, type: typeOf(a.get ?? a.set), isStatic: true, access });
+    out.push({ name: a.name, type: typeOf(a.get ?? a.set), isStatic: a.isStatic, access });
   }
   return out;
 }

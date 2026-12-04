@@ -61,13 +61,15 @@ describe('describeType, constants only', () => {
   });
 
   it('records the public constants in source order, with Flash type names', () => {
-    // The public variable is recorded too, marked as one (owner decision 16); private members are not.
+    // The public variable is recorded too, marked as one (owner decision 16), and the public instance accessor
+    // (owner decision 17); private members are not.
     expect(color.constants).toEqual([
       { name: 'RED', type: 'game::Color', isStatic: true },
       { name: 'BLUE', type: 'game::Color', isStatic: true },
       { name: 'COUNT', type: 'int', isStatic: true },
       { name: 'notConst', type: 'int', isStatic: true, variable: true },
       { name: 'id', type: 'int', isStatic: false },
+      { name: 'name', type: 'String', isStatic: false, access: 'readonly' },
     ]);
   });
 
@@ -187,6 +189,7 @@ describe('describeType, constants only', () => {
         { name: 'palette8Bit', type: 'int', isStatic: true, access: 'readonly' },
         { name: 'mode', type: 'Boolean', isStatic: true, access: 'readwrite' },
         { name: 'sink', type: 'game::Settings', isStatic: true, access: 'writeonly' },
+        { name: 'instanceOnly', type: 'int', isStatic: false, access: 'readonly' },
       ]);
     });
 
@@ -208,7 +211,8 @@ describe('describeType, constants only', () => {
         'mode:readwrite:Boolean:game::Settings',
         'sink:writeonly:game::Settings:game::Settings',
       ]);
-      expect(Settings.ofInstance()).toBe(0);
+      // The instance lists its own accessor and none of the static ones (owner decision 17).
+      expect(Settings.ofInstance()).toBe(1);
       expect(takeNamedLimits().map((l) => l.id)).toEqual(['describeType-constants-only']);
     });
   });
