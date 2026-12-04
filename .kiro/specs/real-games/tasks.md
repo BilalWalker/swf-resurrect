@@ -207,6 +207,14 @@ Where a commit body says what it did not verify, the task repeats it. Those item
   - Tests: `test/unit/classToString.test.ts` (new): the emitted name, `toString`/`String()`/concatenation parsed as `readClassData` does, a declared static `toString` kept, an instance string unchanged
   - _Requirements: 13 (no criterion names the class string yet)_
 
+- [x] 80. Translate: a field written before `super()` is seen by the base constructors
+  - Owner decision 15 ("Yes, approve it"), Requirement 18.6 as amended, real-games design D42. mario_crossover_3 `Bass` runs `inheritedForceShortClassName = "MegaMan"; super();`, and the `CustomMovieClip` constructor reads the field to pick `MovieClipInfo.MegaManMc`. Held until after the call, the field was null, the master was built from `this` (a Sprite), `MegaManBase.mcReplacePrep(null)` threw, the player was never made, and `checkCollisions` threw on every tick.
+  - For each field a constructor writes in the statements it runs before `super(...)`, the member tables say whether it is a field of the class itself or of a translated ancestor (`preSuperField` in `src/translate/rewrite.ts`). An accessor, a Shim member or an unknown name keeps the old form. The constructor pushes `{ p: new.target.prototype, v }` onto the field's stack before the call and pops it after. It then assigns the field: always for its own field; for an inherited field only when the instance has no own value (a base constructor that wrote it keeps its value). The class's `static` block installs, once, the stack (shared along the chain when an ancestor made one) and an accessor on its prototype. The getter gives the newest entry for the instance's own prototype, else the value without it (a D42 constant default or fresh collection, or the inherited value). The setter makes an own property.
+  - Named limits (18.6): a thrown `super()` leaves its entry, read only for later objects of that exact class before they push their own; a conditional write that did not run is still assigned after the call as `undefined`.
+  - Commits: this commit
+  - Tests: `test/unit/preSuperFieldVisible.test.ts` (new): the base constructor and a method it calls see the value; a base write during the call stays; an own field with a D42 default takes the written value; two writers of one chain give the inner write; an object of another class built during the call does not see it; fallback to the D42 constant default and fresh collection; an accessor keeps the old form; the stacks are empty afterwards. `test/unit/preSuperStatements.test.ts` unchanged.
+  - _Requirements: 18.6_
+
 ### Block D: Translate fixes
 
 - [x] 21. Translate: casts, type tests and primitive constructors

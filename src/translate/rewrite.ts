@@ -225,6 +225,17 @@ export function createRewriter(nodes: readonly Node[], options: RewriteOptions):
         (tables.classes.has(name) ? name : tables.classes.has(local) ? local : null);
       return target !== null && isPlainDictionaryClass(tables, target);
     },
+    preSuperField(className: string, name: string): 'own' | 'inherited' | null {
+      // Requirement 18.6 as amended, real-games D42: a field of a translated class known to the tables, not an
+      // accessor. `name` is the emitted name; a renamed private (`f$Cls`) is looked up as `f`.
+      const self = selfKey(options.self, className);
+      const look = (n: string) => lookupInstance(options.tables, self, n);
+      let found = look(name);
+      if (found === null && name.includes('$')) found = look(name.slice(0, name.indexOf('$')));
+      if (found === null || (found.kind !== 'field' && found.kind !== 'constant')) return null;
+      if (found.rule === 'own-instance') return 'own';
+      return found.rule === 'translated-super' ? 'inherited' : null;
+    },
     isDictionary(slice: TokenSlice, ctx: RewriteContext): boolean {
       const toks = sigTokens(slice);
       if (toks.length === 0) return false;

@@ -119,6 +119,12 @@ export interface Rewriter {
    * (design D42, amended). Absent: false.
    */
   isPlainDictionaryClass?(name: string): boolean;
+  /**
+   * Requirement 18.6 as amended (real-games D42): whether `name`, written before `super()` in a constructor of
+   * `className`, is a field of that class (`own`), a field of a translated ancestor (`inherited`), or neither (an
+   * accessor, a Shim member, unknown): null keeps the field assigned after the call only. Absent: null.
+   */
+  preSuperField?(className: string, name: string): 'own' | 'inherited' | null;
   /** True when the expression is a whole receiver typed Dictionary (a local, a field, `this.f`). */
   isDictionary?(slice: TokenSlice, ctx: RewriteContext): boolean;
   /** True when the slice is one name declared `*`, `Object` or untyped. */
@@ -328,6 +334,10 @@ class Emitter {
   private protoDefaults: Array<[string, string]> = [];
   /** Collection fields created on first use (D42, amended): emitted name and initialiser text. */
   private protoLazy: Array<[string, string]> = [];
+  /** Class whose body is being emitted (its AS3 name), for the pre-super field rule. */
+  private preSuperClass: string | null = null;
+  /** Fields a constructor of the class being emitted writes before `super()` and shows to the base constructors. */
+  private preSuperShown: string[] = [];
   /** Nested `super(...)` statements of a class without a base (no TypeScript there); emitted as `;`. */
   private readonly droppedSupers = new Set<Node>();
 
@@ -707,6 +717,10 @@ class Emitter {
     this.protoDefaults = [];
     const savedLazy2 = this.protoLazy;
     this.protoLazy = [];
+    const savedCur = this.preSuperClass;
+    this.preSuperClass = n.name;
+    const savedShown = this.preSuperShown;
+    this.preSuperShown = [];
     const savedStatements = this.classStatements;
     this.classStatements = members.some((m) => m.kind === 'statement');
     this.hoisted = new Set((plan ?? []).flatMap((it) => (it.kind === 'super' ? it.hoists.map((h) => h.decl.name) : [])));
@@ -763,6 +777,38 @@ class Emitter {
     }
     this.protoDefaults = savedProto;
     this.protoLazy = savedLazy2;
+    if (this.preSuperShown.length > 0) {
+      // Requirement 18.6 as amended (real-games D42): fields a constructor of this class writes before super() are
+      // read with that value by the base constructors while super() runs. One stack per field, shared along the
+      // chain (an ancestor that also writes the field made it), holds { p: new.target.prototype, v } while a
+      // super() call runs; an accessor here gives the newest entry for the instance's own prototype, else the value
+      // the field had without it. Installed once, so no prototype changes while objects are constructed.
+      this.blankBefore();
+      this.push(d + 1, 'static {');
+      this.push(d + 2, 'const proto = this.prototype;');
+      this.push(d + 2, 'const shown = (k: string): void => {');
+      this.push(d + 3, 'const prev = Object.getOwnPropertyDescriptor(proto, k);');
+      this.push(d + 3, 'const key = "__pre$" + k;');
+      this.push(d + 3, 'if (!(key in proto)) Object.defineProperty(proto, key, { value: [], writable: true, configurable: true });');
+      this.push(d + 3, 'const stack: Array<{ p: object; v: any }> = (proto as any)[key];');
+      this.push(d + 3, 'Object.defineProperty(proto, k, {');
+      this.push(d + 4, 'get(this: any): any {');
+      this.push(d + 5, 'const own = Object.getPrototypeOf(this);');
+      this.push(d + 5, 'for (let i = stack.length - 1; i >= 0; i--) if (stack[i].p === own) return stack[i].v;');
+      this.push(d + 5, 'if (prev === undefined) return Reflect.get(Object.getPrototypeOf(proto), k, this);');
+      this.push(d + 5, 'return prev.get !== undefined ? prev.get.call(this) : prev.value;');
+      this.push(d + 4, '},');
+      this.push(d + 4, 'set(this: any, v: any): void {');
+      this.push(d + 5, 'Object.defineProperty(this, k, { value: v, writable: true, enumerable: true, configurable: true });');
+      this.push(d + 4, '},');
+      this.push(d + 4, 'configurable: true,');
+      this.push(d + 3, '});');
+      this.push(d + 2, '};');
+      for (const f of this.preSuperShown) this.push(d + 2, `shown(${JSON.stringify(f)});`);
+      this.push(d + 1, '}');
+    }
+    this.preSuperShown = savedShown;
+    this.preSuperClass = savedCur;
     if (!members.some((m) => (m.kind === 'method' || m.kind === 'accessor') && m.name === 'toString' && m.modifiers.includes('static'))) {
       // AS3 prints a class as `[class Name]` (`String(C)`, `C.toString()`, concatenation); a JavaScript class prints its
       // source. The name is written as text, so minification cannot change it (D34). mario_crossover_3
@@ -883,7 +929,23 @@ class Emitter {
     this.lines.length = mark.l;
     for (const f of fields) this.push(d, `let __pre_${f}: any;`);
     this.lines.push(...out);
-    return { deferred: [], assignBack: [...written].map((f) => `this.${f} = __pre_${f};`) };
+    // Requirement 18.6 as amended (real-games D42): a written field of a translated class is shown to the base
+    // constructors through the stack the class's static block makes; others are only assigned after the call.
+    const assignBack: string[] = [];
+    const pops: string[] = [];
+    for (const f of written) {
+      const where = this.preSuperClass === null ? null : (this.rw.preSuperField?.(this.preSuperClass, f) ?? null);
+      if (where === null) {
+        assignBack.push(`this.${f} = __pre_${f};`);
+        continue;
+      }
+      if (!this.preSuperShown.includes(f)) this.preSuperShown.push(f);
+      this.push(d, `const __preStack_${f}: Array<{ p: object; v: any }> = (new.target.prototype as any)[${JSON.stringify(`__pre$${f}`)}];`);
+      this.push(d, `__preStack_${f}.push({ p: new.target.prototype, v: __pre_${f} });`);
+      pops.push(`__preStack_${f}.pop();`);
+      assignBack.push(where === 'own' ? `this.${f} = __pre_${f};` : `if (!Object.hasOwn(this, ${JSON.stringify(f)})) this.${f} = __pre_${f};`);
+    }
+    return { deferred: [], assignBack: [...pops, ...assignBack] };
   }
 
   /** D14: const __super_f = <init>;, the call with 	his.f replaced by the local, then 	his.f = __super_f;. */
