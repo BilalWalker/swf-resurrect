@@ -3,6 +3,7 @@
 import type { RasterizedPixels } from '../shim/BitmapData';
 import { namedLimit } from '../shim/errorSink';
 import { decodeImagePixels } from './embeddedBitmaps';
+import { startInOrder } from './fetchPool';
 import type { SceneJson } from './scene';
 
 /**
@@ -18,11 +19,13 @@ export async function loadPlacedBitmaps(
   onItem?: () => void,
 ): Promise<Map<number, RasterizedPixels>> {
   const pixels = new Map<number, RasterizedPixels>();
-  for (const [key, sym] of Object.entries(scene.symbols)) {
-    if (sym.type !== 'bitmap') continue;
-    try {
-      pixels.set(Number(key), await decode(assetBase + sym.image));
-    } catch {
+  const entries = Object.entries(scene.symbols).filter(([, sym]) => sym.type === 'bitmap') as Array<[string, Extract<SceneJson['symbols'][string], { type: 'bitmap' }>]>;
+  const decoded = startInOrder(entries, ([, sym]) => decode(assetBase + sym.image));
+  for (let i = 0; i < entries.length; i++) {
+    const [key, sym] = entries[i];
+    const got = await decoded[i];
+    if (got.ok) pixels.set(Number(key), got.value);
+    else {
       namedLimit(`placed-bitmap-not-loaded:${sym.image}`, 'the image of a placed bitmap could not be decoded; the bitmap is shown transparent');
     }
     onItem?.();

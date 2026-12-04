@@ -2,6 +2,7 @@
 // Player starts, so a Bitmap or BitmapData subclass has its pixels when it is constructed (Flash embeds them).
 import { setEmbeddedPixelsLookup, type RasterizedPixels } from '../shim/BitmapData';
 import { namedLimit } from '../shim/errorSink';
+import { startInOrder } from './fetchPool';
 
 /** Fetches one image and decodes it to RGBA pixels that are not premultiplied. Throws when it cannot. */
 export async function decodeImagePixels(url: string): Promise<RasterizedPixels> {
@@ -20,10 +21,12 @@ export async function decodeImagePixels(url: string): Promise<RasterizedPixels> 
 /** Fetches and decodes each image (`assetBase` + path) and installs the lookup by class (or a class it extends). */
 export async function loadEmbeddedBitmaps(list: ReadonlyArray<readonly [Function, string]>, assetBase = 'assets/', onItem?: () => void): Promise<void> {
   const byClass = new Map<Function, RasterizedPixels>();
-  for (const [cls, path] of list) {
-    try {
-      byClass.set(cls, await decodeImagePixels(assetBase + path));
-    } catch {
+  const decoded = startInOrder(list, ([, path]) => decodeImagePixels(assetBase + path));
+  for (let i = 0; i < list.length; i++) {
+    const [cls, path] = list[i];
+    const got = await decoded[i];
+    if (got.ok) byClass.set(cls, got.value);
+    else {
       namedLimit(`embedded-bitmap-not-loaded:${path}`, 'the image of a bitmap symbol could not be decoded; its class has no pixels');
     }
     onItem?.();

@@ -2,16 +2,21 @@
 // ByteArray subclass has its bytes when it is constructed (Flash embeds them: DefineBinaryData).
 import { setEmbeddedBytesLookup } from '../shim/ByteArray';
 import { namedLimit } from '../shim/errorSink';
+import { startInOrder } from './fetchPool';
 
 /** Fetches each file (`assetBase` + path) and installs the lookup by class (or a class it extends). */
 export async function loadEmbeddedBinaries(list: ReadonlyArray<readonly [Function, string]>, assetBase = 'assets/', onItem?: () => void): Promise<void> {
   const byClass = new Map<Function, Uint8Array>();
-  for (const [cls, path] of list) {
-    try {
-      const response = await fetch(assetBase + path);
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      byClass.set(cls, new Uint8Array(await response.arrayBuffer()));
-    } catch {
+  const fetched = startInOrder(list, async ([, path]) => {
+    const response = await fetch(assetBase + path);
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return new Uint8Array(await response.arrayBuffer());
+  });
+  for (let i = 0; i < list.length; i++) {
+    const [cls, path] = list[i];
+    const got = await fetched[i];
+    if (got.ok) byClass.set(cls, got.value);
+    else {
       namedLimit(`embedded-binary-not-loaded:${path}`, 'the embedded binary data of a class could not be loaded; its ByteArray is empty');
     }
     onItem?.();

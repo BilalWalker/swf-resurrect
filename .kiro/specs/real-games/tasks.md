@@ -316,6 +316,16 @@ Where a commit body says what it did not verify, the task repeats it. Those item
   - Tests: `test/unit/loadingPanel.test.ts` (new): the count of items; step, bar and count; no clock in the module or the page; removed once; a failure stays with the file and the error; a page without the panel; the loader callbacks; a whole load fills the bar; the page's markup, no outside host, `?timelineOnly`, a script that fails to load; `withTitle` escaping; `--title` in the CLI and the server's arguments.
   - _Requirements: 26.1, 26.2, 26.3, 26.4, 26.5, 26.6, 26.7_
 
+- [x] 92. Template: the game page loads its files several at a time
+  - Owner decision 23 ("Yes, approve it"), Requirement 26.8, design D44. The pacman test file, opened from the live site, showed "Loading shapes" for about 16 seconds: `loadScene` awaited each of its 54 shape files before asking for the next, one round trip (about 0.2 s) each. `loadPlacedBitmaps`, `loadEmbeddedBitmaps` and `loadEmbeddedBinaries` did the same.
+  - `template/runtime/fetchPool.ts` (new): `startInOrder(items, load, limit = 8)` starts the loads with at most 8 open and returns one promise per item, in the list's order, that resolves to the value or the error and never rejects.
+  - The four loaders start every fetch (and parse or decode) through it, then await the results in order: `backend.loadShape`, the maps, the Named_Limits and the panel callback happen in the same order as before, and a failing shape reports the first failure in scene order with the same message. The emitted project is type-checked without strictNullChecks, where `!got.ok` does not narrow, so the loader tests `got.ok === false`.
+  - pacman, built locally from this commit and from `96ee8e3`, served with 200 ms of added latency: first frame after 3.8 s instead of 13.0 s (two runs each), the same title screen, no page error.
+  - Play_Check v4, six games converted with this commit (`results/r12par.tsv`): duck-life-4, happy-wheels, pacman, age-of-war and interactive-buddy ALIVE with 0 errors; bloons-tower-defense-5 ALIVE with its 1 known error (the splash SWF loaded from its own bytes, a named limit). No game lost its verdict.
+  - Commits: this commit
+  - Tests: `test/unit/parallelLoad.test.ts` (new): at most the limit open and outcomes in list order; an error thrown before a promise; an empty list; `loadScene` with 20 shapes opens 8 requests and calls `loadShape` and the callback in scene order; the first failing shape in scene order is reported when a later one fails sooner; `loadPlacedBitmaps` keeps the symbol order and counts a failed image. `test/unit/loadingPanel.test.ts` unchanged.
+  - _Requirements: 26.8_
+
 ### Block D: Translate fixes
 
 - [x] 21. Translate: casts, type tests and primitive constructors

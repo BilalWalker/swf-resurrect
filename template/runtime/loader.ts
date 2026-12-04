@@ -1,6 +1,7 @@
 import type { RenderBackend, ShapeBounds } from './backend';
 import { parseScene, type SceneJson } from './scene';
 import { parseShapeJson, type ShapeJson } from './shapeJson';
+import { startInOrder } from './fetchPool';
 
 export const SCENE_URL = 'assets/scene.json';
 export const ASSET_BASE = 'assets/';
@@ -41,11 +42,16 @@ export async function loadScene(
 
   const shapeBounds = new Map<number, ShapeBounds>();
   const shapes = new Map<number, ShapeJson>();
-  for (const [key, sym] of Object.entries(scene.symbols)) {
-    if (sym.type !== 'shape') continue;
+  // Requirement 26.8: the shape files are fetched and parsed up to 8 at a time; they are handed over in scene order.
+  const entries = Object.entries(scene.symbols).filter(([, sym]) => sym.type === 'shape') as Array<[string, Extract<SceneJson['symbols'][string], { type: 'shape' }>]>;
+  const parsed = startInOrder(entries, async ([, sym]) => parseShapeJson(await fetchText(`${ASSET_BASE}${sym.file}`)));
+  for (let i = 0; i < entries.length; i++) {
+    const [key, sym] = entries[i];
     const id = Number(key);
     try {
-      const shape = parseShapeJson(await fetchText(`${ASSET_BASE}${sym.file}`));
+      const got = await parsed[i];
+      if (got.ok === false) throw got.error; // `=== false`: the emitted project checks without strictNullChecks, where `!got.ok` does not narrow
+      const shape = got.value;
       shapeBounds.set(id, await backend.loadShape(id, shape, ASSET_BASE));
       shapes.set(id, shape);
       onLoaded?.('shape', scene);
