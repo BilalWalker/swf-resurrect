@@ -901,17 +901,38 @@ class Emitter {
   }
 
   /**
-   * Emits the statements AS3 runs before `super(...)` when, with `this.f` field accesses read through
-   * `__pre_f` locals, no `this` or `super` is left in them; else emits nothing and gives them back to be emitted
-   * after the call (the order before this rule).
+   * Emits the statements AS3 runs before `super(...)`, with `this.f` field accesses read through `__pre_f` locals,
+   * up to the first one in which `this` or `super` is still left (a method call, or `this` as a value); that one and
+   * every one after it are given back, to be emitted after the call in their order (Requirement 18.6 as amended,
+   * owner decision 18). When the first one needs `this`, all are given back (the order before this rule).
    */
   private preSuper(nodes: Node[], d: number): { deferred: Node[]; assignBack: string[] } {
     const mark = { l: this.lines.length, s: this.spans.length, dg: this.diags.length };
-    for (const n of nodes) this.node(n, d, null, '');
+    const marks: Array<{ l: number; s: number; dg: number }> = [];
+    for (const n of nodes) {
+      marks.push({ l: this.lines.length, s: this.spans.length, dg: this.diags.length });
+      this.node(n, d, null, '');
+    }
+    marks.push({ l: this.lines.length, s: this.spans.length, dg: this.diags.length });
+    const field = /\bthis\.([A-Za-z_$][\w$]*)(?![\w$]*\s*\()/g;
+    const needsThis = (line: string): boolean =>
+      /\bthis\b|\bsuper\b/.test(line.replace(field, '__pre_$1').replace(/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'/g, '""'));
+    let first = nodes.length;
+    for (let k = 0; k < nodes.length; k++) {
+      if (this.lines.slice(marks[k].l, marks[k + 1].l).some(needsThis)) {
+        first = k;
+        break;
+      }
+    }
+    // Statements from `first` on run after the call: their lines, spans and diagnostics are emitted again there.
+    this.lines.length = marks[first].l;
+    this.spans.length = marks[first].s;
+    this.diags.length = marks[first].dg;
+    const deferred = nodes.slice(first);
+    if (first === 0) return { deferred, assignBack: [] };
     const emitted = this.lines.slice(mark.l);
     const fields = new Set<string>();
     const written = new Set<string>();
-    const field = /\bthis\.([A-Za-z_$][\w$]*)(?![\w$]*\s*\()/g;
     const out = emitted.map((line) =>
       line.replace(field, (_m, f: string, at: number) => {
         fields.add(f);
@@ -920,12 +941,6 @@ class Emitter {
         return `__pre_${f}`;
       }),
     );
-    if (out.some((line) => /\bthis\b|\bsuper\b/.test(line.replace(/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'/g, '""')))) {
-      this.lines.length = mark.l;
-      this.spans.length = mark.s;
-      this.diags.length = mark.dg;
-      return { deferred: nodes, assignBack: [] };
-    }
     this.lines.length = mark.l;
     for (const f of fields) this.push(d, `let __pre_${f}: any;`);
     this.lines.push(...out);
@@ -945,7 +960,7 @@ class Emitter {
       pops.push(`__preStack_${f}.pop();`);
       assignBack.push(where === 'own' ? `this.${f} = __pre_${f};` : `if (!Object.hasOwn(this, ${JSON.stringify(f)})) this.${f} = __pre_${f};`);
     }
-    return { deferred: [], assignBack: [...pops, ...assignBack] };
+    return { deferred, assignBack: [...pops, ...assignBack] };
   }
 
   /** D14: const __super_f = <init>;, the call with 	his.f replaced by the local, then 	his.f = __super_f;. */
