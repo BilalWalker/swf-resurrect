@@ -61,10 +61,12 @@ describe('describeType, constants only', () => {
   });
 
   it('records the public constants in source order, with Flash type names', () => {
+    // The public variable is recorded too, marked as one (owner decision 16); private members are not.
     expect(color.constants).toEqual([
       { name: 'RED', type: 'game::Color', isStatic: true },
       { name: 'BLUE', type: 'game::Color', isStatic: true },
       { name: 'COUNT', type: 'int', isStatic: true },
+      { name: 'notConst', type: 'int', isStatic: true, variable: true },
       { name: 'id', type: 'int', isStatic: false },
     ]);
   });

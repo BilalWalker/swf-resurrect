@@ -215,6 +215,14 @@ Where a commit body says what it did not verify, the task repeats it. Those item
   - Tests: `test/unit/preSuperFieldVisible.test.ts` (new): the base constructor and a method it calls see the value; a base write during the call stays; an own field with a D42 default takes the written value; two writers of one chain give the inner write; an object of another class built during the call does not see it; fallback to the D42 constant default and fresh collection; an accessor keeps the old form; the stacks are empty afterwards. `test/unit/preSuperStatements.test.ts` unchanged.
   - _Requirements: 18.6_
 
+- [x] 82. Translate and Emit: `describeType` lists public variables
+  - Owner decision 16 ("Yes, build it"), Requirement 18.8 as amended, real-games design D39. bloons-tower-defense-5 `ObjectHelper.clone` copies an object by walking `describeType(obj).variable` and `.accessor`; the list had constants only. The number 81 is left free: 80 and 81 were in use on another branch when this task was written.
+  - `publicConstants` in `src/translate/planTranslate.ts` records every public field of a class, a variable marked `variable`. `src/emit/planEmit.ts` writes the mark as the fourth value of the row and the `describeType` function writes `<variable name="..." type="..."/>`: for a class its static variables, for an instance its own and those of its translated bases. Private, protected and internal fields are not listed. `declaredBy` and metadata are not written. The Named_Limit `describeType-constants-only` keeps its id; its text now names what is left out: methods, instance accessors, the prototype accessor, metadata and factory.
+  - bloons-tower-defense-5, Play_Check v4, with this and task 83: 13 colours (10 before), idle change 0.02, input change 0.02, 2 errors. It stops next in `SpecialtyFactory.init`: "Cannot read properties of null (reading 'pierce')". The cloned weapon is empty, because the weapon classes hold their values in private fields behind public `get`/`set` pairs and `clone` copies those through `describeType(obj).accessor`, which Requirement 18.8 leaves out for an instance. Listing instance accessors is a rule change and is not made here.
+  - Commits: this commit
+  - Tests: `test/unit/describeTypeVariables.test.ts` (new): static and instance variables, inherited ones, private ones left out, a clone helper that copies through the list; `test/unit/describeTypeConstants.test.ts` (the recorded list now holds the variable)
+  - _Requirements: 18.8_
+
 ### Block D: Translate fixes
 
 - [x] 21. Translate: casts, type tests and primitive constructors

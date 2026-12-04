@@ -57,7 +57,7 @@ export interface TranslatedClass {
   /** The owner decided to cut this class: its file is a generated stand-in (real-games Requirement 24.4); absent otherwise. */
   classCut?: ClassCut;
   /**
-   * Public constants of the class, then its public static accessors, in source order, for describeType (real-games D39);
+   * Public constants and variables of the class, then its public static accessors, in source order, for describeType (real-games D39);
    * absent when none.
    */
   constants?: ClassConstant[];
@@ -72,6 +72,8 @@ export interface ClassConstant {
   type: string;
   isStatic: boolean;
   access?: 'readonly' | 'writeonly' | 'readwrite';
+  /** True for a public `var` (static or not): describeType lists it as `<variable>` (owner decision 16). */
+  variable?: true;
 }
 
 const TOP_LEVEL_TYPES: ReadonlySet<string> = new Set([
@@ -85,8 +87,8 @@ function flashQualified(q: string): string {
 }
 
 /**
- * The public constants a class declares, then its public static accessors, in source order (real-games D39, owner
- * decisions 11 and 12). A type names a class of the program through its import or its package and is given as
+ * The public constants and variables a class declares, in source order, then its public static accessors
+ * (real-games D39, owner decisions 11, 12 and 16). A type names a class of the program through its import or its package and is given as
  * `pkg::Name`; a top-level type as written; any other as written too. An accessor's type is its getter's return type,
  * else its setter's parameter type; `rangeText` reads a getter's return type (without it the type is `*`).
  */
@@ -116,8 +118,10 @@ export function publicConstants(
           accessors.set(m.name, a);
           continue;
         }
-        if (m.kind !== 'field' || !m.decl.isConst || !m.modifiers.includes('public')) continue;
-        for (const d of m.decl.declarators) out.push({ name: d.name, type: typeOf(d.typeText), isStatic: m.modifiers.includes('static') });
+        if (m.kind !== 'field' || !m.modifiers.includes('public')) continue;
+        for (const d of m.decl.declarators) {
+          out.push({ name: d.name, type: typeOf(d.typeText), isStatic: m.modifiers.includes('static'), ...(m.decl.isConst ? {} : { variable: true as const }) });
+        }
       }
     }
   }
