@@ -16,7 +16,7 @@ import { tokenize } from './tokenizer';
 import type { Token } from './tokenizer';
 import type { MemberContext, RewriteContext, RewriteResult, Rewriter, TokenSlice } from './emitTs';
 import { isReference, resolveIdentifier } from './implicitThis';
-import { chainEnd, emittedMemberName, instanceFieldType, instanceValueClass, instanceValueType, isPlainDictionaryClass, lookupInstance, staticFieldType } from './memberTables';
+import { chainEnd, emittedMemberName, instanceFieldType, instanceStartValue, instanceValueClass, instanceValueType, isPlainDictionaryClass, lookupInstance, staticFieldType } from './memberTables';
 import { coerceToDeclared } from './intCoerce';
 import { moduleSafeName } from './moduleReserved';
 import type { MemberKindFound, MemberTables } from './memberTables';
@@ -259,6 +259,11 @@ export function createRewriter(nodes: readonly Node[], options: RewriteOptions):
       if (found === null || (found.kind !== 'field' && found.kind !== 'constant')) return null;
       if (found.rule === 'own-instance') return 'own';
       return found.rule === 'translated-super' ? 'inherited' : null;
+    },
+    inheritedStartValue(className: string, name: string): string | null {
+      // Owner decision 19: what an inherited field holds before the base class's constructor has run.
+      const self = selfKey(options.self, className);
+      return instanceStartValue(options.tables, self, name) ?? (name.includes('$') ? instanceStartValue(options.tables, self, name.slice(0, name.indexOf('$'))) : null);
     },
     isDictionary(slice: TokenSlice, ctx: RewriteContext): boolean {
       const toks = sigTokens(slice);

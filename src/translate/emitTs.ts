@@ -125,6 +125,8 @@ export interface Rewriter {
    * accessor, a Shim member, unknown): null keeps the field assigned after the call only. Absent: null.
    */
   preSuperField?(className: string, name: string): 'own' | 'inherited' | null;
+  /** The value an inherited field has before its class's constructor runs, as text (see instanceStartValue); null when unknown. */
+  inheritedStartValue?(className: string, name: string): string | null;
   /** True when the expression is a whole receiver typed Dictionary (a local, a field, `this.f`). */
   isDictionary?(slice: TokenSlice, ctx: RewriteContext): boolean;
   /** True when the slice is one name declared `*`, `Object` or untyped. */
@@ -338,6 +340,15 @@ class Emitter {
   private preSuperClass: string | null = null;
   /** Fields a constructor of the class being emitted writes before `super()` and shows to the base constructors. */
   private preSuperShown: string[] = [];
+  /**
+   * Fields of the class being emitted whose computed initialiser its constructor runs before `super()` (Requirement
+   * 18.6, owner decision 19), by emitted name: such a field is emitted as `declare`.
+   */
+  private preInit = new Set<string>();
+  /** The emitted line of each plain initialised instance field of the class, and the `declare` form that replaces it. */
+  private fieldLines = new Map<string, { at: number; declare: string }>();
+  /** The field lines replaced for `preInit`, to put back when the constructor is rolled back as unsupported. */
+  private preInitUndo: Array<{ at: number; text: string }> = [];
   /** Nested `super(...)` statements of a class without a base (no TypeScript there); emitted as `;`. */
   private readonly droppedSupers = new Set<Node>();
 
@@ -721,6 +732,10 @@ class Emitter {
     this.preSuperClass = n.name;
     const savedShown = this.preSuperShown;
     this.preSuperShown = [];
+    const savedPreInit = this.preInit;
+    this.preInit = new Set<string>();
+    const savedFieldLines = this.fieldLines;
+    this.fieldLines = new Map();
     const savedStatements = this.classStatements;
     this.classStatements = members.some((m) => m.kind === 'statement');
     this.hoisted = new Set((plan ?? []).flatMap((it) => (it.kind === 'super' ? it.hoists.map((h) => h.decl.name) : [])));
@@ -808,6 +823,8 @@ class Emitter {
       this.push(d + 1, '}');
     }
     this.preSuperShown = savedShown;
+    this.preInit = savedPreInit;
+    this.fieldLines = savedFieldLines;
     this.preSuperClass = savedCur;
     if (!members.some((m) => (m.kind === 'method' || m.kind === 'accessor') && m.name === 'toString' && m.modifiers.includes('static'))) {
       // AS3 prints a class as `[class Name]` (`String(C)`, `C.toString()`, concatenation); a JavaScript class prints its
@@ -852,8 +869,12 @@ class Emitter {
       this.spans.length = mark.s;
       this.diags.length = mark.d;
       this.rw.forcedRollback?.(mark.f);
+      // The constructor is not emitted: the fields it would have initialised keep their own initialisers.
+      for (const u of this.preInitUndo) if (u.at < this.lines.length) this.lines[u.at] = u.text;
+      this.preInit.clear();
       this.unsupported(m, e.reason, d, '');
     }
+    this.preInitUndo = [];
   }
 
   private synthConstructor(plan: BodyItem[], d: number, cls: ClassNode): void {
@@ -917,12 +938,37 @@ class Emitter {
     const field = /\bthis\.([A-Za-z_$][\w$]*)(?![\w$]*\s*\()/g;
     const needsThis = (line: string): boolean =>
       /\bthis\b|\bsuper\b/.test(line.replace(field, '__pre_$1').replace(/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'/g, '""'));
+    const isWrite = (line: string, at: number, f: string): 'set' | 'change' | null => {
+      const rest = line.slice(at + 5 + f.length);
+      if (/^\s*=(?!=)/.test(rest)) return 'set';
+      return /^\s*(\+\+|--|[-+*\/%&|^]=|<<=|>>>?=)/.test(rest) || /(\+\+|--)\s*$/.test(line.slice(0, at)) ? 'change' : null;
+    };
+    // Owner decision 19: a field read before it is written starts with its initialiser's value (see preSuperStart).
+    const starts = new Map<string, { text: string; computed: boolean }>();
+    const seen = new Set<string>();
     let first = nodes.length;
-    for (let k = 0; k < nodes.length; k++) {
-      if (this.lines.slice(marks[k].l, marks[k + 1].l).some(needsThis)) {
+    for (let k = 0; k < nodes.length && first === nodes.length; k++) {
+      const own = this.lines.slice(marks[k].l, marks[k + 1].l);
+      if (own.some(needsThis)) {
         first = k;
         break;
       }
+      const added: string[] = [];
+      for (const line of own) {
+        for (const m of line.matchAll(field)) {
+          const f = m[1];
+          if (seen.has(f)) continue;
+          seen.add(f);
+          if (isWrite(line, m.index as number, f) === 'set') continue;
+          const start = this.preSuperStart(f, needsThis);
+          if (start === 'needs-this') first = k;
+          else if (start !== null) {
+            starts.set(f, start);
+            added.push(f);
+          }
+        }
+      }
+      if (first === k) for (const f of added) starts.delete(f);
     }
     // Statements from `first` on run after the call: their lines, spans and diagnostics are emitted again there.
     this.lines.length = marks[first].l;
@@ -936,13 +982,24 @@ class Emitter {
     const out = emitted.map((line) =>
       line.replace(field, (_m, f: string, at: number) => {
         fields.add(f);
-        const rest = line.slice(at + 5 + f.length);
-        if (/^\s*(=(?!=)|\+\+|--|[-+*\/%&|^]=|<<=|>>>?=)/.test(rest) || /(\+\+|--)\s*$/.test(line.slice(0, at))) written.add(f);
+        if (isWrite(line, at, f) !== null) written.add(f);
         return `__pre_${f}`;
       }),
     );
     this.lines.length = mark.l;
-    for (const f of fields) this.push(d, `let __pre_${f}: any;`);
+    for (const f of fields) {
+      const start = starts.get(f);
+      this.push(d, start === undefined ? `let __pre_${f}: any;` : `let __pre_${f}: any = ${start.text};`);
+      if (start === undefined || !start.computed) continue;
+      // The constructor has run the initialiser: the field is written, and its own initialiser is dropped.
+      written.add(f);
+      this.preInit.add(f);
+      const at = this.fieldLines.get(f);
+      if (at !== undefined) {
+        this.preInitUndo.push({ at: at.at, text: this.lines[at.at] });
+        this.lines[at.at] = at.declare;
+      }
+    }
     this.lines.push(...out);
     // Requirement 18.6 as amended (real-games D42): a written field of a translated class is shown to the base
     // constructors through the stack the class's static block makes; others are only assigned after the call.
@@ -961,6 +1018,45 @@ class Emitter {
       assignBack.push(where === 'own' ? `this.${f} = __pre_${f};` : `if (!Object.hasOwn(this, ${JSON.stringify(f)})) this.${f} = __pre_${f};`);
     }
     return { deferred, assignBack: [...pops, ...assignBack] };
+  }
+
+  /**
+   * The value a field read before `super(...)` starts with (Requirement 18.6, owner decision 19; real-games D42).
+   * For a field of the class itself: its constant initialiser or type default, or `computed` its initialiser's text;
+   * `needs-this` when that text holds `this` or `super` or cannot be translated. For an inherited field: its scalar
+   * literal initialiser or type default, from the member tables (a computed one has not run yet in AS3: null). Null for any other name (a
+   * Shim member, an accessor, a D38 child field, a D14 hoisted field): the local starts undefined, as before.
+   */
+  private preSuperStart(f: string, needsThis: (line: string) => boolean): { text: string; computed: boolean } | 'needs-this' | null {
+    const cls = this.curClass;
+    if (cls === null) return null;
+    for (const m of cls.body.nodes) {
+      if (m.kind !== 'field' || m.modifiers.indexOf('static') >= 0) continue;
+      for (const dc of m.decl.declarators) {
+        if (this.emitName(false, dc.name) !== f) continue;
+        if (this.hoisted.has(dc.name) || (this.hooks.childFieldNames?.(cls)?.has(dc.name) ?? false)) return null;
+        if (dc.init === null) {
+          if (m.decl.isConst) return null;
+          return { text: this.rw.fieldDefault?.(dc.type === null ? null : this.slice(dc.type)) ?? 'null', computed: false };
+        }
+        const saved = { member: this.member, dg: this.diags.length };
+        this.member = { isStatic: false, fieldInit: true, className: cls.name };
+        try {
+          const text = coerceToDeclared(dc.typeText, this.expr(dc.init), null);
+          if (this.isScalarLiteralInit(dc.init)) return { text, computed: false };
+          return needsThis(text) ? 'needs-this' : { text, computed: true };
+        } catch (e) {
+          if (!(e instanceof UnsupportedSignal)) throw e;
+          return 'needs-this';
+        } finally {
+          this.member = saved.member;
+          this.diags.length = saved.dg;
+        }
+      }
+    }
+    if (this.preSuperClass === null || this.rw.preSuperField?.(this.preSuperClass, f) !== 'inherited') return null;
+    const text = this.rw.inheritedStartValue?.(this.preSuperClass, f) ?? null;
+    return text === null ? null : { text, computed: false };
   }
 
   /** D14: const __super_f = <init>;, the call with 	his.f replaced by the local, then 	his.f = __super_f;. */
@@ -1070,8 +1166,22 @@ class Emitter {
         this.protoLazy.push([name, this.expr(dc.init)]);
         continue;
       }
-      let text = this.declaratorText(dc, 'field', dflt, false, this.emitName(isStatic, dc.name));
+      const emitted = this.emitName(isStatic, dc.name);
+      let text = this.declaratorText(dc, 'field', dflt, false, emitted);
       if (declare) text = 'declare ' + text;
+      if (!isStatic && dc.init !== null && !declare) {
+        // The constructor may run this initialiser itself, before super() (Requirement 18.6, owner decision 19).
+        const readonly = mods.indexOf('readonly ') >= 0;
+        // The type is rendered a second time here: its diagnostics are already recorded.
+        const dg = this.diags.length;
+        const asDeclare = `${readonly ? mods.replace('readonly ', '') : mods}declare ${readonly ? 'readonly ' : ''}${this.declaratorText(dc, 'field', null, true, emitted)};`;
+        this.diags.length = dg;
+        if (this.preInit.has(emitted)) {
+          this.push(d, asDeclare);
+          continue;
+        }
+        this.fieldLines.set(emitted, { at: this.lines.length, declare: this.ind(d) + asDeclare });
+      }
       this.push(d, `${mods}${text};`);
     }
   }

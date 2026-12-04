@@ -45,6 +45,11 @@ export interface ClassMembers {
   plainConstruction?: boolean;
   /** The halves (`get`, `set`) each instance accessor of the class declares. Absent: not recorded. */
   accessorHalves?: ReadonlyMap<string, ReadonlySet<'get' | 'set'>>;
+  /**
+   * The text of each instance field initialiser that is a scalar literal (no array), by name: the value the field
+   * has before any constructor runs. Absent: not recorded (no tokens).
+   */
+  instanceConstants?: ReadonlyMap<string, string>;
   base: BaseRef;
 }
 
@@ -103,8 +108,9 @@ function scanFile(nodes: readonly Node[], out: FileScan = { imports: [], classes
 function classTables(cls: ClassNode, tokens: readonly Token[] | undefined): {
   instance: Map<string, MemberKind>; statics: Map<string, MemberKind>;
   instanceTypes: Map<string, string>; staticTypes: Map<string, string>; privates: Set<string>;
-  accessorHalves: Map<string, Set<'get' | 'set'>>; getterTypes: Map<string, string>;
+  accessorHalves: Map<string, Set<'get' | 'set'>>; getterTypes: Map<string, string>; instanceConstants: Map<string, string>;
 } {
+  const instanceConstants = new Map<string, string>();
   const instance = new Map<string, MemberKind>();
   const statics = new Map<string, MemberKind>();
   const instanceTypes = new Map<string, string>();
@@ -124,6 +130,12 @@ function classTables(cls: ClassNode, tokens: readonly Token[] | undefined): {
         add(m.modifiers, d.name, m.decl.isConst ? 'constant' : 'field');
         const types = m.modifiers.includes('static') ? staticTypes : instanceTypes;
         if (d.typeText !== null && !types.has(d.name)) types.set(d.name, d.typeText);
+        if (tokens !== undefined && d.init !== null && !m.modifiers.includes('static') && !instanceConstants.has(d.name) && isLiteralTokens(tokens, d.init.from, d.init.to)) {
+          const sig = tokens.slice(d.init.from, d.init.to).filter((x) => x.kind !== 'comment');
+          if (sig.length > 0 && !sig.some((x) => x.kind === 'punct' && (x.text === '[' || x.text === ']' || x.text === ','))) {
+            instanceConstants.set(d.name, sig.map((x) => x.text).join(''));
+          }
+        }
       }
     } else if (m.kind === 'method') {
       if (!m.isConstructor) add(m.modifiers, m.name, 'method');
@@ -139,7 +151,7 @@ function classTables(cls: ClassNode, tokens: readonly Token[] | undefined): {
       }
     }
   }
-  return { instance, statics, instanceTypes, staticTypes, privates, accessorHalves, getterTypes };
+  return { instance, statics, instanceTypes, staticTypes, privates, accessorHalves, getterTypes, instanceConstants };
 }
 
 /** True when every token of the range is a literal: numbers, strings, true/false/null/undefined/NaN/Infinity, signs, array brackets and commas. */
@@ -252,7 +264,7 @@ export function buildMemberTables(files: readonly FileForTables[], shim: ShimMem
     for (const c of scan.classes) {
       const qualified = keyOf(file, c);
       if (classes.has(qualified)) continue;
-      const { instance, statics, instanceTypes, staticTypes, privates, accessorHalves, getterTypes } = classTables(c, file.tokens);
+      const { instance, statics, instanceTypes, staticTypes, privates, accessorHalves, getterTypes, instanceConstants } = classTables(c, file.tokens);
       const plain = file.tokens === undefined ? undefined : plainConstruction(c, file.tokens);
       const base: BaseRef = c.extendsName === null ? { kind: 'none' } : resolveBase(pkg, scan.imports, c.extendsName);
       const instanceTypeClasses = new Map<string, QualifiedName>();
@@ -263,7 +275,7 @@ export function buildMemberTables(files: readonly FileForTables[], shim: ShimMem
           if (ref.kind === 'translated') instanceTypeClasses.set(name, ref.qualified);
         }
       }
-      classes.set(qualified, { qualified, simpleName: c.name, instance, statics, instanceTypes, staticTypes, privateRenames: new Map(), accessorHalves, getterTypes, instanceTypeClasses, ...(plain === undefined ? {} : { plainConstruction: plain }), base });
+      classes.set(qualified, { qualified, simpleName: c.name, instance, statics, instanceTypes, staticTypes, privateRenames: new Map(), accessorHalves, getterTypes, instanceTypeClasses, ...(file.tokens === undefined ? {} : { instanceConstants }), ...(plain === undefined ? {} : { plainConstruction: plain }), base });
       privateNames.set(qualified, privates);
     }
   }
@@ -409,6 +421,23 @@ export function instanceValueType(t: MemberTables, cls: QualifiedName, name: str
   walkChain(t, cls, (_q, m) => {
     if (!m.instance.has(name)) return false;
     out = m.instanceTypes.get(name) ?? m.getterTypes?.get(name) ?? '';
+    return true;
+  });
+  return out;
+}
+
+/**
+ * The value an instance field found along the translated chain of cls has before any constructor runs, as text: its
+ * scalar literal initialiser, else the default of its declared type (`0`, `NaN`, `false`, else `null`). Null when no
+ * class of the chain declares it, or when its initialiser is computed and so has not run yet in AS3 (`null` text).
+ */
+export function instanceStartValue(t: MemberTables, cls: QualifiedName, name: string): string | null {
+  let out: string | null = null;
+  walkChain(t, cls, (_q, m) => {
+    if (!m.instance.has(name)) return false;
+    const type = m.instanceTypes.get(name) ?? '';
+    const dflt = type === 'int' || type === 'uint' ? '0' : type === 'Number' ? 'NaN' : type === 'Boolean' ? 'false' : type === '' || type === '*' ? 'undefined' : 'null';
+    out = m.instanceConstants?.get(name) ?? dflt;
     return true;
   });
   return out;
