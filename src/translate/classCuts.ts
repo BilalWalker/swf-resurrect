@@ -21,6 +21,8 @@ export interface ClassCutRule {
    * linked to a class of one of these packages are not carried into the project (real-games Requirement 9.6).
    */
   dataPackages?: readonly string[];
+  /** AS3 bodies for named stand-in methods of the cut class, by method name (owner decision 21). */
+  bodies?: Readonly<Record<string, string>>;
 }
 
 /** The table of cut classes. One row per owner decision; nothing else is cut. */
